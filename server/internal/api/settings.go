@@ -70,10 +70,10 @@ func (h *Handler) MetricsToken() string {
 	if tok := h.resolveInstanceSecret(context.Background(), vaultKeyMetricsToken, "token", "value"); tok != "" {
 		return tok
 	}
-	if h.cfg != nil && h.cfg.MetricsToken != "" {
+	if h.cfg != nil {
 		return strings.TrimSpace(h.cfg.MetricsToken)
 	}
-	return strings.TrimSpace(os.Getenv("OCTARQ_METRICS_TOKEN"))
+	return ""
 }
 
 func (h *Handler) resolveInstanceSecret(ctx context.Context, keyName string, fieldKeys ...string) string {

@@ -5,30 +5,15 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/octarq-org/octarq/server/internal/tenantsql"
 )
 
-const MaxRows = 200
+const MaxRows = tenantsql.DefaultMaxRows
 
-var SensitiveColumns = map[string]bool{
-	"password":      true,
-	"password_hash": true,
-	"hash":          true,
-	"config":        true,
-	"raw":           true,
-	"html":          true,
-	"secret":        true,
-	"token":         true,
-	"access_token":  true,
-	"refresh_token": true,
-	"private_key":   true,
-	"otp":           true,
-	"subject":       true,
-	"text":          true,
-	"storage_key":   true,
-	"fingerprint":   true,
-}
+var SensitiveColumns = tenantsql.SensitiveColumns
 
-const RedactedValue = "[redacted]"
+const RedactedValue = tenantsql.RedactedValue
 
 var BannedKeywords = []string{
 	"insert", "update", "delete", "drop", "alter", "create", "replace",
@@ -143,12 +128,4 @@ func isIdentChar(b byte) bool {
 		(b >= '0' && b <= '9')
 }
 
-func RedactRow(columns []string, row map[string]any) {
-	for _, c := range columns {
-		if SensitiveColumns[strings.ToLower(c)] {
-			if _, ok := row[c]; ok {
-				row[c] = RedactedValue
-			}
-		}
-	}
-}
+var RedactRow = tenantsql.RedactRow

@@ -196,10 +196,10 @@ func TestCoreBannedIdentifiersCarryNoProductTables(t *testing.T) {
 func TestRedactRowRedactsMessageContentAndOTP(t *testing.T) {
 	t.Parallel()
 
-	cols := []string{"id", "email", "password_hash", "raw", "subject", "text", "otp"}
-	row := map[string]any{"id": 1, "email": "a@b.c", "password_hash": "deadbeef", "raw": "rfc822...", "subject": "Your code", "text": "code is 123456", "otp": "123456"}
+	cols := []string{"id", "email", "password_hash", "raw", "subject", "text", "otp", "ciphertext"}
+	row := map[string]any{"id": 1, "email": "a@b.c", "password_hash": "deadbeef", "raw": "rfc822...", "subject": "Your code", "text": "code is 123456", "otp": "123456", "ciphertext": "sealed"}
 	RedactRow(cols, row)
-	for _, c := range []string{"password_hash", "raw", "subject", "text", "otp"} {
+	for _, c := range []string{"password_hash", "raw", "subject", "text", "otp", "ciphertext"} {
 		if row[c] != RedactedValue {
 			t.Errorf("column %q not redacted: %v", c, row[c])
 		}

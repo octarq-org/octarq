@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/octarq-org/octarq/server/pkg/hostlist"
+
 	"gorm.io/gorm"
 )
 
@@ -26,16 +28,7 @@ func Secure(r *http.Request, trustProxy bool) bool {
 }
 
 func NormalizeHost(host string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
-	if host == "" {
-		return ""
-	}
-	if i := strings.LastIndex(host, "]"); i >= 0 {
-		host = host[:i+1]
-	} else if i := strings.LastIndex(host, ":"); i >= 0 {
-		host = host[:i]
-	}
-	return strings.TrimSuffix(host, ".")
+	return hostlist.NormalizeHost(host)
 }
 
 func Candidates(host string) []string {

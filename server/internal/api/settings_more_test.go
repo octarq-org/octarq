@@ -317,7 +317,7 @@ func TestSettingsResponsesExposeNoBusinessKeys(t *testing.T) {
 	}
 }
 
-func TestMetricsTokenConfigAndEnvFallback(t *testing.T) {
+func TestMetricsTokenComesFromConfig(t *testing.T) {
 	h, _, _ := newTestHandlerRaw(t)
 
 	h.cfg.MetricsToken = "  cfg-token  "
@@ -327,8 +327,8 @@ func TestMetricsTokenConfigAndEnvFallback(t *testing.T) {
 
 	h.cfg.MetricsToken = ""
 	t.Setenv("OCTARQ_METRICS_TOKEN", "  env-token  ")
-	if tok := h.MetricsToken(); tok != "env-token" {
-		t.Errorf("MetricsToken() = %q, want env-token", tok)
+	if tok := h.MetricsToken(); tok != "" {
+		t.Errorf("MetricsToken() = %q, want empty: config owns the env var", tok)
 	}
 }
 
