@@ -1,4 +1,5 @@
 import { Field, PageShell, PageSection, PageCard, Button, Modal, toast, confirmDialog, ExtensionSlot, Input } from "@octarq/plugin-sdk";
+import { saveBlob } from "../../lib/download";
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { Send } from "lucide-react";
@@ -71,14 +72,7 @@ export function InstanceSettings() {
     setBackingUp(true);
     try {
       const { blob, filename } = await api.downloadBackup();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlob(blob, filename);
     } catch (err: any) {
       toast.error(err?.message || t("settings.backupFailed"));
     } finally {

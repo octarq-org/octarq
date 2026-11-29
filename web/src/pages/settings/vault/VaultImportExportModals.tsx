@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { saveBlob } from "../../../lib/download";
 import {
   Alert,
   Button,
@@ -238,14 +239,7 @@ export function VaultExportModal({
   const downloadOutput = () => {
     const ext = result?.format === "json" ? "json" : "env";
     const blob = new Blob([formattedText], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `vault-${collection || "all"}-${environment || "all"}.${ext}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `vault-${collection || "all"}-${environment || "all"}.${ext}`);
   };
 
   const envOptions = [
