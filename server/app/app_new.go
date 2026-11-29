@@ -33,7 +33,10 @@ func New() (*App, error) {
 	safehttp.SetAllowPrivateSMTP(cfg.AllowPrivateSMTP)
 
 	cipher := crypto.New(cfg.SecretKey)
-	cacheLayer := cache.New(cfg.RedisURL)
+	cacheLayer, err := cache.New(cfg.RedisURL)
+	if err != nil {
+		return nil, fmt.Errorf("open the cache: %w", err)
+	}
 	authMgr := auth.New(cfg, cipher).WithDB(gdb).WithCache(cacheLayer)
 
 	geoResolver, err := geo.Open(cfg.GeoIPDB)

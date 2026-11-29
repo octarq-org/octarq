@@ -15,7 +15,10 @@ import (
 )
 
 func TestNew_MemoryDefault(t *testing.T) {
-	c := New("")
+	c, err := New("")
+	if err != nil {
+		t.Fatalf("New(\"\") = %v, want a memory cache", err)
+	}
 	if c.IsRedis() {
 		t.Errorf("expected MemoryCache to return false for IsRedis")
 	}
@@ -43,10 +46,9 @@ func TestNew_MemoryDefault(t *testing.T) {
 	}
 }
 
-func TestNew_InvalidURL(t *testing.T) {
-	c := New("::invalid-url::")
-	if c.IsRedis() {
-		t.Errorf("expected fallback MemoryCache to return false for IsRedis")
+func TestNew_InvalidURLFailsClosed(t *testing.T) {
+	if c, err := New("::invalid-url::"); err == nil || c != nil {
+		t.Fatalf("New(invalid) = (%v, %v), want a startup error", c, err)
 	}
 }
 
@@ -182,15 +184,9 @@ func TestScopedCache_Concurrency(t *testing.T) {
 	wg.Wait()
 }
 
-func TestRedisCache_Unreachable(t *testing.T) {
-	c := New("redis://127.0.0.1:58999/0")
-	if c.IsRedis() {
-		t.Fatalf("expected fallback to MemoryCache when unreachable")
-	}
-
-	var dst string
-	if c.Get(context.Background(), "k", &dst) {
-		t.Errorf("Get on empty cache expected false")
+func TestRedisCache_UnreachableFailsClosed(t *testing.T) {
+	if c, err := New("redis://127.0.0.1:58999/0"); err == nil || c != nil {
+		t.Fatalf("New(unreachable) = (%v, %v), want a startup error", c, err)
 	}
 }
 
@@ -271,7 +267,10 @@ func TestRedisCache_WithFakeServer(t *testing.T) {
 	redisURL, cleanup := startFakeRedis(t)
 	defer cleanup()
 
-	c := New(redisURL)
+	c, err := New(redisURL)
+	if err != nil {
+		t.Fatalf("New(redis) = %v", err)
+	}
 	if !c.IsRedis() {
 		t.Fatalf("expected RedisCache")
 	}

@@ -35,7 +35,7 @@ func newTestManager(t *testing.T, db *gorm.DB) *Manager {
 		AdminPassword: "secure-admin-password-123",
 		SecretKey:     "test-secret-key-that-is-at-least-32-bytes-long",
 	}
-	m := New(cfg, crypto.New(cfg.SecretKey)).WithDB(db).WithCache(cache.New(""))
+	m := New(cfg, crypto.New(cfg.SecretKey)).WithDB(db).WithCache(cache.NewMemoryCache(100))
 	return m
 }
 

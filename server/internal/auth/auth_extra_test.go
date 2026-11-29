@@ -34,7 +34,10 @@ func TestAuthContextAndCacheHelpers(t *testing.T) {
 	}
 
 	m := testManager(t)
-	c := cache.New("")
+	c, err := cache.New("")
+	if err != nil {
+		t.Fatalf("cache.New: %v", err)
+	}
 	m = m.WithCache(c)
 	if m.Cache() != c {
 		t.Error("Cache() did not return expected cache instance")

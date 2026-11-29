@@ -66,7 +66,7 @@ func buildServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, look
 	endpointEngine := endpoint.NewEngine()
 	if mountPlugins {
 		reg := plugin.NewRegistry()
-		cacheBackend := cache.New("")
+		cacheBackend := cache.NewMemoryCache(10000)
 		pctx := &plugin.Context{
 			DB:               gdb,
 			Provide:          reg.Provide,
