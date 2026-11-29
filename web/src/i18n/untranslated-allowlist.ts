@@ -38,12 +38,6 @@ export const UNTRANSLATED_ALLOWLIST = new Set<string>([
   "personal.mcpTabHttp",
   "personal.mcpPlaceholderToken",
   "copilot.shortcutKey",
-  "copilot.cardIdPrefix",
-  "copilot.emailToneFormal",
-  "copilot.quotationColTotal",
-  "copilot.quotationSubtotal",
-  "copilot.quotationColItem",
-  "copilot.financeSlidePrefix",
 
   "data.no",
 

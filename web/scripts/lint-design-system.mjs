@@ -13,7 +13,6 @@ const OVERLAY_BLUR_ALLOWLIST = new Set([
   "packages/plugin-sdk/src/ui/base/dialog.tsx",
   "web/src/shell/CommandPalette.tsx",
   "web/src/pages/notifications/InboxDrawer.tsx",
-  "web/src/copilot/CopilotDrawer.tsx",
   "web/src/shell/AICopilotDrawer.tsx",
 ]);
 
