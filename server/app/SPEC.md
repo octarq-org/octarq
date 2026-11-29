@@ -59,6 +59,9 @@ var _ plugin.EventSpine = (*hostEventSpine)(nil)
 3. **Execution (`Run` / `RunMCP`)**:
    - Preflight collision and dependency validation.
    - Schema AutoMigrate pass with both core models and all plugin models.
+   - Ordered core migrations run next (`db.ApplyCoreMigrations`). AutoMigrate is the version 1 baseline; data migrations from version 2 onward run once and record their version.
+   - Pending plugin migrations run in registration order (`db.ApplyPluginMigrations`), one transaction per migration, then the core schema version is recorded.
+   - The pre-migration backup is taken when the recorded core version is older or a plugin migration is pending.
    - Cipher envelope mode activation (`EnableEnvelope`).
    - Unified plugin context construction (`buildPluginContext`).
    - Route and huma API registration through `routeRegistry` conflict checking.

@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const SchemaVersion int64 = 1
+const SchemaVersion int64 = 2
 
 var ErrSchemaNewer = errors.New("the database was migrated by a newer octarq release; start that release again, or restore the backup taken before the upgrade")
 

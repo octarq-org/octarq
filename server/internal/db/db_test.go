@@ -109,6 +109,9 @@ func TestDBOpenAndMigrate(t *testing.T) {
 	if err != nil {
 		t.Errorf("expected no error migrating DB, got %v", err)
 	}
+	if _, err := ApplyCoreMigrations(gdb); err != nil {
+		t.Errorf("expected no error applying core migrations, got %v", err)
+	}
 
 	var user models.User
 	if err := gdb.Where("id = ?", 42).First(&user).Error; err == nil {
