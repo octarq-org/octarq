@@ -15,7 +15,6 @@ import (
 	"github.com/octarq-org/octarq/server/idempotency"
 	"github.com/octarq-org/octarq/server/internal/api"
 	"github.com/octarq-org/octarq/server/internal/auth"
-	"github.com/octarq-org/octarq/server/internal/cache"
 	"github.com/octarq-org/octarq/server/internal/cron"
 	"github.com/octarq-org/octarq/server/internal/crypto"
 	"github.com/octarq-org/octarq/server/internal/endpoint"
@@ -120,53 +119,7 @@ func (a *App) RunMCP(ctx context.Context) error {
 	}
 	enabled := a.pluginGate(apiHandler, unscoped)
 	routes := newRouteRegistry()
-	for _, p := range a.plugins {
-		pctxCopy := *pctx
-		pInfo := plugin.Describe(p)
-		pName := p.Name()
-		pctxCopy.Cache = cache.NewScoped(a.auth.Cache(), pName)
-		pctxCopy.RegisterNotificationChannel = func(ch plugin.NotificationChannel) {
-			if notifRouter != nil {
-				if err := notifRouter.RegisterChannelWithDescriptor(ch, notification.Descriptor{
-					Type:        ch.Name(),
-					Title:       pInfo.Title,
-					Description: pInfo.Description,
-					Icon:        pInfo.Icon,
-					PluginName:  pName,
-				}); err != nil {
-					slog.Warn("app: failed to register notification channel with descriptor in MCP mode", "plugin", pName, "error", err)
-				}
-			}
-		}
-		pctxCopy.RegisterNotifier = func(typ string, send func(ctx context.Context, cfgJSON, text string) error) {
-			pctxCopy.RegisterNotificationChannel(notification.NewLegacyNotifierAdapter(typ, pInfo.Title, send))
-		}
-		thirdParty := pluginIsThirdParty(p)
-		if thirdParty {
-			pctxCopy.DB = nil
-		}
-		recorder := &recordingMux{real: throwaway, routes: routes, plugin: pName, thirdParty: thirdParty}
-		if plugin.FeatureIsCore(a.plugins, plugin.FeatureKey(p)) {
-			pctxCopy.Huma = &recordingAPI{
-				API:      apiHandler.Huma(),
-				rAdapter: &recordingAdapter{Adapter: apiHandler.Huma().Adapter(), routes: routes, owner: pName},
-			}
-			p.Mount(recorder, &pctxCopy)
-		} else {
-			pctxCopy.Huma = &gatedAPI{
-				API: apiHandler.Huma(),
-				gAdapter: &gatedAdapter{
-					Adapter:    apiHandler.Huma().Adapter(),
-					plugin:     plugin.FeatureKey(p),
-					enabled:    enabled,
-					routes:     routes,
-					owner:      pName,
-					thirdParty: thirdParty,
-				},
-			}
-			p.Mount(&gatedMux{real: recorder, plugin: plugin.FeatureKey(p), enabled: enabled}, &pctxCopy)
-		}
-	}
+	a.mountPlugins(pctx, apiHandler, notifRouter, throwaway, routes, enabled, false)
 	if err := preflightUnscopedClaims(a.plugins, routes); err != nil {
 		return err
 	}
@@ -296,54 +249,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	enabled := a.pluginGate(apiHandler, unscoped)
 	routes := newRouteRegistry()
-	for _, p := range a.plugins {
-		pctxCopy := *pctx
-		pInfo := plugin.Describe(p)
-		pName := p.Name()
-		pctxCopy.Cache = cache.NewScoped(a.auth.Cache(), pName)
-		pctxCopy.RegisterNotificationChannel = func(ch plugin.NotificationChannel) {
-			if notifRouter != nil {
-				if err := notifRouter.RegisterChannelWithDescriptor(ch, notification.Descriptor{
-					Type:        ch.Name(),
-					Title:       pInfo.Title,
-					Description: pInfo.Description,
-					Icon:        pInfo.Icon,
-					PluginName:  pName,
-				}); err != nil {
-					slog.Warn("app: failed to register notification channel with descriptor", "plugin", pName, "error", err)
-				}
-			}
-		}
-		pctxCopy.RegisterNotifier = func(typ string, send func(ctx context.Context, cfgJSON, text string) error) {
-			pctxCopy.RegisterNotificationChannel(notification.NewLegacyNotifierAdapter(typ, pInfo.Title, send))
-		}
-		thirdParty := pluginIsThirdParty(p)
-		if thirdParty {
-			pctxCopy.DB = nil
-		}
-		recorder := &recordingMux{real: mux, routes: routes, plugin: pName, thirdParty: thirdParty}
-		if plugin.FeatureIsCore(a.plugins, plugin.FeatureKey(p)) {
-			pctxCopy.Huma = &recordingAPI{
-				API:      apiHandler.Huma(),
-				rAdapter: &recordingAdapter{Adapter: apiHandler.Huma().Adapter(), routes: routes, owner: pName},
-			}
-			p.Mount(recorder, &pctxCopy)
-		} else {
-			pctxCopy.Huma = &gatedAPI{
-				API: apiHandler.Huma(),
-				gAdapter: &gatedAdapter{
-					Adapter:    apiHandler.Huma().Adapter(),
-					plugin:     plugin.FeatureKey(p),
-					enabled:    enabled,
-					routes:     routes,
-					owner:      pName,
-					thirdParty: thirdParty,
-				},
-			}
-			p.Mount(&gatedMux{real: recorder, plugin: plugin.FeatureKey(p), enabled: enabled}, &pctxCopy)
-		}
-		slog.Info("plugin mounted", "name", p.Name())
-	}
+	a.mountPlugins(pctx, apiHandler, notifRouter, mux, routes, enabled, true)
 	mountEndpointHTTP(apiHandler, endpointEngine)
 	if err := preflightUnscopedClaims(a.plugins, routes); err != nil {
 		return err
