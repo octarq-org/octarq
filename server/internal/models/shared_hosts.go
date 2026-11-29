@@ -1,13 +1,11 @@
 package models
 
 import (
-	"os"
 	"strings"
 
 	"github.com/octarq-org/octarq/server/pkg/hostlist"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const SharedHostsSetting = "shared_hosts"
@@ -15,21 +13,7 @@ const SharedHostsSetting = "shared_hosts"
 const SharedHostsEnv = "OCTARQ_SHARED_HOSTS"
 
 func SharedHosts(db *gorm.DB) []string {
-	var raw string
-	if db != nil && db.Migrator().HasTable("settings") {
-		var s Setting
-		if err := db.Where("key = ?", SharedHostsSetting).Limit(1).Find(&s).Error; err == nil && s.Key != "" {
-			raw = s.Value
-		}
-		if strings.TrimSpace(raw) == "" {
-			raw = os.Getenv(SharedHostsEnv)
-			if strings.TrimSpace(raw) != "" {
-				db.Clauses(clause.OnConflict{DoNothing: true}).Create(&Setting{Key: SharedHostsSetting, Value: raw})
-			}
-		}
-	} else {
-		raw = os.Getenv(SharedHostsEnv)
-	}
+	raw := resolveStoredSetting(db, SharedHostsSetting, SharedHostsEnv)
 	if strings.TrimSpace(raw) == "" {
 		return nil
 	}
