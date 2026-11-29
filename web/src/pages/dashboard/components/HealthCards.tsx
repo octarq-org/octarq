@@ -13,11 +13,12 @@ import {
   formatBytes,
   formatDuration,
   normalizeHealthStatus,
+  HealthStatus,
   NormalizedHealthStatus,
   ProviderHealthReport,
 } from "../types";
 
-export function HealthStatusBadge({ status }: { status: string }) {
+export function HealthStatusBadge({ status }: { status: HealthStatus }) {
   const { t } = useTranslation();
   const normalized = normalizeHealthStatus(status);
 

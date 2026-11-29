@@ -262,13 +262,9 @@ describe("Formatters and Enums", () => {
 
   it("normalizes health statuses with default fallback", () => {
     expect(normalizeHealthStatus("ok")).toBe("healthy");
-    expect(normalizeHealthStatus("healthy")).toBe("healthy");
     expect(normalizeHealthStatus("warn")).toBe("degraded");
-    expect(normalizeHealthStatus("degraded")).toBe("degraded");
     expect(normalizeHealthStatus("error")).toBe("down");
-    expect(normalizeHealthStatus("down")).toBe("down");
-    expect(normalizeHealthStatus("unknown_status")).toBe("healthy");
-    expect(normalizeHealthStatus(undefined)).toBe("healthy");
+    expect(normalizeHealthStatus(undefined)).toBe("down");
   });
 
   it("safely parses with fallback without throwing on corrupt data", () => {

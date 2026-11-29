@@ -4,9 +4,6 @@ export const HealthStatusSchema = z.enum([
   "ok",
   "warn",
   "error",
-  "healthy",
-  "degraded",
-  "down",
 ]);
 export type HealthStatus = z.infer<typeof HealthStatusSchema>;
 
@@ -35,19 +32,16 @@ export const defaultHealthReport: HealthReport = {
 
 export type NormalizedHealthStatus = "healthy" | "degraded" | "down";
 
-export function normalizeHealthStatus(status?: string): NormalizedHealthStatus {
+export function normalizeHealthStatus(status?: HealthStatus): NormalizedHealthStatus {
   switch (status) {
     case "ok":
-    case "healthy":
       return "healthy";
     case "warn":
-    case "degraded":
       return "degraded";
     case "error":
-    case "down":
       return "down";
     default:
-      return "healthy";
+      return "down";
   }
 }
 
