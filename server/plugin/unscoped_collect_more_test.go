@@ -5,6 +5,12 @@ import (
 	"testing"
 )
 
+type barePlugin struct{}
+
+func (barePlugin) Name() string        { return "bare" }
+func (barePlugin) Models() []any       { return nil }
+func (barePlugin) Mount(Mux, *Context) {}
+
 type collectStub struct {
 	prefixes []string
 	name     string

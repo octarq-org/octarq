@@ -56,12 +56,12 @@ func (h *Handler) listMenus(ctx context.Context, input *ListMenusInput) (*ListMe
 		return nil, err
 	}
 	for _, p := range h.plugins {
-		if !h.pluginActive(orgID, p) {
+		if !h.pluginActive(ctx, orgID, p) {
 			continue
 		}
 		if mp, ok := p.(plugin.MenuProvider); ok {
 			for _, m := range mp.Menus() {
-				if m.Feature != "" && !h.featureActive(orgID, m.Feature) {
+				if m.Feature != "" && !h.FeatureActive(ctx, orgID, m.Feature) {
 					continue
 				}
 				menus = append(menus, MenuItem{
@@ -123,7 +123,7 @@ func (h *Handler) listActions(ctx context.Context, input *ListActionsInput) (*Li
 		return nil, err
 	}
 	for _, p := range h.plugins {
-		if !h.pluginActive(orgID, p) {
+		if !h.pluginActive(ctx, orgID, p) {
 			continue
 		}
 		if ap, ok := p.(plugin.ActionProvider); ok {

@@ -1,49 +1,45 @@
 package plugin
 
 import (
-	"log"
-	"strings"
+	"context"
+	"sync"
 )
 
-func DetectedCapabilities(p Plugin) []string {
-	if p == nil {
-		return nil
-	}
-	var caps []string
-	add := func(name string, ok bool) {
-		if ok {
-			caps = append(caps, name)
-		}
-	}
-	_, starter := p.(Starter)
-	add("start", starter)
-	_, stopper := p.(Stopper)
-	add("stop", stopper)
-	_, menu := p.(MenuProvider)
-	add("menu", menu)
-	_, instanceMenu := p.(InstanceMenuProvider)
-	add("instance-menu", instanceMenu)
-	_, action := p.(ActionProvider)
-	add("action", action)
-	_, mcp := p.(MCPProvider)
-	add("mcp", mcp)
-	_, help := p.(HelpProvider)
-	add("help", help)
-	_, openapi := p.(OpenAPIContributor)
-	add("openapi", openapi)
-	_, describer := p.(Describer)
-	add("describe", describer)
-	return caps
+type CapabilityStore struct {
+	mu    sync.Mutex
+	byOrg map[uint]map[string]bool
 }
 
-func LogDetectedCapabilities(p Plugin) {
-	if p == nil {
-		return
+func NewCapabilityStore() *CapabilityStore {
+	return &CapabilityStore{byOrg: make(map[uint]map[string]bool)}
+}
+
+func (s *CapabilityStore) Get(orgID uint) (map[string]bool, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	set, ok := s.byOrg[orgID]
+	return set, ok
+}
+
+func (s *CapabilityStore) Put(orgID uint, set map[string]bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.byOrg[orgID] = set
+}
+
+type capabilityStoreKey struct{}
+
+func WithCapabilityStore(ctx context.Context) context.Context {
+	if ctx == nil {
+		return ctx
 	}
-	caps := DetectedCapabilities(p)
-	if len(caps) == 0 {
-		log.Printf("plugin %s: optional capabilities: none", p.Name())
-		return
+	return context.WithValue(ctx, capabilityStoreKey{}, NewCapabilityStore())
+}
+
+func CapabilityStoreFromContext(ctx context.Context) *CapabilityStore {
+	if ctx == nil {
+		return nil
 	}
-	log.Printf("plugin %s: optional capabilities: %s", p.Name(), strings.Join(caps, ", "))
+	store, _ := ctx.Value(capabilityStoreKey{}).(*CapabilityStore)
+	return store
 }
