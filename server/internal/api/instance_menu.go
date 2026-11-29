@@ -42,10 +42,15 @@ func (h *Handler) listInstanceMenus(ctx context.Context, input *ListInstanceMenu
 			continue
 		}
 		for _, m := range mp.InstanceMenus() {
+			routeKey := ""
+			if !m.External {
+				routeKey = plugin.RouteKey(m.Path)
+			}
 			menus = append(menus, MenuItem{
 				ID:       m.ID,
 				Label:    m.Label,
 				Path:     m.Path,
+				RouteKey: routeKey,
 				Icon:     m.Icon,
 				Category: m.Category,
 				Order:    m.Order,

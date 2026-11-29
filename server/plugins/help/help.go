@@ -78,7 +78,19 @@ type DocMeta struct {
 	Category    string   `json:"category"`
 	Order       int      `json:"order"`
 	Routes      []string `json:"routes,omitempty"`
+	RouteKeys   []string `json:"routeKeys,omitempty"`
 	Actions     []string `json:"actions,omitempty"`
+}
+
+func docRouteKeys(routes []string) []string {
+	if len(routes) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(routes))
+	for _, route := range routes {
+		keys = append(keys, plugin.RouteKey(route))
+	}
+	return keys
 }
 
 type ListDocsInput struct {
@@ -112,6 +124,7 @@ func (p *Plugin) listDocs(ctx context.Context, input *ListDocsInput) (*ListDocsO
 			Category:    d.Category,
 			Order:       d.Order,
 			Routes:      d.Routes,
+			RouteKeys:   docRouteKeys(d.Routes),
 			Actions:     d.Actions,
 		})
 	}

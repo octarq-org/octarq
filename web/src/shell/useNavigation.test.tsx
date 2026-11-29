@@ -9,9 +9,9 @@ import { api } from "../api";
 vi.mock("../api", () => ({
   api: {
     menus: vi.fn().mockResolvedValue([
-      { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
-      { id: "links", label: "Links", path: "/links", icon: "link-2", category: "Marketing" },
-      { id: "domains", label: "DNS", path: "/domains", icon: "globe", category: "Network", area: "assets" },
+      { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
+      { id: "links", label: "Links", path: "/links", routeKey: "/links", icon: "link-2", category: "Marketing" },
+      { id: "domains", label: "DNS", path: "/domains", routeKey: "/domains", icon: "globe", category: "Network", area: "assets" },
     ]),
     plugins: vi.fn().mockResolvedValue({ plugins: [], categories: [] }),
     actions: vi.fn().mockResolvedValue([]),
@@ -56,7 +56,7 @@ describe("useNavigation hook", () => {
 
   it("supports reading and clearing cached navigation data", () => {
     writeCachedNav({
-      menus: [{ id: "cached", label: "Cached Item", path: "/cached", icon: "globe", category: "Workspace" }],
+      menus: [{ id: "cached", label: "Cached Item", path: "/cached", routeKey: "/cached", icon: "globe", category: "Workspace" }],
       plugins: [],
       actions: [],
     });

@@ -7,6 +7,7 @@ import { useTranslation } from "../i18n";
 import { Area, AreaId, NavGroup, NavItem, STATIC_AREAS, menuIcon } from "./areas";
 import { NavigationTree } from "./NavigationTree";
 import { visibleActions } from "./globalActions";
+import { auditRouteContract } from "./routeContract";
 import { useShowPersonalArea } from "../prefs";
 
 export const NAV_CACHE_KEY = "octarq:nav-cache:v1";
@@ -98,6 +99,7 @@ export function useNavigation({
         setBackendNav({ menus, plugins, actions });
         setBackendLoaded(true);
         writeCachedNav({ menus, plugins, actions });
+        auditRouteContract({ menus });
       })
       .catch(() => {});
   }, []);

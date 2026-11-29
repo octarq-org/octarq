@@ -15,6 +15,7 @@ type MenuItem struct {
 	ID           string `json:"id"`
 	Label        string `json:"label"`
 	Path         string `json:"path"`
+	RouteKey     string `json:"routeKey"`
 	Icon         string `json:"icon"`
 	Category     string `json:"category"`
 	Area         string `json:"area,omitempty"`
@@ -47,8 +48,8 @@ func (h *Handler) listMenus(ctx context.Context, input *ListMenusInput) (*ListMe
 	}
 
 	menus := []MenuItem{
-		{ID: "overview", Label: "Overview", Path: "/overview", Icon: "layout-dashboard", Category: "Workspace", Area: "operations"},
-		{ID: "inbox", Label: "Inbox", Path: "/notifications", Icon: "bell", Category: "Messaging", Area: "operations"},
+		{ID: "overview", Label: "Overview", Path: "/overview", RouteKey: plugin.RouteKey("/overview"), Icon: "layout-dashboard", Category: "Workspace", Area: "operations"},
+		{ID: "inbox", Label: "Inbox", Path: "/notifications", RouteKey: plugin.RouteKey("/notifications"), Icon: "bell", Category: "Messaging", Area: "operations"},
 	}
 
 	orgID, err := h.requireOrg(r)
@@ -64,10 +65,15 @@ func (h *Handler) listMenus(ctx context.Context, input *ListMenusInput) (*ListMe
 				if m.Feature != "" && !h.FeatureActive(ctx, orgID, m.Feature) {
 					continue
 				}
+				routeKey := ""
+				if !m.External {
+					routeKey = plugin.RouteKey(m.Path)
+				}
 				menus = append(menus, MenuItem{
 					ID:           m.ID,
 					Label:        m.Label,
 					Path:         m.Path,
+					RouteKey:     routeKey,
 					Icon:         m.Icon,
 					Category:     m.Category,
 					Area:         m.Area,

@@ -146,3 +146,19 @@ func TestGetDocNotFound(t *testing.T) {
 		t.Error("expected 404 error for non-existent doc, got nil")
 	}
 }
+
+func TestDocRouteKeys(t *testing.T) {
+	if got := docRouteKeys(nil); got != nil {
+		t.Fatalf("docRouteKeys(nil) = %v, want nil", got)
+	}
+	got := docRouteKeys([]string{"/settings/plugins?x=1", "/overview/"})
+	want := []string{"/settings/plugins", "/overview"}
+	if len(got) != len(want) {
+		t.Fatalf("docRouteKeys = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("docRouteKeys[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
