@@ -2,7 +2,7 @@ package tenantquery
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"strings"
 
 	"github.com/octarq-org/octarq/server/plugin"
@@ -49,7 +49,7 @@ func (p *Plugin) registerRoutes(ctx *plugin.Context) {
 		ExposeMCP:   true,
 		Handler:     p.describeTenantSchema,
 	}); err != nil {
-		log.Printf("tenantquery: failed to register describe_tenant_schema endpoint: %v", err)
+		slog.Error("tenantquery: failed to register describe_tenant_schema endpoint", "err", err)
 	}
 
 	if err := plugin.RegisterEndpoint(ctx, plugin.EndpointSpec[QueryTenantSQLInput, QueryTenantSQLOutput]{
@@ -64,7 +64,7 @@ func (p *Plugin) registerRoutes(ctx *plugin.Context) {
 		ExposeMCP:   true,
 		Handler:     p.queryTenantSQL,
 	}); err != nil {
-		log.Printf("tenantquery: failed to register query_tenant_sql endpoint: %v", err)
+		slog.Error("tenantquery: failed to register query_tenant_sql endpoint", "err", err)
 	}
 }
 

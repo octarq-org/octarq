@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -96,7 +96,7 @@ func Publish(orgID uint, event string, data any) {
 		var hooks []models.Webhook
 		err := gdb.WithContext(ctx).Where("owner_id = ? AND enabled = ?", orgID, true).Find(&hooks).Error
 		if err != nil {
-			log.Printf("eventbus: failed to query webhooks: %v", err)
+			slog.Error("eventbus: failed to query webhooks", "err", err)
 			return
 		}
 
@@ -114,7 +114,7 @@ func Publish(orgID uint, event string, data any) {
 
 		bodyBytes, err := json.Marshal(payload)
 		if err != nil {
-			log.Printf("eventbus: failed to marshal payload: %v", err)
+			slog.Error("eventbus: failed to marshal webhook payload", "err", err)
 			return
 		}
 

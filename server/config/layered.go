@@ -2,7 +2,7 @@ package config
 
 import (
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -227,7 +227,7 @@ func buildFromValues(values map[string]string) (*Config, error) {
 		if c.Provisioned() {
 			return nil, fmt.Errorf("OCTARQ_SECRET_KEY must be at least %d bytes when octarq is pointed at provisioned infrastructure (%s)", MinSecretKeyLen, c.provisionedBecause())
 		}
-		log.Printf("WARNING: OCTARQ_SECRET_KEY is only %d bytes; use at least %d bytes (e.g. `openssl rand -hex 32`) before production", len(c.SecretKey), MinSecretKeyLen)
+		slog.Warn("OCTARQ_SECRET_KEY is shorter than the recommended minimum; generate one with `openssl rand -hex 32` before production", "length", len(c.SecretKey), "min_length", MinSecretKeyLen)
 	}
 	return c, nil
 }

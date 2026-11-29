@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -223,7 +223,7 @@ func Execute(ctx context.Context, db *gorm.DB, reg *Registry, querySQL string, o
 	}
 	metaJSON, err := json.Marshal(metaMap)
 	if err != nil {
-		log.Printf("[tenantsql] failed to marshal audit log metadata: %v", err)
+		slog.Warn("tenantsql: failed to marshal audit log metadata", "err", err)
 	}
 
 	if err := db.Create(&models.AuditLog{
@@ -234,7 +234,7 @@ func Execute(ctx context.Context, db *gorm.DB, reg *Registry, querySQL string, o
 		Meta:       string(metaJSON),
 		CreatedAt:  time.Now(),
 	}).Error; err != nil {
-		log.Printf("[tenantsql] warning: failed to write query audit log: %v", err)
+		slog.Warn("tenantsql: failed to write query audit log", "err", err)
 	}
 
 	return result, meta, nil

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"log/slog"
 	"sync"
 	"time"
@@ -92,7 +91,7 @@ func runHandlerWithTelemetry(taskType string, h Handler, raw []byte) error {
 
 func New(redisURL string) (Queue, error) {
 	if redisURL == "" {
-		log.Println("queue: Redis URL is empty. Using in-memory task queue.")
+		slog.Info("queue: Redis URL is empty; using in-memory task queue")
 		return newInMemoryQueue(), nil
 	}
 
@@ -101,7 +100,7 @@ func New(redisURL string) (Queue, error) {
 		return nil, fmt.Errorf("queue: parse redis URL: %w", err)
 	}
 
-	log.Printf("queue: initialized Asynq task queue with Redis")
+	slog.Info("queue: initialized Asynq task queue with Redis")
 	return &AsynqQueue{
 		redisOpt: redisOpt,
 		client:   asynq.NewClient(redisOpt),
@@ -154,11 +153,11 @@ func (q *InMemoryQueue) Start(ctx context.Context) error {
 					}
 					h, exists := q.handler(t.Type)
 					if !exists {
-						log.Printf("queue: no handler registered for task type %q", t.Type)
+						slog.Warn("queue: no handler registered for task type", "task_type", t.Type)
 						continue
 					}
 					if err := runHandlerWithTelemetry(t.Type, h, t.Payload); err != nil {
-						log.Printf("queue: task %q failed: %v", t.Type, err)
+						slog.Error("queue: task failed", "task_type", t.Type, "err", err)
 					}
 				case <-ctx.Done():
 					return

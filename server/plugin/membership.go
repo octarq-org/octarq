@@ -1,7 +1,7 @@
 package plugin
 
 import (
-	"log"
+	"log/slog"
 	"sync"
 )
 
@@ -36,7 +36,7 @@ func NotifyMemberRemoved(orgID, userID uint) {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					log.Printf("[plugin] member-removed hook panicked (org=%d user=%d): %v", orgID, userID, r)
+					slog.Error("plugin: member-removed hook panicked", "org_id", orgID, "user_id", userID, "panic", r)
 				}
 			}()
 			h(orgID, userID)

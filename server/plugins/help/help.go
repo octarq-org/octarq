@@ -6,7 +6,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -277,7 +277,7 @@ func (p *Plugin) getDocs(orgID uint, lang string) []plugin.HelpDoc {
 					continue
 				}
 				if owner, exists := slugs[d.Slug]; exists {
-					log.Printf("[help] warning: plugin %q shadowing slug %q already claimed by %q", pl.Name(), d.Slug, owner)
+					slog.Warn("help: plugin shadows a slug already claimed", "plugin", pl.Name(), "slug", d.Slug, "owner", owner)
 					d.Slug = pl.Name() + "-" + d.Slug
 				}
 				slugs[d.Slug] = pl.Name()

@@ -3,7 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -206,7 +206,7 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 
 	gothUser, err := gothic.CompleteUserAuth(w, r)
 	if err != nil {
-		log.Printf("oauth callback error (%s): %v", provider, err)
+		slog.Error("oauth: callback error", "provider", provider, "err", err)
 		http.Error(w, "OAuth failed: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -222,7 +222,7 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		if h.db != nil && h.db.Migrator().HasTable("sso_configs") {
 			var count int64
 			if err := h.db.Table("sso_configs").Where("enabled = ? AND LOWER(allowed_domain) = ?", true, domain).Count(&count).Error; err == nil && count > 0 {
-				log.Printf("oauth callback rejected: email domain %s requires enterprise SSO", domain)
+				slog.Warn("oauth: callback rejected; domain requires enterprise SSO", "domain", domain)
 				http.Error(w, "Sign-in for domain "+domain+" is managed by Enterprise SSO. Use your organization's SSO portal to sign in.", http.StatusForbidden)
 				return
 			}
@@ -235,7 +235,7 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("oauth upsert error: %v", err)
+		slog.Error("oauth: user upsert failed", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -243,7 +243,7 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	if user.TOTPEnabled {
 		challenge, err := h.auth.NewTwoFAChallenge(user.ID)
 		if err != nil {
-			log.Printf("oauth 2fa challenge error: %v", err)
+			slog.Error("oauth: 2FA challenge failed", "err", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
