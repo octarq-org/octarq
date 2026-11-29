@@ -1,14 +1,7 @@
 import { uiRoutes } from "@octarq/plugin-sdk";
+import { APP_ROUTE_PATHS } from "./appRouteTable";
 
-const SHELL_ROUTES = [
-  "/overview",
-  "/notifications",
-  "/settings",
-  "/data",
-  "/onboarding",
-  "/admin/invite/accept",
-  "/admin/reset",
-];
+const SHELL_ROUTES = APP_ROUTE_PATHS;
 
 function firstSegment(path: string): string {
   const bare = path.split(/[?#]/)[0];
