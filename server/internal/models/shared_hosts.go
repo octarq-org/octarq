@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/octarq-org/octarq/server/pkg/hostlist"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -51,14 +53,5 @@ func ParseSharedHosts(raw string) []string {
 }
 
 func normalizeHost(host string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
-	if host == "" {
-		return ""
-	}
-	if i := strings.LastIndex(host, "]"); i >= 0 {
-		host = host[:i+1]
-	} else if i := strings.LastIndex(host, ":"); i >= 0 {
-		host = host[:i]
-	}
-	return strings.TrimSuffix(host, ".")
+	return hostlist.NormalizeHost(host)
 }
