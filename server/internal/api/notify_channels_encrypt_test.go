@@ -9,7 +9,6 @@ import (
 
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/internal/notification"
-	"github.com/octarq-org/octarq/server/internal/notify"
 )
 
 func TestNotificationChannelConfigEncryptedInDB(t *testing.T) {
@@ -51,17 +50,20 @@ func TestNotificationChannelConfigEncryptedInDB(t *testing.T) {
 	}
 
 	var receivedConfig string
-	notify.Register("custom", func(ctx context.Context, cfgJSON, text string) error {
+	router := notification.DefaultRouter()
+	if err := router.RegisterChannel(notification.NewLegacyNotifierAdapter("custom", "", func(ctx context.Context, cfgJSON, text string) error {
 		receivedConfig = cfgJSON
 		return nil
-	})
+	})); err != nil {
+		t.Fatalf("register custom channel: %v", err)
+	}
 
 	resolvedJSON, err := notification.ResolveChannelConfigJSON(context.Background(), h.vault(), storedCh)
 	if err != nil {
 		t.Fatalf("ResolveChannelConfigJSON failed: %v", err)
 	}
-	if err := notify.Send(context.Background(), "custom", resolvedJSON, "hello test"); err != nil {
-		t.Fatalf("notify.Send failed: %v", err)
+	if err := router.SendDirect(context.Background(), "custom", resolvedJSON, "hello test"); err != nil {
+		t.Fatalf("SendDirect failed: %v", err)
 	}
 	var gotMap, wantMap map[string]any
 	if err := json.Unmarshal([]byte(receivedConfig), &gotMap); err != nil {
