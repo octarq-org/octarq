@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/pkg/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -47,8 +48,8 @@ func (sr *statusRecorder) Flush() {
 }
 
 const (
-	defaultAuthRPM     = 60
-	defaultAPIRPM      = 600
+	defaultAuthRPM     = config.DefaultAuthRPM
+	defaultAPIRPM      = config.DefaultAPIRPM
 	defaultRedirectRPM = 6000
 )
 
