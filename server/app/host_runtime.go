@@ -20,7 +20,6 @@ import (
 	"github.com/octarq-org/octarq/server/internal/eventbus"
 	"github.com/octarq-org/octarq/server/internal/geo"
 	"github.com/octarq-org/octarq/server/internal/notification"
-	"github.com/octarq-org/octarq/server/internal/notify"
 	"github.com/octarq-org/octarq/server/internal/queue"
 	"github.com/octarq-org/octarq/server/internal/tenantsql"
 	"github.com/octarq-org/octarq/server/llmprovider"
@@ -258,12 +257,12 @@ func (a *App) buildPluginContext(params pluginContextParams) *plugin.Context {
 			}
 		},
 		RegisterNotifier: func(typ string, send func(ctx context.Context, cfgJSON, text string) error) {
-			if params.notifRouter != nil {
-				if err := params.notifRouter.RegisterChannel(notification.NewLegacyNotifierAdapter(typ, "", send)); err != nil {
-					slog.Warn("failed to register legacy notifier adapter", "type", typ, "err", err)
-				}
-			} else {
-				notify.Register(typ, send)
+			if params.notifRouter == nil {
+				slog.Warn("notifier registration skipped: no notification router", "type", typ)
+				return
+			}
+			if err := params.notifRouter.RegisterChannel(notification.NewLegacyNotifierAdapter(typ, "", send)); err != nil {
+				slog.Warn("failed to register legacy notifier adapter", "type", typ, "err", err)
 			}
 		},
 		LoginByEmail:        loginByEmail,

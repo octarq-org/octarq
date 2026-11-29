@@ -15,7 +15,7 @@ import (
 	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/crypto"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/internal/notify"
+	"github.com/octarq-org/octarq/server/internal/notification"
 	"github.com/octarq-org/octarq/server/plugin"
 	"github.com/octarq-org/octarq/server/plugins/builtin"
 	"gorm.io/gorm"
@@ -265,10 +265,12 @@ func TestAppNotify(t *testing.T) {
 	}
 
 	var gotText string
-	notify.Register("apptest-chan", func(_ context.Context, _, text string) error {
+	if err := notification.DefaultRouter().RegisterChannel(notification.NewLegacyNotifierAdapter("apptest-chan", "", func(_ context.Context, _, text string) error {
 		gotText = text
 		return nil
-	})
+	})); err != nil {
+		t.Fatalf("register channel: %v", err)
+	}
 	if err := a.Notify(ctx, "apptest-chan", "garbled", "hi"); err == nil {
 		t.Fatal("expected error on invalid config JSON, got nil")
 	}

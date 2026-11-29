@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/internal/notify"
+	"github.com/octarq-org/octarq/server/internal/notification"
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
@@ -51,15 +51,17 @@ func TestNotificationChannelTypes_FilteringAndSecrets(t *testing.T) {
 		category: plugin.CategoryMessaging,
 	}
 
-	notify.RegisterWithDescriptor(notify.Descriptor{
+	if err := notification.DefaultRouter().RegisterChannelWithDescriptor(notification.NewLegacyNotifierAdapter(p.name, p.title, func(c context.Context, cfgJSON, text string) error {
+		return nil
+	}), notification.Descriptor{
 		Type:        p.name,
 		Title:       p.title,
 		Description: p.desc,
 		Icon:        p.icon,
 		PluginName:  p.name,
-	}, func(c context.Context, cfgJSON, text string) error {
-		return nil
-	})
+	}); err != nil {
+		t.Fatalf("register channel: %v", err)
+	}
 
 	h, srv, db := newTestHandlerWithInstance(t)
 	h.SetPlugins([]plugin.Plugin{p})
