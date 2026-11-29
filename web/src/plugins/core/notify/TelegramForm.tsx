@@ -1,49 +1,12 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle } from "lucide-react";
 import { Field, buttonVariants, Input, Select, useNotificationChannelForm, useTranslation } from "@octarq/plugin-sdk";
-
-interface IntegrationOption {
-  id: number;
-  name: string;
-  provider: string;
-}
+import { useCommunicationIntegrations } from "./useCommunicationIntegrations";
 
 export default function TelegramForm() {
   const { t } = useTranslation();
   const { config, updateConfig } = useNotificationChannelForm();
-  const [integrations, setIntegrations] = useState<IntegrationOption[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/vault/items?provider_type=communication", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: any[]) => {
-        if (cancelled) return;
-        if (Array.isArray(data)) {
-          const tgIntegrations = data.filter((item) => item.provider === "telegram");
-          setIntegrations(tgIntegrations);
-          if (config?.integrationId && tgIntegrations.some((i) => i.id === config.integrationId)) {
-          } else if (tgIntegrations.length > 0) {
-            updateConfig("integrationId", tgIntegrations[0].id);
-          }
-          if (config?.botToken) {
-            updateConfig("botToken", undefined);
-          }
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setIntegrations([]);
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { integrations, loading } = useCommunicationIntegrations("telegram", ["botToken"]);
 
   if (loading) {
     return (

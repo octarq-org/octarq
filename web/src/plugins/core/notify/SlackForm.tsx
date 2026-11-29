@@ -1,54 +1,12 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle } from "lucide-react";
 import { Field, Select, buttonVariants, useNotificationChannelForm, useTranslation } from "@octarq/plugin-sdk";
-
-interface IntegrationOption {
-  id: number;
-  name: string;
-  provider: string;
-}
+import { useCommunicationIntegrations } from "./useCommunicationIntegrations";
 
 export default function SlackForm() {
   const { t } = useTranslation();
   const { config, updateConfig } = useNotificationChannelForm();
-  const [integrations, setIntegrations] = useState<IntegrationOption[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/vault/items?provider_type=communication", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: any[]) => {
-        if (cancelled) return;
-        if (Array.isArray(data)) {
-          const slackIntegrations = data.filter(
-            (item) => item.provider === "slack"
-          );
-          setIntegrations(slackIntegrations);
-          if (config?.integrationId && slackIntegrations.some((i) => i.id === config.integrationId)) {
-          } else if (slackIntegrations.length > 0) {
-            updateConfig("integrationId", slackIntegrations[0].id);
-          }
-          if (config?.webhookUrl) {
-            updateConfig("webhookUrl", undefined);
-          }
-          if (config?.webhookUrlSet) {
-            updateConfig("webhookUrlSet", undefined);
-          }
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setIntegrations([]);
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { integrations, loading } = useCommunicationIntegrations("slack", ["webhookUrl", "webhookUrlSet"]);
 
   const handleIntegrationSelect = (val: string) => {
     const id = Number(val);
