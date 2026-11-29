@@ -1,5 +1,5 @@
 import type { HelpDocMeta, MenuItem } from "../api";
-import { matchRegisteredRoute, normalizeRouteKey, registeredInstancePatterns, registeredRoutePatterns } from "./routeKeys";
+import { matchRegisteredRoute, normalizeRouteKey, openableRoutePatterns, registeredInstancePatterns, registeredRoutePatterns } from "./routeKeys";
 
 export const routeContractErrors: string[] = [];
 export const routeContractRuns = { menus: 0, docs: 0, instanceMenus: 0 };
@@ -8,6 +8,7 @@ if (typeof window !== "undefined") {
   window.__octarqRouteContractErrors = routeContractErrors;
   window.__octarqRouteContractRuns = routeContractRuns;
   window.__octarqAuditInstanceMenus = auditInstanceMenus;
+  window.__octarqOpenableRoutes = openableRoutePatterns;
 }
 
 function report(message: string): void {
