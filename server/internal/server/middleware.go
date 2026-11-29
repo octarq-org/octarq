@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,10 +55,11 @@ const (
 const settingsRefreshInterval = 30 * time.Second
 
 type RuntimeSettings struct {
-	MetricsToken func() string
-	RateLimits   func() (authRPM, apiRPM int)
-	CORSOrigins  func() []string
-	PublicGET    func(path string) bool
+	MetricsEnabled func() bool
+	MetricsToken   func() string
+	RateLimits     func() (authRPM, apiRPM int)
+	CORSOrigins    func() []string
+	PublicGET      func(path string) bool
 }
 
 type middleware struct {
@@ -67,10 +67,11 @@ type middleware struct {
 	metrics  *metrics
 	settings RuntimeSettings
 
-	confMu       sync.Mutex
-	confAt       time.Time
-	metricsToken string
-	corsOrigins  []string
+	confMu         sync.Mutex
+	confAt         time.Time
+	metricsEnabled bool
+	metricsToken   string
+	corsOrigins    []string
 }
 
 func newMiddleware(rs RuntimeSettings) *middleware {
@@ -79,11 +80,11 @@ func newMiddleware(rs RuntimeSettings) *middleware {
 		metrics:  newMetrics(),
 		settings: rs,
 	}
+	if rs.MetricsEnabled != nil {
+		mw.metricsEnabled = rs.MetricsEnabled()
+	}
 	if rs.MetricsToken != nil {
 		mw.metricsToken = strings.TrimSpace(rs.MetricsToken())
-	}
-	if mw.metricsToken == "" {
-		mw.metricsToken = strings.TrimSpace(os.Getenv("OCTARQ_METRICS_TOKEN"))
 	}
 	return mw
 }
@@ -95,11 +96,11 @@ func (mw *middleware) refreshConfig(now time.Time) {
 		return
 	}
 	mw.confAt = now
+	if mw.settings.MetricsEnabled != nil {
+		mw.metricsEnabled = mw.settings.MetricsEnabled()
+	}
 	if mw.settings.MetricsToken != nil {
 		mw.metricsToken = strings.TrimSpace(mw.settings.MetricsToken())
-	}
-	if mw.metricsToken == "" {
-		mw.metricsToken = strings.TrimSpace(os.Getenv("OCTARQ_METRICS_TOKEN"))
 	}
 	if mw.settings.RateLimits != nil {
 		authRPM, apiRPM := mw.settings.RateLimits()
@@ -162,7 +163,7 @@ func (mw *middleware) handle(w http.ResponseWriter, r *http.Request, next http.H
 	}
 
 	if r.Method == http.MethodGet && r.URL.Path == "/metrics" {
-		if !mw.metricsEnabled() {
+		if !mw.metricsOn() {
 			http.NotFound(w, r)
 			return
 		}
@@ -280,10 +281,8 @@ func (mw *middleware) metricsAllowed(r *http.Request) bool {
 	return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(token)) == 1
 }
 
-func (mw *middleware) metricsEnabled() bool {
-	if v := os.Getenv("OCTARQ_METRICS_ENABLED"); v != "" {
-		v = strings.ToLower(strings.TrimSpace(v))
-		return v != "false" && v != "0" && v != "no" && v != "off"
-	}
-	return true
+func (mw *middleware) metricsOn() bool {
+	mw.confMu.Lock()
+	defer mw.confMu.Unlock()
+	return mw.metricsEnabled
 }

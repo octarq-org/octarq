@@ -12,7 +12,10 @@ import (
 const testMetricsToken = "metrics-token-for-tests"
 
 func newMetricsTokenMiddleware() *middleware {
-	return newMiddleware(RuntimeSettings{MetricsToken: func() string { return testMetricsToken }})
+	return newMiddleware(RuntimeSettings{
+		MetricsEnabled: func() bool { return true },
+		MetricsToken:   func() string { return testMetricsToken },
+	})
 }
 
 func TestMetrics_DefaultPrometheusFormat(t *testing.T) {
@@ -126,9 +129,11 @@ func TestMetrics_SecurityInterception(t *testing.T) {
 		}
 	})
 
-	t.Run("RemoteWithEnvToken", func(t *testing.T) {
-		t.Setenv("OCTARQ_METRICS_TOKEN", "env-token-987")
-		mw := newMiddleware(RuntimeSettings{})
+	t.Run("RemoteWithSettingsToken", func(t *testing.T) {
+		mw := newMiddleware(RuntimeSettings{
+			MetricsEnabled: func() bool { return true },
+			MetricsToken:   func() string { return "env-token-987" },
+		})
 		req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 		req.RemoteAddr = "198.51.100.23:54321"
 		req.Header.Set("Authorization", "Bearer env-token-987")
@@ -183,8 +188,7 @@ func TestMetrics_JSONFormatCompatibility(t *testing.T) {
 }
 
 func TestMetrics_Disabled(t *testing.T) {
-	t.Setenv("OCTARQ_METRICS_ENABLED", "false")
-	mw := newMiddleware(RuntimeSettings{})
+	mw := newMiddleware(RuntimeSettings{MetricsEnabled: func() bool { return false }})
 	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
 	rec := httptest.NewRecorder()

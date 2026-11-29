@@ -135,7 +135,10 @@ func TestMetricsGating(t *testing.T) {
 		}
 	}
 
-	mwToken := newMiddleware(RuntimeSettings{MetricsToken: func() string { return "s3cret" }})
+	mwToken := newMiddleware(RuntimeSettings{
+		MetricsEnabled: func() bool { return true },
+		MetricsToken:   func() string { return "s3cret" },
+	})
 	for _, remote := range []string{"8.8.8.8:1", "127.0.0.1:1"} {
 		reqBad := httptest.NewRequest("GET", "/metrics", nil)
 		reqBad.RemoteAddr = remote
