@@ -19,7 +19,7 @@ type CategoryInfo struct {
 var pluginCategories = []CategoryInfo{
 	{
 		Key:  CategoryMarketing,
-		Tone: "indigo",
+		Tone: "info",
 		Labels: map[string]string{
 			"en": "Marketing",
 			"zh": "营销",
@@ -30,7 +30,7 @@ var pluginCategories = []CategoryInfo{
 	},
 	{
 		Key:  CategoryMessaging,
-		Tone: "cyan",
+		Tone: "info",
 		Labels: map[string]string{
 			"en": "Messaging",
 			"zh": "消息",
@@ -41,7 +41,7 @@ var pluginCategories = []CategoryInfo{
 	},
 	{
 		Key:  CategoryInfrastructure,
-		Tone: "violet",
+		Tone: "review",
 		Labels: map[string]string{
 			"en": "Infrastructure",
 			"zh": "基础设施",
@@ -52,7 +52,7 @@ var pluginCategories = []CategoryInfo{
 	},
 	{
 		Key:  CategorySecurity,
-		Tone: "amber",
+		Tone: "warning",
 		Labels: map[string]string{
 			"en": "Security",
 			"zh": "安全",
@@ -63,7 +63,7 @@ var pluginCategories = []CategoryInfo{
 	},
 	{
 		Key:  CategoryCommerce,
-		Tone: "green",
+		Tone: "success",
 		Labels: map[string]string{
 			"en": "Commerce",
 			"zh": "电商",
@@ -74,7 +74,7 @@ var pluginCategories = []CategoryInfo{
 	},
 	{
 		Key:  CategoryAI,
-		Tone: "indigo",
+		Tone: "info",
 		Labels: map[string]string{
 			"en": "AI",
 			"zh": "AI",
@@ -85,7 +85,7 @@ var pluginCategories = []CategoryInfo{
 	},
 	{
 		Key:  CategoryUtilities,
-		Tone: "neutral",
+		Tone: "default",
 		Labels: map[string]string{
 			"en": "Utilities",
 			"zh": "工具",

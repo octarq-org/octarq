@@ -23,7 +23,7 @@ describe("Badge", () => {
   it("accepts both the variant and tone prop names for the tone axis", () => {
     const { container } = render(<Badge variant="success">A</Badge>);
     expect((container.firstChild as HTMLElement).className).toContain("bg-success-bg");
-    const { container: toneContainer } = render(<Badge tone="green">B</Badge>);
+    const { container: toneContainer } = render(<Badge tone="success">B</Badge>);
     expect((toneContainer.firstChild as HTMLElement).className).toContain("bg-success-bg");
   });
 

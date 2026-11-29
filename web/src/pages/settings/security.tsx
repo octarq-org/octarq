@@ -1,6 +1,6 @@
 import {
   Alert,
-  Badge,
+  StatusBadge,
   Button,
   Field,
   Input,
@@ -101,7 +101,7 @@ function SessionsList() {
               title={
                 <span className="flex items-center gap-2 flex-wrap">
                   <span>{browserName}</span>
-                  {s.isCurrent && <Badge tone="green">{t("settings.current")}</Badge>}
+                  {s.isCurrent && <StatusBadge tone="success">{t("settings.current")}</StatusBadge>}
                   {ua.os && <span className="text-xs font-normal text-muted-foreground">{ua.os}</span>}
                 </span>
               }
@@ -297,7 +297,7 @@ export function SecuritySettings() {
       <PageSection
         title={t("settings.twoFATitle")}
         description={t("settings.twoFADesc")}
-        action={<Badge tone={enabled ? "green" : "neutral"}>{enabled == null ? "…" : enabled ? t("settings.enabled") : t("settings.disabled")}</Badge>}
+        action={<StatusBadge tone={enabled == null ? "idle" : enabled ? "success" : "idle"}>{enabled == null ? "…" : enabled ? t("settings.enabled") : t("settings.disabled")}</StatusBadge>}
       >
         <PageCard className="space-y-4">
           {enabled && (

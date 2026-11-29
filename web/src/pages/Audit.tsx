@@ -19,11 +19,11 @@ export const AuditLogSchema = z.object({
 export default function AuditLogPage() {
   const { t } = useTranslation();
 
-  const getActionTone = (action: string) => {
-    if (action.includes(".delete")) return "red";
-    if (action.includes(".create")) return "green";
-    if (action.includes(".update")) return "amber";
-    return "indigo";
+  const getActionTone = (action: string): "danger" | "success" | "warning" | "info" => {
+    if (action.includes(".delete")) return "danger";
+    if (action.includes(".create")) return "success";
+    if (action.includes(".update")) return "warning";
+    return "info";
   };
 
   const columns: ProColumn<AuditLog>[] = useMemo(

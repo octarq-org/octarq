@@ -1,4 +1,4 @@
-import { Switch, PageShell, PageCard, PageEmpty, Badge, Alert, Tooltip, confirmDialog, Input, TabBar, type BadgeTone } from "@octarq/plugin-sdk";
+import { Switch, PageShell, PageCard, PageEmpty, Badge, StatusBadge, Alert, Tooltip, confirmDialog, Input, TabBar, type BadgeTone } from "@octarq/plugin-sdk";
 import { useEffect, useState } from "react";
 import { api, ApiError, PluginCategoryInfo, PluginInfo } from "../../api";
 import { ShieldAlert, Puzzle, Search, Tag, Info } from "lucide-react";
@@ -15,13 +15,6 @@ const BADGE_TONES = new Set<BadgeTone>([
   "review",
   "secondary",
   "outline",
-  "indigo",
-  "violet",
-  "green",
-  "amber",
-  "red",
-  "cyan",
-  "neutral",
 ]);
 
 function PluginIcon({ iconStr, firstMenuIcon }: { iconStr?: string; firstMenuIcon?: string }) {
@@ -64,7 +57,7 @@ export function PluginsSettings() {
   const categoryLabel = (key: string) => categoryMap[key]?.labels?.[lang] || key;
   const categoryTone = (key: string): BadgeTone => {
     const tone = categoryMap[key]?.tone as BadgeTone | undefined;
-    return tone && BADGE_TONES.has(tone) ? tone : "neutral";
+    return tone && BADGE_TONES.has(tone) ? tone : "default";
   };
 
   function load() {
@@ -245,7 +238,7 @@ export function PluginsSettings() {
                         <div className="flex items-center gap-1.5">
                           <h3 className="text-sm font-semibold text-foreground truncate">{p.title}</h3>
                           {p.core && (
-                            <Badge tone="violet" className="shrink-0 text-[10px] uppercase tracking-wider font-semibold">
+                            <Badge tone="review" className="shrink-0 text-[10px] uppercase tracking-wider font-semibold">
                               {t("settings.pluginCoreBadge")}
                             </Badge>
                           )}
@@ -323,17 +316,17 @@ export function PluginsSettings() {
                   </div>
 
                   {p.core ? (
-                    <Badge tone="violet" className="text-[10px] shrink-0">
+                    <Badge tone="review" className="text-[10px] shrink-0">
                       {t("settings.badgeAlwaysOn")}
                     </Badge>
                   ) : p.enabled ? (
-                    <Badge tone="green" className="text-[10px] shrink-0">
+                    <StatusBadge tone="success" className="text-[10px] shrink-0">
                       {t("settings.badgeOn")}
-                    </Badge>
+                    </StatusBadge>
                   ) : (
-                    <Badge tone="neutral" className="text-[10px] shrink-0">
+                    <StatusBadge tone="idle" className="text-[10px] shrink-0">
                       {t("settings.badgeOff")}
-                    </Badge>
+                    </StatusBadge>
                   )}
                 </div>
               </PageCard>

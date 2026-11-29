@@ -74,20 +74,20 @@ export function InstancePluginsSettings() {
                   <TD>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {p.core ? (
-                        <Badge tone="violet" className="text-[10px]">
+                        <Badge tone="review" className="text-[10px]">
                           {t("settings.instancePluginCore")}
                         </Badge>
                       ) : p.enabledByDefault ? (
-                        <Badge tone="green" className="text-[10px]">
+                        <Badge tone="success" className="text-[10px]">
                           {t("settings.instancePluginOptOut")}
                         </Badge>
                       ) : (
-                        <Badge tone="neutral" className="text-[10px]">
+                        <Badge tone="default" className="text-[10px]">
                           {t("settings.instancePluginOptIn")}
                         </Badge>
                       )}
                       {p.hasUI && (
-                        <Badge tone="cyan" className="text-[10px]">
+                        <Badge tone="info" className="text-[10px]">
                           {t("settings.instancePluginHasUI")}
                         </Badge>
                       )}

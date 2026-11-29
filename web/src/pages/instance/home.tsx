@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, PageShell, PageSection, PageCard, cn } from "@octarq/plugin-sdk";
+import { Alert, Button, PageShell, PageSection, PageCard, StatusBadge, cn } from "@octarq/plugin-sdk";
 import { AlertTriangle, CheckCircle2, RefreshCw, XCircle } from "lucide-react";
 import { ReadinessCheck } from "../../api";
 import { useTranslation } from "../../i18n";
@@ -17,7 +17,7 @@ export function ConsoleHome({ checks, onRefresh }: { checks: ReadinessCheck[]; o
       title={
         <span className="inline-flex items-center gap-2">
           {t("instance.healthTitle")}
-          {issues && <Badge tone="warning">{t("instance.needsAttention")}</Badge>}
+          {issues && <StatusBadge tone="warning">{t("instance.needsAttention")}</StatusBadge>}
         </span>
       }
       description={t("instance.healthDesc")}
@@ -83,7 +83,7 @@ export function ConsoleHome({ checks, onRefresh }: { checks: ReadinessCheck[]; o
                       <span className="text-sm font-medium text-foreground">
                         {t(`instance.check.${check.id}`, check.title)}
                       </span>
-                      <Badge tone={badge.tone}>{t(badge.key)}</Badge>
+                      <StatusBadge tone={badge.tone}>{t(badge.key)}</StatusBadge>
                     </div>
                     <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                       {(() => {

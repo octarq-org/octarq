@@ -1,4 +1,4 @@
-import { type BadgeTone } from "@octarq/plugin-sdk";
+import { type StatusTone } from "@octarq/plugin-sdk";
 import { useCallback, useEffect, useState } from "react";
 import { api, ReadinessCheck } from "../../api";
 
@@ -38,10 +38,10 @@ export function stepState(status: ReadinessCheck["status"]): "blocked" | "degrad
 
 export interface StepBadge {
   key: string;
-  tone: BadgeTone;
+  tone: StatusTone;
 }
 export function stepBadge(status: ReadinessCheck["status"]): StepBadge {
-  if (status === "blocked") return { key: "instance.stepBlocked", tone: "danger" };
+  if (status === "blocked") return { key: "instance.stepBlocked", tone: "blocked" };
   if (status === "degraded") return { key: "instance.stepDegraded", tone: "warning" };
-  return { key: "instance.stepDone", tone: "green" };
+  return { key: "instance.stepDone", tone: "success" };
 }
