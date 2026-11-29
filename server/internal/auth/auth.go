@@ -37,7 +37,7 @@ var trustProxy atomic.Bool
 
 func New(cfg *config.Config, c *crypto.Cipher) *Manager {
 	trustProxy.Store(cfg.TrustProxy)
-	return &Manager{cfg: cfg, cipher: c, cache: cache.New("")}
+	return &Manager{cfg: cfg, cipher: c, cache: cache.NewMemoryCache(10000)}
 }
 
 func (m *Manager) WithDB(db *gorm.DB) *Manager {

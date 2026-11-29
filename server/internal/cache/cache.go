@@ -3,7 +3,8 @@ package cache
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/octarq-org/octarq/server/pkg/telemetry"
@@ -18,34 +19,32 @@ type Cache interface {
 	IsRedis() bool
 }
 
-func New(redisURL string) Cache {
+func New(redisURL string) (Cache, error) {
 	if redisURL == "" {
-		return NewMemoryCache(10000)
+		return NewMemoryCache(10000), nil
 	}
 
 	opts, err := redis.ParseURL(redisURL)
 	if err != nil {
-		log.Printf("cache: failed to parse redis URL %q: %v. Falling back to memory cache.", redisURL, err)
-		return NewMemoryCache(10000)
+		return nil, fmt.Errorf("parse the Redis URL: %w", err)
 	}
 
 	client := redis.NewClient(opts)
 	if err := redisotel.InstrumentTracing(client); err != nil {
-		log.Printf("cache: failed to instrument redis tracing: %v", err)
+		slog.Warn("cache: redis tracing instrumentation failed", "err", err)
 	}
 	if err := redisotel.InstrumentMetrics(client); err != nil {
-		log.Printf("cache: failed to instrument redis metrics: %v", err)
+		slog.Warn("cache: redis metrics instrumentation failed", "err", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := client.Ping(ctx).Err(); err != nil {
-		log.Printf("cache: redis connection failed to %q: %v. Falling back to memory cache.", redisURL, err)
-		return NewMemoryCache(10000)
+		return nil, fmt.Errorf("connect to Redis at %s: %w", opts.Addr, err)
 	}
-	log.Printf("cache: connected to Redis at %s", opts.Addr)
+	slog.Info("cache: connected to Redis", "addr", opts.Addr)
 
-	return &RedisCache{client: client}
+	return &RedisCache{client: client}, nil
 }
 
 type NoopCache struct{}
@@ -68,13 +67,13 @@ func (rc *RedisCache) Get(ctx context.Context, key string, dst any) bool {
 	if err != nil {
 		telemetry.Global().Metrics.RecordCacheMiss(ctx, "redis")
 		if err != redis.Nil {
-			log.Printf("cache: redis Get error on key %q (falling back to DB): %v", key, err)
+			slog.Warn("cache: redis get failed; falling back to the database", "key", key, "err", err)
 		}
 		return false
 	}
 	if err := json.Unmarshal([]byte(val), dst); err != nil {
 		telemetry.Global().Metrics.RecordCacheMiss(ctx, "redis")
-		log.Printf("cache: unmarshal error on key %q: %v", key, err)
+		slog.Warn("cache: redis value unmarshal failed", "key", key, "err", err)
 		return false
 	}
 	telemetry.Global().Metrics.RecordCacheHit(ctx, "redis")
@@ -88,7 +87,7 @@ func (rc *RedisCache) Set(ctx context.Context, key string, val any, ttl time.Dur
 	}
 	err = rc.client.Set(ctx, key, data, ttl).Err()
 	if err != nil {
-		log.Printf("cache: redis Set error on key %q: %v", key, err)
+		slog.Warn("cache: redis set failed", "key", key, "err", err)
 	}
 	return err
 }
@@ -96,7 +95,7 @@ func (rc *RedisCache) Set(ctx context.Context, key string, val any, ttl time.Dur
 func (rc *RedisCache) Delete(ctx context.Context, key string) error {
 	err := rc.client.Del(ctx, key).Err()
 	if err != nil {
-		log.Printf("cache: redis Delete error on key %q: %v", key, err)
+		slog.Warn("cache: redis delete failed", "key", key, "err", err)
 	}
 	return err
 }

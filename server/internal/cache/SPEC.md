@@ -5,7 +5,8 @@
 
 ## 2. Invariants & Multi-Tenant Scoping
 - **Scoped Tenant Namespacing**: `ScopedCache` prefixes keys by tenant organization ID (`org:<orgID>:<prefix>:<key>`) whenever `plugin.OrgIDFromContext(ctx)` is present, preventing cross-tenant cache collisions or data bleeding.
-- **Fail-Open Read / Fail-Safe Write**: Cache read misses or Redis connection drops safely return `false` to trigger authoritative database fallback queries.
+- **Configured Redis Is Required**: An empty `OCTARQ_REDIS_URL` selects the bounded in-memory cache. A configured URL that cannot be parsed or reached fails startup; the process does not silently fall back to per-process memory.
+- **Fail-Open Read / Fail-Safe Write**: After startup, a Redis read error returns `false` to trigger the authoritative database query, and write errors are returned to the caller.
 - **Telemetry Instrumentation**: Redis client instances configure OpenTelemetry tracing and metrics instrumentation without silently discarding setup errors.
 
 ## 3. Verification
