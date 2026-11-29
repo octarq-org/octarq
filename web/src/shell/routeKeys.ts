@@ -13,18 +13,22 @@ export function normalizeRouteKey(path: string): string {
 }
 
 export function registeredRoutePatterns(): string[] {
-  const patterns: string[] = [];
+  const shell: string[] = [];
+  const seen = new Set<string>();
+  const pushShell = (pattern: string) => {
+    if (seen.has(pattern)) return;
+    seen.add(pattern);
+    shell.push(pattern);
+  };
   for (const route of APP_ROUTE_TABLE) {
     if (route.ownsShell === false) continue;
-    patterns.push(normalizeRouteKey(route.path));
+    const pattern = normalizeRouteKey(route.path);
+    pushShell(pattern.endsWith("/*") ? pattern.slice(0, -2) : pattern);
   }
   for (const route of SETTINGS_ROUTES) {
-    patterns.push(normalizeRouteKey(`/settings${route.path}`));
+    pushShell(normalizeRouteKey(`/settings${route.path}`));
   }
-  for (const route of uiRoutes()) {
-    patterns.push(normalizeRouteKey(route.path));
-  }
-  return patterns;
+  return [...shell, ...uiRoutes().map((route) => normalizeRouteKey(route.path))];
 }
 
 function staticPrefix(pattern: string): string | null {
@@ -54,6 +58,7 @@ export function routeKeyMatchesPattern(
   if (normalizedPattern === "/") return normalizedKey === "/";
   if (matchPath({ path: normalizedPattern, end: true }, normalizedKey)) return true;
   if (mode === "exact") return false;
+  if (!normalizedPattern.includes(":") && !normalizedPattern.includes("*")) return false;
   if (matchPath({ path: normalizedPattern, end: false }, normalizedKey)) return true;
   const prefix = staticPrefix(normalizedPattern);
   if (prefix === null) return false;

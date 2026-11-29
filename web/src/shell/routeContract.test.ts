@@ -65,10 +65,11 @@ describe("matchRegisteredRoute", () => {
     expect(matchRegisteredRoute("/data", undefined, "exact")).toBeUndefined();
   });
 
-  it("matches wildcard children and the bare parent", () => {
-    expect(matchRegisteredRoute("/settings/general")).toBe("/settings/*");
-    expect(matchRegisteredRoute("/settings")).toBe("/settings/*");
-    expect(matchRegisteredRoute("/notifications")).toBe("/notifications/*");
+  it("matches a concrete child and the bare parent, not an unknown child", () => {
+    expect(matchRegisteredRoute("/settings/general")).toBe("/settings/general");
+    expect(matchRegisteredRoute("/settings")).toBe("/settings");
+    expect(matchRegisteredRoute("/notifications")).toBe("/notifications");
+    expect(matchRegisteredRoute("/settings/ghost")).toBeUndefined();
   });
 
   it("returns undefined for an unknown path", () => {
