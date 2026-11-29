@@ -49,9 +49,11 @@ export default function HelpViewer() {
   };
 
   useEffect(() => {
+    let cancelled = false;
     api
       .helpIndex(lang)
       .then((list) => {
+        if (cancelled) return;
         setDocs(list);
         setNotFound(false);
         if (!currentSlug && list.length > 0) {
@@ -68,8 +70,15 @@ export default function HelpViewer() {
           }
         }
       })
-      .catch((err) => console.error("failed to load docs", err))
-      .finally(() => setLoadingDocs(false));
+      .catch((err) => {
+        if (!cancelled) console.error("failed to load docs", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDocs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [lang, currentSlug]);
 
   useEffect(() => {
