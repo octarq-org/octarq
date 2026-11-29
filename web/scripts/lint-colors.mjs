@@ -15,6 +15,8 @@ const brandColorRegex = /\b(text|bg|border|ring|from|via|to|divide|fill|stroke|o
 
 const seedDeclRegex = /^\s*--(primary|accent-violet)\s*:/;
 
+const aliasToneRegex = /\b(tone|variant)\s*[=:][^\n]*["'](indigo|violet|green|amber|red|cyan|neutral)["']/;
+
 const brandLiteralRegex = /#(6366f1|4f46e5|4338ca|818cf8|a5b4fc|c7d2fe|eef2ff|8b5cf6|7c5cf6|3b82f6|2563eb)\b|rgba?\(\s*99\s*,\s*102\s*,\s*241/i;
 
 function getFiles(dir) {
@@ -88,6 +90,11 @@ for (const file of files) {
       return;
     }
     if (isCss) return;
+    if (aliasToneRegex.test(line)) {
+      console.error(`${relPathOf()}:${index + 1}: alias badge tone — use a semantic tone (default / info / success / warning / danger / review) or StatusBadge: ${line.trim()}`);
+      errorCount++;
+      return;
+    }
     if (line.includes("ui-color-ok")) {
       if (markerSitsInChildren(line)) {
         console.error(`${relPathOf()}:${index + 1}: /* ui-color-ok */ sits after a closed tag and would render as page text — move it inside the opening tag`);

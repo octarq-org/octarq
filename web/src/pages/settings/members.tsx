@@ -1,5 +1,6 @@
 import {
   Badge,
+  StatusBadge,
   Button,
   Field,
   Input,
@@ -114,10 +115,10 @@ export function OrgMembersManager() {
     }
   }
 
-  const getRoleTone = (r: string) => {
-    if (r === "owner") return "green";
-    if (r === "admin") return "indigo";
-    return "neutral";
+  const getRoleTone = (r: string): "success" | "review" | "default" => {
+    if (r === "owner") return "success";
+    if (r === "admin") return "review";
+    return "default";
   };
 
   return (
@@ -182,7 +183,7 @@ export function OrgMembersManager() {
                     description={
                       <span className="flex flex-wrap items-center gap-2 mt-0.5">
                         {m.pending ? (
-                          <Badge tone="amber" className="text-[10px] px-2">{t("settings.statusPending")}</Badge>
+                          <StatusBadge tone="warning" className="text-[10px] px-2">{t("settings.statusPending")}</StatusBadge>
                         ) : (
                           <span>{t("settings.statusJoined", { time: m.joinedAt ? timeAgo(m.joinedAt) : "" })}</span>
                         )}

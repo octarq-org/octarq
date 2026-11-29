@@ -15,13 +15,6 @@ export const badgeVariants = cva(
         review: "border-review-border bg-review-bg text-review-fg",
         secondary: "border-transparent bg-muted text-foreground",
         outline: "border-border bg-transparent text-foreground",
-        indigo: "border-info-border bg-info-bg text-info-fg",
-        violet: "border-review-border bg-review-bg text-review-fg",
-        green: "border-success-border bg-success-bg text-success-fg",
-        amber: "border-warning-border bg-warning-bg text-warning-fg",
-        red: "border-danger-border bg-danger-bg text-danger-fg",
-        cyan: "border-info-border bg-info-bg text-info-fg",
-        neutral: "border-border bg-muted/70 text-muted-foreground",
       },
     },
     defaultVariants: { tone: "default" },
@@ -75,7 +68,7 @@ export type StatusTone =
   | "review";
 
 const STATUS_TO_BADGE_TONE: Record<StatusTone, BadgeTone> = {
-  idle: "neutral",
+  idle: "default",
   running: "info",
   info: "info",
   success: "success",

@@ -2,6 +2,17 @@ package plugin
 
 import "testing"
 
+var validCategoryTones = map[string]bool{
+	"default":   true,
+	"info":      true,
+	"success":   true,
+	"warning":   true,
+	"danger":    true,
+	"review":    true,
+	"secondary": true,
+	"outline":   true,
+}
+
 func TestPluginCategoriesMatchValidCategories(t *testing.T) {
 	cats := PluginCategories()
 	if len(cats) != len(ValidCategories) {
@@ -11,8 +22,8 @@ func TestPluginCategoriesMatchValidCategories(t *testing.T) {
 		if !ValidCategories[c.Key] {
 			t.Fatalf("category %q is not in ValidCategories", c.Key)
 		}
-		if c.Tone == "" {
-			t.Fatalf("category %q has no tone", c.Key)
+		if !validCategoryTones[c.Tone] {
+			t.Fatalf("category %q has tone %q, want a semantic BadgeTone", c.Key, c.Tone)
 		}
 		for _, lang := range []string{"en", "zh", "es", "pt", "ja"} {
 			if c.Labels[lang] == "" {
