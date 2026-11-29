@@ -1,5 +1,12 @@
 # @octarq-org/plugin-sdk
 
+## 0.26.0
+
+### Minor Changes
+
+- 57d792f: Remove the business `includeBot` argument from `fetchOverview`/`useOverviewData`, and drop the business fields from `OverviewData`. The overview endpoint is now a generic workspace aggregate.
+- 278c759: Remove the alias badge tones `indigo`, `violet`, `green`, `amber`, `red`, `cyan`, and `neutral` from `Badge`. Each duplicated a semantic tone with the same tokens. Use `info`, `review`, `success`, `warning`, `danger`, and `default` instead. Use `StatusBadge` for lifecycle state.
+
 ## 0.25.0
 
 ### Minor Changes
