@@ -5,19 +5,18 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/octarq-org/octarq/server/internal/tenantsql"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
 )
 
 type Service struct {
 	db       *gorm.DB
-	registry *tenantsql.Registry
+	registry *plugin.TenantRegistry
 }
 
-func NewService(db *gorm.DB, reg *tenantsql.Registry) *Service {
+func NewService(db *gorm.DB, reg *plugin.TenantRegistry) *Service {
 	if reg == nil {
-		reg = tenantsql.DefaultRegistry()
+		reg = plugin.DefaultTenantRegistry()
 	}
 	return &Service{
 		db:       db,
@@ -26,16 +25,16 @@ func NewService(db *gorm.DB, reg *tenantsql.Registry) *Service {
 }
 
 func HasScopeColumn(view plugin.TenantView) bool {
-	return tenantsql.HasScopeColumn(view)
+	return plugin.HasScopeColumn(view)
 }
 
 func (s *Service) EnforceScopeSQL(ctx context.Context, rawSQL string) (string, bool, error) {
 	reg := s.registry
 	if reg == nil {
-		reg = tenantsql.DefaultRegistry()
+		reg = plugin.DefaultTenantRegistry()
 	}
 
-	refNames, err := tenantsql.ExtractReferencedViews(rawSQL)
+	refNames, err := plugin.ExtractReferencedViews(rawSQL)
 	if err != nil {
 		return rawSQL, false, err
 	}
@@ -55,7 +54,7 @@ func (s *Service) EnforceScopeSQL(ctx context.Context, rawSQL string) (string, b
 	return injectWorkScopePredicate(rawSQL, refNames, reg), true, nil
 }
 
-func injectWorkScopePredicate(rawSQL string, refNames []string, reg *tenantsql.Registry) string {
+func injectWorkScopePredicate(rawSQL string, refNames []string, reg *plugin.TenantRegistry) string {
 	trimmed := strings.TrimSpace(rawSQL)
 	trimmed = strings.TrimRight(trimmed, ";")
 	if len(refNames) != 1 {
@@ -85,7 +84,7 @@ func injectWorkScopePredicate(rawSQL string, refNames []string, reg *tenantsql.R
 func (s *Service) Query(ctx context.Context, in QueryTenantSQLInput) (*QueryTenantSQLOutput, error) {
 	reg := s.registry
 	if reg == nil {
-		reg = tenantsql.DefaultRegistry()
+		reg = plugin.DefaultTenantRegistry()
 	}
 
 	effectiveSQL, hasScopedView, err := s.EnforceScopeSQL(ctx, in.SQL)
@@ -93,7 +92,7 @@ func (s *Service) Query(ctx context.Context, in QueryTenantSQLInput) (*QueryTena
 		return nil, s.wrapErrorWithAvailableViews(reg, err)
 	}
 
-	rows, meta, err := tenantsql.Execute(ctx, s.db, reg, effectiveSQL)
+	rows, meta, err := plugin.ExecuteTenantQuery(ctx, s.db, reg, effectiveSQL)
 	if err != nil {
 		return nil, s.wrapErrorWithAvailableViews(reg, err)
 	}
@@ -124,7 +123,7 @@ func (s *Service) Query(ctx context.Context, in QueryTenantSQLInput) (*QueryTena
 	}, nil
 }
 
-func (s *Service) wrapErrorWithAvailableViews(reg *tenantsql.Registry, err error) error {
+func (s *Service) wrapErrorWithAvailableViews(reg *plugin.TenantRegistry, err error) error {
 	views := reg.List()
 	viewNames := make([]string, len(views))
 	for i, v := range views {

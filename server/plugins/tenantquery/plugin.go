@@ -1,14 +1,13 @@
 package tenantquery
 
 import (
-	"github.com/octarq-org/octarq/server/internal/tenantsql"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
 )
 
 type Plugin struct {
 	db       *gorm.DB
-	registry *tenantsql.Registry
+	registry *plugin.TenantRegistry
 }
 
 var (
@@ -43,6 +42,6 @@ func (p *Plugin) Mount(mux plugin.Mux, ctx *plugin.Context) {
 	if ctx != nil && ctx.DB != nil {
 		p.db = ctx.DB
 	}
-	p.registry = tenantsql.DefaultRegistry()
+	p.registry = plugin.DefaultTenantRegistry()
 	p.registerRoutes(ctx)
 }
