@@ -12,6 +12,7 @@ import (
 
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/origin"
+	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
 )
 
@@ -122,6 +123,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
+	r = r.WithContext(plugin.WithCapabilityStore(r.Context()))
 	path := r.URL.Path
 
 	if strings.HasPrefix(path, "/api/") {

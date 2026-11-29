@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -19,6 +20,33 @@ type stubPluginEnabled struct {
 func (s *stubPluginEnabled) PluginEnabled(uint, string) bool {
 	s.askedOK = true
 	return s.answer
+}
+
+func (s *stubPluginEnabled) FeatureActive(context.Context, uint, string) bool {
+	s.askedOK = true
+	return s.answer
+}
+
+type capabilityReader struct {
+	sawStore bool
+}
+
+func (c *capabilityReader) FeatureActive(ctx context.Context, _ uint, _ string) bool {
+	c.sawStore = plugin.CapabilityStoreFromContext(ctx) != nil
+	return true
+}
+
+func TestPluginGatePassesTheRequestCapabilityStore(t *testing.T) {
+	a := &App{auth: auth.New(&config.Config{}, &crypto.Cipher{})}
+	reader := &capabilityReader{}
+	gate := a.pluginGate(reader, nil)
+	r := httptest.NewRequest(http.MethodGet, "/api/demo/list", nil)
+	r = r.WithContext(auth.WithOrgID(r.Context(), 7))
+	r = r.WithContext(plugin.WithCapabilityStore(r.Context()))
+	gate(r, "demo")
+	if !reader.sawStore {
+		t.Fatal("pluginGate must pass the request capability store to the capability lookup")
+	}
 }
 
 func TestPluginGateDoesNotGateAnonymous(t *testing.T) {

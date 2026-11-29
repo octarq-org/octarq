@@ -54,7 +54,7 @@ func (h *Handler) overview(ctx context.Context, input *OverviewInput) (*Overview
 	}
 
 	for _, p := range h.plugins {
-		if !h.pluginActive(org, p) {
+		if !h.pluginActive(ctx, org, p) {
 			continue
 		}
 		if fn, ok := plugin.LookupServiceAs[plugin.OverviewFunc](h.LookupService, plugin.OverviewServiceName(p.Name())); ok {

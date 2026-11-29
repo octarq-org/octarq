@@ -52,7 +52,7 @@ func (h *Handler) listNotificationChannelTypes(ctx context.Context, input *ListN
 		if d, ok := notification.DefaultRouter().GetDescriptor(sp.Name()); ok {
 			if d.PluginName != "" {
 				p := h.findPlugin(d.PluginName)
-				if p == nil || !h.pluginActive(orgID, p) {
+				if p == nil || !h.pluginActive(ctx, orgID, p) {
 					continue
 				}
 			}

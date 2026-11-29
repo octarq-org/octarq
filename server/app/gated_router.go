@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -83,7 +84,9 @@ func unscopedDeclarationMatches(decl, path string) bool {
 	return path == decl
 }
 
-func (a *App) pluginGate(apiHandler interface{ PluginEnabled(uint, string) bool }, unscoped *unscopedMatcher) func(*http.Request, string) (allowed, scoped bool) {
+func (a *App) pluginGate(apiHandler interface {
+	FeatureActive(context.Context, uint, string) bool
+}, unscoped *unscopedMatcher) func(*http.Request, string) (allowed, scoped bool) {
 	return func(r *http.Request, featureKey string) (allowed, scoped bool) {
 		if r == nil {
 			return false, false
@@ -98,7 +101,7 @@ func (a *App) pluginGate(apiHandler interface{ PluginEnabled(uint, string) bool 
 		if oid == 0 {
 			return false, false
 		}
-		return apiHandler.PluginEnabled(oid, featureKey), true
+		return apiHandler.FeatureActive(r.Context(), oid, featureKey), true
 	}
 }
 

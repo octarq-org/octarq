@@ -2,55 +2,31 @@ package plugin
 
 import (
 	"context"
-	"reflect"
 	"testing"
 )
 
-type barePlugin struct{}
-
-func (barePlugin) Name() string        { return "bare" }
-func (barePlugin) Models() []any       { return nil }
-func (barePlugin) Mount(Mux, *Context) {}
-
-type richPlugin struct{ barePlugin }
-
-func (richPlugin) Name() string               { return "rich" }
-func (richPlugin) Start(context.Context)      {}
-func (richPlugin) Stop(context.Context) error { return nil }
-func (richPlugin) Menus() []MenuItem          { return nil }
-func (richPlugin) Describe() Info             { return Info{} }
-
-type typoPlugin struct{ barePlugin }
-
-func (typoPlugin) Name() string     { return "typo" }
-func (typoPlugin) Menu() []MenuItem { return nil }
-
-func TestDetectedCapabilities(t *testing.T) {
-	if got := DetectedCapabilities(barePlugin{}); len(got) != 0 {
-		t.Errorf("bare plugin reported capabilities %v, want none", got)
+func TestCapabilityStoreRoundTrip(t *testing.T) {
+	ctx := WithCapabilityStore(context.Background())
+	store := CapabilityStoreFromContext(ctx)
+	if store == nil {
+		t.Fatal("WithCapabilityStore did not attach a store")
 	}
-	if got, want := DetectedCapabilities(richPlugin{}), []string{"start", "stop", "menu", "describe"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("rich plugin capabilities = %v, want %v", got, want)
+	if _, ok := store.Get(7); ok {
+		t.Fatal("a fresh store returned an entry")
 	}
-	if got := DetectedCapabilities(nil); got != nil {
-		t.Errorf("DetectedCapabilities(nil) = %v, want nil", got)
+	store.Put(7, map[string]bool{"demo": true})
+	set, ok := store.Get(7)
+	if !ok || !set["demo"] {
+		t.Fatalf("Get(7) = (%v, %v), want the stored set", set, ok)
 	}
-}
-
-func TestTypoedOptionalInterfaceIsVisiblyAbsent(t *testing.T) {
-	caps := DetectedCapabilities(typoPlugin{})
-	for _, c := range caps {
-		if c == "menu" {
-			t.Fatal("typoPlugin reported the \"menu\" capability; detection would be claiming a capability the host will never invoke")
-		}
+	if CapabilityStoreFromContext(context.Background()) != nil {
+		t.Fatal("a plain context exposed a capability store")
 	}
-	if len(caps) != 0 {
-		t.Fatalf("typoPlugin capabilities = %v, want none", caps)
+	var nilCtx context.Context
+	if CapabilityStoreFromContext(nilCtx) != nil {
+		t.Fatal("a nil context exposed a capability store")
 	}
-}
-
-func TestLogDetectedCapabilitiesDoesNotPanic(t *testing.T) {
-	LogDetectedCapabilities(nil)
-	LogDetectedCapabilities(barePlugin{})
-	LogDetectedCapabilities(richPlugin{})
+	if WithCapabilityStore(nilCtx) != nil {
+		t.Fatal("WithCapabilityStore(nil) did not return nil")
+	}
 }

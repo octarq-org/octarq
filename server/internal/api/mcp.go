@@ -38,7 +38,7 @@ func (h *Handler) mcpAuth(next http.Handler) http.Handler {
 func (h *Handler) mcpSSEHandler() http.Handler {
 	handler := mcp.NewSSEHandler(func(r *http.Request) *mcp.Server {
 		orgID := h.orgID(r)
-		return mcp_internal.NewNetworkedServerInstance(h.db, orgID, h.activePlugins(orgID), h.LookupService)
+		return mcp_internal.NewNetworkedServerInstance(h.db, orgID, h.activePlugins(r.Context(), orgID), h.LookupService)
 	}, &mcp.SSEOptions{
 		DisableLocalhostProtection: true,
 	})
@@ -53,7 +53,7 @@ func (h *Handler) mcpSSEHandler() http.Handler {
 func (h *Handler) mcpStreamHandler() http.Handler {
 	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		orgID := h.orgID(r)
-		return mcp_internal.NewNetworkedServerInstance(h.db, orgID, h.activePlugins(orgID), h.LookupService)
+		return mcp_internal.NewNetworkedServerInstance(h.db, orgID, h.activePlugins(r.Context(), orgID), h.LookupService)
 	}, &mcp.StreamableHTTPOptions{
 		DisableLocalhostProtection: true,
 	})

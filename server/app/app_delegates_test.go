@@ -29,6 +29,10 @@ func (s pluginEnabledStub) PluginEnabled(orgID uint, key string) bool {
 	return s.enabled(orgID, key)
 }
 
+func (s pluginEnabledStub) FeatureActive(_ context.Context, orgID uint, key string) bool {
+	return s.enabled(orgID, key)
+}
+
 func TestPluginGate(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {

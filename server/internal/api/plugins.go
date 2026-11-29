@@ -40,24 +40,50 @@ func (h *Handler) FeatureDefaultEnabled(featureKey string) bool {
 	return false
 }
 
-func (h *Handler) pluginActive(orgID uint, p plugin.Plugin) bool {
-	return h.featureActive(orgID, plugin.FeatureKey(p))
+func (h *Handler) pluginActive(ctx context.Context, orgID uint, p plugin.Plugin) bool {
+	return h.FeatureActive(ctx, orgID, plugin.FeatureKey(p))
 }
 
-func (h *Handler) featureActive(orgID uint, featureKey string) bool {
+func (h *Handler) FeatureActive(ctx context.Context, orgID uint, featureKey string) bool {
 	if plugin.FeatureIsCore(h.plugins, featureKey) {
 		return true
 	}
-	return h.PluginEnabled(orgID, featureKey)
+	if orgID == 0 {
+		return false
+	}
+	if store := plugin.CapabilityStoreFromContext(ctx); store != nil {
+		if set, ok := store.Get(orgID); ok {
+			return set[featureKey]
+		}
+		set := h.loadCapabilities(orgID)
+		store.Put(orgID, set)
+		return set[featureKey]
+	}
+	return h.loadCapabilities(orgID)[featureKey]
 }
 
-func (h *Handler) activePlugins(orgID uint) []plugin.Plugin {
+func (h *Handler) loadCapabilities(orgID uint) map[string]bool {
+	out := make(map[string]bool, len(h.plugins))
+	for _, p := range h.plugins {
+		out[plugin.FeatureKey(p)] = plugin.Describe(p).EnabledByDefault
+	}
+	var rows []models.PluginSetting
+	if err := h.db.Where("org_id = ?", orgID).Find(&rows).Error; err != nil {
+		return map[string]bool{}
+	}
+	for _, row := range rows {
+		out[row.Plugin] = row.Enabled
+	}
+	return out
+}
+
+func (h *Handler) activePlugins(ctx context.Context, orgID uint) []plugin.Plugin {
 	if orgID == 0 {
 		return nil
 	}
 	out := make([]plugin.Plugin, 0, len(h.plugins))
 	for _, p := range h.plugins {
-		if h.pluginActive(orgID, p) {
+		if h.pluginActive(ctx, orgID, p) {
 			out = append(out, p)
 		}
 	}
