@@ -27,6 +27,11 @@ type Plugin struct {
 	audit func(r *http.Request, action, targetType string, targetID uint, meta map[string]any)
 }
 
+var (
+	_ plugin.VaultService       = (*Plugin)(nil)
+	_ plugin.CredentialResolver = (*Plugin)(nil)
+)
+
 func New() *Plugin { return &Plugin{} }
 
 func (p *Plugin) Name() string { return "vault" }

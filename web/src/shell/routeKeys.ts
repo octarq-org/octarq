@@ -75,3 +75,14 @@ export function matchRegisteredRoute(
 export function registeredInstancePatterns(): string[] {
   return uiInstanceRoutes().map((route) => normalizeRouteKey(route.path));
 }
+
+export function openableRoutePatterns(): string[] {
+  return registeredRoutePatterns().filter(
+    (pattern) =>
+      pattern !== "/" &&
+      !pattern.includes(":") &&
+      !pattern.includes("*") &&
+      !pattern.startsWith("/admin/invite") &&
+      !pattern.startsWith("/admin/reset"),
+  );
+}
