@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +21,6 @@ import (
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 	"gorm.io/plugin/opentelemetry/tracing"
 )
@@ -232,42 +230,6 @@ func Migrate(gdb *gorm.DB, extraModels ...any) error {
 	all := append(models.AllModels(), extraModels...)
 	if err := gdb.AutoMigrate(all...); err != nil {
 		return fmt.Errorf("migrate: %w", err)
-	}
-
-	{
-		var flagged int64
-		gdb.Model(&models.User{}).Where("is_instance_admin = ?", true).Count(&flagged)
-		if flagged == 0 {
-			var ownerID uint
-			if err := gdb.Model(&models.OrgMember{}).
-				Where("org_id = ? AND role = ?", 1, "owner").
-				Order("user_id ASC").
-				Limit(1).
-				Pluck("user_id", &ownerID).Error; err == nil && ownerID != 0 {
-				gdb.Model(&models.User{}).Where("id = ?", ownerID).Updates(map[string]any{"is_instance_admin": true, "email_verified": true})
-			}
-		}
-	}
-
-	gdb.Model(&models.User{}).Where("is_instance_admin = ? AND email_verified = ?", true, false).Update("email_verified", true)
-
-	var legacyRan int64
-	gdb.Model(&models.Setting{}).Where("key = ?", legacyDataSetting).Count(&legacyRan)
-	if legacyRan == 0 {
-		gdb.Where("org_id = 0").Delete(&models.Session{})
-
-		m := gdb.Migrator()
-		if tables, err := m.GetTables(); err == nil {
-			gdb.Transaction(func(tx *gorm.DB) error {
-				for _, table := range []string{"tokens", "user_tokens", "webhooks", "notification_channels"} {
-					if slices.Contains(tables, table) && tx.Migrator().HasColumn(table, "owner_id") {
-						tx.Table(table).Where("owner_id = 0 OR owner_id IS NULL").Update("owner_id", 1)
-					}
-				}
-				return nil
-			})
-		}
-		gdb.Clauses(clause.OnConflict{DoNothing: true}).Create(&models.Setting{Key: legacyDataSetting, Value: "1"})
 	}
 
 	if err := backfillOrgHosts(gdb); err != nil {

@@ -193,10 +193,13 @@ func TestMigrateDropsOrglessSessions(t *testing.T) {
 	if err := db.Migrate(gdb); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	if _, err := db.ApplyCoreMigrations(gdb); err != nil {
+		t.Fatalf("apply core migrations: %v", err)
+	}
 
 	var tokens []string
 	gdb.Model(&models.Session{}).Pluck("token", &tokens)
 	if len(tokens) != 1 || tokens[0] != "keep" {
-		t.Fatalf("Migrate should drop only the orgless session, sessions left = %v", tokens)
+		t.Fatalf("core migrations should drop only the orgless session, sessions left = %v", tokens)
 	}
 }

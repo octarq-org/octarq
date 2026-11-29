@@ -42,6 +42,15 @@ stateDiagram-v2
    ```
 5. **Encrypted Data Reporting**: A plugin that stores ciphertext only the envelope DEK can read implements `EncryptedDataReporter`. The app asks `HasEncryptedData()` after Mount when the boot had to generate a fresh DEK, and stops the boot if the answer is `true`: the key that sealed those values is gone, and serving would fail on every later read. Table names, columns, and queries stay inside the plugin.
 
+### 2.2 Core Migration Contract
+
+A core plugin that needs a one-time data change returns an ordered `[]plugin.Migration` from `Migrations()`. Each entry has an `ID` of the form `<plugin.Name()>/<lowercase-slug>` and an `Up(ctx, tx)` function. The app runs pending entries in plugin registration order, inside one transaction per entry, and records the full ID in `plugin_migrations`.
+
+- Only core plugins (`plugin.Info.Core`) may implement `plugin.Migrator`. A third-party plugin that implements it fails startup.
+- A migration ID must carry the plugin name as its prefix. Invalid or duplicate IDs fail startup.
+- A recorded ID that the current build no longer declares fails startup when that plugin is present. Rows for plugins absent from this build are ignored, so their data and history stay.
+- Migrations run after core schema migration and after the pre-migration backup.
+
 ---
 
 ## 3. Capability Architecture & Service Registry

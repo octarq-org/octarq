@@ -304,6 +304,6 @@ func AllModels() []any {
 		&Token{}, &Setting{}, &WorkspaceSetting{}, &NotificationChannel{},
 		&AuditLog{}, &Webhook{}, &Session{}, &OrgSlugHistory{},
 		&Notification{}, &NotificationPreference{}, &File{}, &OrgHost{},
-		&SchemaMigration{},
+		&SchemaMigration{}, &PluginMigration{},
 	}
 }

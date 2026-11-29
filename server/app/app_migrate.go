@@ -15,6 +15,10 @@ import (
 )
 
 func (a *App) prepareMigrationAndCipher() error {
+	pendingPlugin, err := db.PendingPluginMigrations(a.gdb, a.plugins)
+	if err != nil {
+		return err
+	}
 	if err := preflightNameCollisions(a.plugins); err != nil {
 		return err
 	}
@@ -29,7 +33,7 @@ func (a *App) prepareMigrationAndCipher() error {
 	if err != nil {
 		return err
 	}
-	if upgrade && a.gdb.Migrator().HasTable(&models.User{}) {
+	if (upgrade || len(pendingPlugin) > 0) && a.gdb.Migrator().HasTable(&models.User{}) {
 		if err := a.backupBeforeMigration(); err != nil {
 			return err
 		}
@@ -40,6 +44,12 @@ func (a *App) prepareMigrationAndCipher() error {
 		extra = append(extra, p.Models()...)
 	}
 	if err := db.Migrate(a.gdb, extra...); err != nil {
+		return err
+	}
+	if _, err := db.ApplyCoreMigrations(a.gdb); err != nil {
+		return err
+	}
+	if _, err := db.ApplyPluginMigrations(a.gdb, a.plugins); err != nil {
 		return err
 	}
 	if err := db.RecordSchemaVersion(a.gdb, db.SchemaVersion); err != nil {
