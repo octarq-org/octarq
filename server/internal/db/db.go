@@ -4,10 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/url"
-	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -109,7 +107,7 @@ func openSQLiteHandle(cfg *config.Config, meterScope string, maxConns int) (*gor
 	dial := sqlite.Open(dsn)
 
 	dbLogger := logger.New(
-		log.New(os.Stderr, "\r\n", log.LstdFlags),
+		slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 		dbLoggerConfig(cfg.Provisioned()),
 	)
 	gdb, err := gorm.Open(dial, &gorm.Config{
@@ -158,7 +156,7 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 	}
 
 	dbLogger := logger.New(
-		log.New(os.Stderr, "\r\n", log.LstdFlags),
+		slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 		dbLoggerConfig(cfg.Provisioned()),
 	)
 	gdb, err := gorm.Open(dial, &gorm.Config{

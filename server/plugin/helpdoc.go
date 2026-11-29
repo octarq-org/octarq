@@ -1,7 +1,7 @@
 package plugin
 
 import (
-	"log"
+	"log/slog"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -209,7 +209,7 @@ func ParseHelpDoc(content string) (HelpDoc, error) {
 func ParseHelpDocSafe(content string) HelpDoc {
 	doc, err := ParseHelpDoc(content)
 	if err != nil {
-		log.Printf("[help] warning: failed to parse help doc: %v", err)
+		slog.Warn("help: failed to parse help doc; using raw markdown", "err", err)
 		return HelpDoc{
 			Markdown: strings.TrimSpace(content),
 		}
@@ -233,7 +233,7 @@ func (h *HelpDoc) FillDefaults(pluginName string, pluginCategory string) {
 	}
 	h.Category = strings.ToLower(h.Category)
 	if _, ok := helpCategoryMap[h.Category]; !ok {
-		log.Printf("[help] warning: doc %q from plugin %q has unknown category %q, falling back to 'start'", h.Slug, pluginName, h.Category)
+		slog.Warn("help: doc has unknown category; falling back to start", "slug", h.Slug, "plugin", pluginName, "category", h.Category)
 		h.Category = "start"
 	}
 }

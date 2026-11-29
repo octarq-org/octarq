@@ -2,7 +2,8 @@ package plugin
 
 import (
 	"context"
-	"log"
+	"fmt"
+	"log/slog"
 	"sync"
 )
 
@@ -53,11 +54,11 @@ func (b *TypedBus[T]) PublishAsync(ctx context.Context, e T) {
 			func(fn func(T) error) {
 				defer func() {
 					if r := recover(); r != nil {
-						log.Printf("[typed_bus] recovered panic in async handler for %T: %v", e, r)
+						slog.Error("typed_bus: recovered panic in async handler", "event_type", fmt.Sprintf("%T", e), "panic", r)
 					}
 				}()
 				if err := fn(e); err != nil {
-					log.Printf("[typed_bus] error in async handler for %T: %v", e, err)
+					slog.Error("typed_bus: async handler failed", "event_type", fmt.Sprintf("%T", e), "err", err)
 				}
 			}(h)
 		}

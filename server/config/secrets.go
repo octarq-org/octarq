@@ -4,7 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,7 +87,7 @@ func (c *Config) ensureAutoSecrets() error {
 		}
 		c.SecretKey = key
 		if created {
-			log.Printf("octarq: generated a new secret key at %s (keep this file — it encrypts stored credentials)", filepath.Join(dir, autoSecretFile))
+			slog.Info("octarq: generated a new secret key; keep this file because it encrypts stored credentials", "path", filepath.Join(dir, autoSecretFile))
 		}
 	}
 
@@ -98,7 +98,7 @@ func (c *Config) ensureAutoSecrets() error {
 		}
 		c.AdminPassword = pass
 		if created {
-			log.Printf("octarq: generated an initial admin login for user %q and saved the password to %s", c.AdminUser, filepath.Join(dir, autoAdminPassFile))
+			slog.Info("octarq: generated an initial admin login", "user", c.AdminUser, "path", filepath.Join(dir, autoAdminPassFile))
 		}
 	}
 

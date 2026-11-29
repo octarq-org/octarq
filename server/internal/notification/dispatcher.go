@@ -3,7 +3,6 @@ package notification
 import (
 	"context"
 	"errors"
-	"log"
 	"log/slog"
 	"sync"
 	"time"
@@ -106,8 +105,7 @@ func (d *Dispatcher) DispatchSync(ctx context.Context, ch plugin.NotificationCha
 	if onFail != nil {
 		onFail(lastErr, ch, recipient, payload)
 	} else {
-		log.Printf("[notification] delivery failed permanently after %d attempts to channel=%s user=%s: %v",
-			maxAttempts, ch.Name(), recipient.UserID, lastErr)
+		slog.Error("notification: delivery failed permanently", "attempts", maxAttempts, "channel", ch.Name(), "user_id", recipient.UserID, "err", lastErr)
 	}
 
 	return lastErr

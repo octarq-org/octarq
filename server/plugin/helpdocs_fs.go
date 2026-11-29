@@ -2,7 +2,7 @@ package plugin
 
 import (
 	"io/fs"
-	"log"
+	"log/slog"
 	"path"
 	"sort"
 	"strings"
@@ -22,7 +22,7 @@ func LoadHelpDocs(fsys fs.FS) []HelpDoc {
 	var docs []HelpDoc
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			log.Printf("[help] warning: cannot walk %q: %v", p, err)
+			slog.Warn("help: cannot walk docs path", "path", p, "err", err)
 			return nil
 		}
 		if d.IsDir() {
@@ -35,7 +35,7 @@ func LoadHelpDocs(fsys fs.FS) []HelpDoc {
 
 		raw, err := fs.ReadFile(fsys, p)
 		if err != nil {
-			log.Printf("[help] warning: cannot read %q: %v", p, err)
+			slog.Warn("help: cannot read doc", "path", p, "err", err)
 			return nil
 		}
 		doc := ParseHelpDocSafe(string(raw))
@@ -43,7 +43,7 @@ func LoadHelpDocs(fsys fs.FS) []HelpDoc {
 			doc.Slug = base
 		}
 		if doc.Title == "" {
-			log.Printf("[help] warning: doc %q has no title in frontmatter, falling back to its slug", p)
+			slog.Warn("help: doc has no title; falling back to slug", "path", p)
 			doc.Title = doc.Slug
 		}
 
@@ -56,7 +56,7 @@ func LoadHelpDocs(fsys fs.FS) []HelpDoc {
 		return nil
 	})
 	if err != nil {
-		log.Printf("[help] warning: help docs walk failed: %v", err)
+		slog.Warn("help: docs walk failed", "err", err)
 	}
 
 	sort.Slice(docs, func(i, j int) bool { return CompareHelpDocs(docs[i], docs[j]) })

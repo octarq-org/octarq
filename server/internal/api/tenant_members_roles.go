@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -96,7 +96,7 @@ func (h *Handler) updateOrgMember(ctx context.Context, input *UpdateOrgMemberInp
 		ctx := context.Background()
 		for _, s := range sessions {
 			if err := h.auth.Cache().Delete(ctx, "session:"+s.Token); err != nil {
-				log.Printf("warning: failed to delete session cache for %s: %v", s.Token, err)
+				slog.Warn("tenant_members: failed to delete session cache", "token", s.Token, "err", err)
 			}
 		}
 		if err := tx.Where("user_id = ? AND org_id = ?", input.UserID, orgID).Delete(&models.Session{}).Error; err != nil {

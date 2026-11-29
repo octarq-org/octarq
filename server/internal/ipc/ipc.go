@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -175,7 +175,7 @@ func (d *Daemon) Serve(ctx context.Context, lis net.Listener) error {
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutCtx); err != nil {
-			log.Printf("ipc: shutdown error: %v", err)
+			slog.Error("ipc: shutdown error", "err", err)
 		}
 	}()
 	if err := srv.Serve(lis); err != nil && err != http.ErrServerClosed {

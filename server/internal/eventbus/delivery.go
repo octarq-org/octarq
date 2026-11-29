@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"strconv"
@@ -186,7 +186,7 @@ func deliverWithRetry(ctx context.Context, d delivery) {
 		if errors.Is(last.Err, errPermanent) {
 			telemetry.RecordError(span, last.Err)
 			telemetry.Global().Metrics.RecordWebhookDelivery(ctx, d.Event, last.StatusCode, time.Since(start))
-			log.Printf("eventbus: delivery %s to %s permanently failed: %v", d.DeliveryID, d.URL, last.Err)
+			slog.Error("eventbus: webhook delivery permanently failed", "delivery_id", d.DeliveryID, "url", d.URL, "err", last.Err)
 			recordResult(logRow, n, StatusFailed, last)
 			return
 		}
@@ -207,7 +207,7 @@ func deliverWithRetry(ctx context.Context, d delivery) {
 
 	telemetry.RecordError(span, last.Err)
 	telemetry.Global().Metrics.RecordWebhookDelivery(ctx, d.Event, last.StatusCode, time.Since(start))
-	log.Printf("eventbus: delivery %s to %s dead-lettered after %d attempts: %v", d.DeliveryID, d.URL, maxAttempts, last.Err)
+	slog.Error("eventbus: webhook delivery dead-lettered", "delivery_id", d.DeliveryID, "url", d.URL, "attempts", maxAttempts, "err", last.Err)
 	recordResult(logRow, maxAttempts, StatusFailed, last)
 }
 
@@ -227,7 +227,7 @@ func recordPending(d delivery) *WebhookDelivery {
 		return row
 	}
 	if err := gdb.Create(row).Error; err != nil {
-		log.Printf("eventbus: could not record delivery %s: %v", d.DeliveryID, err)
+		slog.Error("eventbus: could not record delivery", "delivery_id", d.DeliveryID, "err", err)
 	}
 	return row
 }
@@ -255,7 +255,7 @@ func recordResult(row *WebhookDelivery, attempts int, status string, res attempt
 		"last_error":    row.LastError,
 	}).Error
 	if err != nil {
-		log.Printf("eventbus: could not update delivery %s: %v", row.DeliveryID, err)
+		slog.Error("eventbus: could not update delivery", "delivery_id", row.DeliveryID, "err", err)
 	}
 }
 

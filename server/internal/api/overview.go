@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"log"
+	"log/slog"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -60,7 +60,7 @@ func (h *Handler) overview(ctx context.Context, input *OverviewInput) (*Overview
 		if fn, ok := plugin.LookupServiceAs[plugin.OverviewFunc](h.LookupService, plugin.OverviewServiceName(p.Name())); ok {
 			for k, val := range fn(org) {
 				if _, exists := outMap[k]; exists {
-					log.Printf("[overview] warning: plugin %s overwrites existing overview key %q", p.Name(), k)
+					slog.Warn("overview: plugin overwrites an existing overview key", "plugin", p.Name(), "key", k)
 				}
 				outMap[k] = val
 			}

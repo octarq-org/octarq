@@ -2,7 +2,7 @@ package cleanup
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/octarq-org/octarq/server/internal/models"
@@ -18,7 +18,7 @@ func PruneAuditLogs(db *gorm.DB, days int) (int64, error) {
 	for {
 		var ids []uint
 		if err := db.Model(&models.AuditLog{}).Where("created_at < ?", cutoff).Limit(2000).Pluck("id", &ids).Error; err != nil {
-			log.Printf("cleanup: prune audit logs: %v", err)
+			slog.Error("cleanup: prune audit logs", "err", err)
 			return totalPurged, err
 		}
 		if len(ids) == 0 {
@@ -26,21 +26,21 @@ func PruneAuditLogs(db *gorm.DB, days int) (int64, error) {
 		}
 		res := db.Delete(&models.AuditLog{}, ids)
 		if res.Error != nil {
-			log.Printf("cleanup: prune audit logs: %v", res.Error)
+			slog.Error("cleanup: prune audit logs", "err", res.Error)
 			return totalPurged, res.Error
 		}
 		totalPurged += res.RowsAffected
 		time.Sleep(50 * time.Millisecond)
 	}
 	if totalPurged > 0 {
-		log.Printf("cleanup: purged %d audit log rows older than %d days", totalPurged, days)
+		slog.Info("cleanup: purged audit log rows", "rows", totalPurged, "days", days)
 	}
 	return totalPurged, nil
 }
 
 func pruneAuditLogs(db *gorm.DB, days int) {
 	if _, err := PruneAuditLogs(db, days); err != nil {
-		log.Printf("cleanup: background prune audit logs failed: %v", err)
+		slog.Error("cleanup: background prune audit logs failed", "err", err)
 	}
 }
 
@@ -73,9 +73,9 @@ func StartSessionCleanup(ctx context.Context, db *gorm.DB, retentionDays func() 
 		now := time.Now()
 		res := db.Where("expires_at < ?", now).Delete(&models.Session{})
 		if res.Error != nil {
-			log.Printf("cleanup: purge expired sessions: %v", res.Error)
+			slog.Error("cleanup: purge expired sessions", "err", res.Error)
 		} else if res.RowsAffected > 0 {
-			log.Printf("cleanup: purged %d expired sessions", res.RowsAffected)
+			slog.Info("cleanup: purged expired sessions", "rows", res.RowsAffected)
 		}
 		pruneAuditLogs(db, retentionDays())
 	}

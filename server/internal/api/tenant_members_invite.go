@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -21,12 +21,12 @@ func (h *Handler) sendInviteEmail(to, acceptURL string) bool {
 			"Accept the invite and set a password:\n%s\n\n"+
 			"This link expires in 24 hours.", acceptURL)
 		if err := fn(to, "You're invited to join a workspace on Octarq", "", text); err != nil {
-			log.Printf("invite email to %s failed: %v", to, err)
+			slog.Error("invite: email failed", "to", to, "err", err)
 			return false
 		}
 		return true
 	}
-	log.Printf("invite email skipped for %s: mail plugin not mounted", to)
+	slog.Warn("invite: email skipped; mail plugin not mounted", "to", to)
 	return false
 }
 

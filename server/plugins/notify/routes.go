@@ -3,7 +3,7 @@ package notify
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 
 	"github.com/octarq-org/octarq/server/internal/models"
@@ -35,7 +35,7 @@ func (p *Plugin) registerRoutes(ctx *plugin.Context) {
 		ExposeMCP:   true,
 		Handler:     p.notify,
 	}); err != nil {
-		log.Printf("notify: failed to register notify endpoint: %v", err)
+		slog.Error("notify: failed to register notify endpoint", "err", err)
 	}
 }
 

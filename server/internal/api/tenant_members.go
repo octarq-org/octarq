@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -175,7 +175,7 @@ func (h *Handler) addOrgMember(ctx context.Context, input *AddOrgMemberInput) (*
 				ctx := context.Background()
 				for _, s := range sessions {
 					if err := h.auth.Cache().Delete(ctx, "session:"+s.Token); err != nil {
-						log.Printf("warning: failed to delete session cache for %s: %v", s.Token, err)
+						slog.Warn("tenant_members: failed to delete session cache", "token", s.Token, "err", err)
 					}
 				}
 				if err := tx.Where("user_id = ? AND org_id = ?", user.ID, orgID).Delete(&models.Session{}).Error; err != nil {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"log"
+	"log/slog"
 	"runtime"
 	"strings"
 	"sync"
@@ -274,13 +274,13 @@ func (reg *ReactorRegistry) Start(ctx context.Context, concurrency int) func() {
 func executeReactor(ctx context.Context, r plugin.EventReactor, env plugin.Envelope, entityKey string) {
 	defer func() {
 		if rec := recover(); rec != nil {
-			log.Printf("eventbus: reactor %T panicked on event %s (entity %s): %v", r, env.Key, entityKey, rec)
+			slog.Error("eventbus: reactor panicked", "reactor", fmt.Sprintf("%T", r), "event", env.Key, "entity", entityKey, "panic", rec)
 		}
 	}()
 	execCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := r.React(execCtx, env); err != nil {
-		log.Printf("eventbus: reactor %T failed on event %s (entity %s): %v", r, env.Key, entityKey, err)
+		slog.Error("eventbus: reactor failed", "reactor", fmt.Sprintf("%T", r), "event", env.Key, "entity", entityKey, "err", err)
 	}
 }
 
