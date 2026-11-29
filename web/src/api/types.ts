@@ -103,6 +103,7 @@ export interface HelpDocMeta {
   category: string;
   order: number;
   routes?: string[];
+  routeKeys?: string[];
   actions?: string[];
 }
 
@@ -214,6 +215,7 @@ export interface MenuItem {
   id: string;
   label: string;
   path: string;
+  routeKey: string;
   icon: string;
   category: string;
   area?: string;

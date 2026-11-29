@@ -68,7 +68,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "s3",
           label: "Storage",
-          path: "/storage",
+          path: "/storage", routeKey: "/storage",
           icon: "hard-drive",
           category: "storage",
           area: "assets",
@@ -79,7 +79,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "pg",
           label: "Databases",
-          path: "/databases",
+          path: "/databases", routeKey: "/databases",
           icon: "database",
           category: "databases",
           area: "assets",
@@ -90,7 +90,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "custom",
           label: "Custom Tool",
-          path: "/custom",
+          path: "/custom", routeKey: "/custom",
           icon: "puzzle",
           category: "operations",
           area: "assets",
@@ -101,7 +101,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "links",
           label: "Links",
-          path: "/links",
+          path: "/links", routeKey: "/links",
           icon: "link-2",
           category: "Marketing",
           area: "operations",
@@ -112,7 +112,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "custom-settings",
           label: "Custom Settings",
-          path: "/settings/custom",
+          path: "/settings/custom", routeKey: "/settings/custom",
           icon: "settings",
           category: "Custom",
           area: "settings",
@@ -126,7 +126,7 @@ describe("NavigationTree domain model", () => {
           {
             id: "billing",
             label: "Billing",
-            path: "/billing",
+            path: "/billing", routeKey: "/billing",
             icon: "wallet",
             category: "billing",
             area: "commerce",
@@ -143,7 +143,7 @@ describe("NavigationTree domain model", () => {
           {
             id: "domains",
             label: "DNS",
-            path: "/domains",
+            path: "/domains", routeKey: "/domains",
             icon: "globe",
             category: "Network",
           },
@@ -155,7 +155,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "domains",
           label: "DNS",
-          path: "/domains",
+          path: "/domains", routeKey: "/domains",
           icon: "globe",
           category: "Network",
         }),
@@ -165,7 +165,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "overview",
           label: "Overview",
-          path: "/overview",
+          path: "/overview", routeKey: "/overview",
           icon: "layout-dashboard",
           category: "Workspace",
         }),
@@ -175,7 +175,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "unclaimed",
           label: "Unclaimed",
-          path: "/unclaimed",
+          path: "/unclaimed", routeKey: "/unclaimed",
           icon: "puzzle",
           category: "storage",
         }),
@@ -187,7 +187,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "help",
           label: "Help",
-          path: "/help",
+          path: "/help", routeKey: "/help",
           icon: "book",
           category: "footer",
         }),
@@ -197,7 +197,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "docs",
           label: "Docs",
-          path: "/docs",
+          path: "/docs", routeKey: "/docs",
           icon: "book-open",
           category: "resources",
         }),
@@ -207,7 +207,7 @@ describe("NavigationTree domain model", () => {
         NavigationTree.resolveMenuToArea({
           id: "extra-footer",
           label: "Extra",
-          path: "/extra",
+          path: "/extra", routeKey: "/extra",
           icon: "book",
           category: "documentation",
           area: "footer",
@@ -219,10 +219,10 @@ describe("NavigationTree domain model", () => {
   describe("NavigationTree.build", () => {
     it("assembles menus into appropriate areas and drops empty areas", () => {
       const menus: MenuItem[] = [
-        { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
-        { id: "links", label: "Links", path: "/links", icon: "link-2", category: "Marketing" },
-        { id: "domains", label: "DNS", path: "/domains", icon: "globe", category: "Network", area: "assets" },
-        { id: "help", label: "Help", path: "/help", icon: "book", category: "footer" },
+        { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
+        { id: "links", label: "Links", path: "/links", routeKey: "/links", icon: "link-2", category: "Marketing" },
+        { id: "domains", label: "DNS", path: "/domains", routeKey: "/domains", icon: "globe", category: "Network", area: "assets" },
+        { id: "help", label: "Help", path: "/help", routeKey: "/help", icon: "book", category: "footer" },
       ];
 
       const tree = NavigationTree.build({
@@ -252,8 +252,8 @@ describe("NavigationTree domain model", () => {
 
     it("carries a plugin's external flag into the nav item", () => {
       const menus: MenuItem[] = [
-        { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
-        { id: "desk", label: "Desk", path: "/desk", icon: "bot", category: "Workspace", external: true },
+        { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
+        { id: "desk", label: "Desk", path: "/desk", routeKey: "/desk", icon: "bot", category: "Workspace", external: true },
       ];
 
       const tree = NavigationTree.build({ menus, plugins: [], backendLoaded: true });
@@ -265,7 +265,7 @@ describe("NavigationTree domain model", () => {
 
     it("drops empty areas when no menus are present for them", () => {
       const menus: MenuItem[] = [
-        { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
+        { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
       ];
 
       const tree = NavigationTree.build({
@@ -283,8 +283,8 @@ describe("NavigationTree domain model", () => {
 
     it("routes personal menus to the Personal area and hides it when empty", () => {
       const menus: MenuItem[] = [
-        { id: "pt", label: "PT Accounts", path: "/personal/pt", icon: "hard-drive", category: "Accounts", area: "personal" },
-        { id: "personal-twofa", label: "Personal 2FA", path: "/personal/twofa", icon: "shield", category: "Security", area: "personal" },
+        { id: "pt", label: "PT Accounts", path: "/personal/pt", routeKey: "/personal/pt", icon: "hard-drive", category: "Accounts", area: "personal" },
+        { id: "personal-twofa", label: "Personal 2FA", path: "/personal/twofa", routeKey: "/personal/twofa", icon: "shield", category: "Security", area: "personal" },
       ];
 
       const tree = NavigationTree.build({ menus, backendLoaded: true });
@@ -299,7 +299,7 @@ describe("NavigationTree domain model", () => {
 
     it("keeps the Personal area by default (showPersonalArea true)", () => {
       const menus: MenuItem[] = [
-        { id: "pt", label: "PT Accounts", path: "/personal/pt", icon: "hard-drive", category: "Accounts", area: "personal" },
+        { id: "pt", label: "PT Accounts", path: "/personal/pt", routeKey: "/personal/pt", icon: "hard-drive", category: "Accounts", area: "personal" },
       ];
 
       const tree = NavigationTree.build({ menus, backendLoaded: true, showPersonalArea: true });
@@ -310,10 +310,10 @@ describe("NavigationTree domain model", () => {
 
     it("drops Personal menus and the area when showPersonalArea is false", () => {
       const menus: MenuItem[] = [
-        { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
-        { id: "pt", label: "PT Accounts", path: "/personal/pt", icon: "hard-drive", category: "Accounts", area: "personal" },
-        { id: "personal-twofa", label: "Personal 2FA", path: "/personal/twofa", icon: "shield", category: "Security", area: "personal" },
-        { id: "links", label: "Links", path: "/links", icon: "link-2", category: "Marketing" },
+        { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
+        { id: "pt", label: "PT Accounts", path: "/personal/pt", routeKey: "/personal/pt", icon: "hard-drive", category: "Accounts", area: "personal" },
+        { id: "personal-twofa", label: "Personal 2FA", path: "/personal/twofa", routeKey: "/personal/twofa", icon: "shield", category: "Security", area: "personal" },
+        { id: "links", label: "Links", path: "/links", routeKey: "/links", icon: "link-2", category: "Marketing" },
       ];
 
       const tree = NavigationTree.build({ menus, backendLoaded: true, showPersonalArea: false });
@@ -338,9 +338,9 @@ describe("NavigationTree domain model", () => {
         groups: ["Workspace", "Security", "System"],
       };
       const menus: MenuItem[] = [
-        { id: "security-audit", label: "Security audit", path: "/security/audit", icon: "scroll-text", category: "Security" },
-        { id: "audit", label: "Audit", path: "/audit", icon: "scroll-text", category: "System" },
-        { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
+        { id: "security-audit", label: "Security audit", path: "/security/audit", routeKey: "/security/audit", icon: "scroll-text", category: "Security" },
+        { id: "audit", label: "Audit", path: "/audit", routeKey: "/audit", icon: "scroll-text", category: "System" },
+        { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
       ];
 
       const tree = NavigationTree.build({
@@ -368,8 +368,8 @@ describe("NavigationTree domain model", () => {
 
     it("respects role gating for menu items", () => {
       const menus: MenuItem[] = [
-        { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
-        { id: "admin-only", label: "Admin Tool", path: "/admin-tool", icon: "key", category: "System", requiredRole: "admin" },
+        { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
+        { id: "admin-only", label: "Admin Tool", path: "/admin-tool", routeKey: "/admin-tool", icon: "key", category: "System", requiredRole: "admin" },
       ];
 
       const memberTree = NavigationTree.build({
@@ -395,13 +395,13 @@ describe("NavigationTree domain model", () => {
           key: "links",
           title: "Links",
           enabled: false,
-          menus: [{ id: "links", label: "Links", path: "/links", icon: "link-2", category: "Marketing" }],
+          menus: [{ id: "links", label: "Links", path: "/links", routeKey: "/links", icon: "link-2", category: "Marketing" }],
         },
       ];
 
       const menus: MenuItem[] = [
-        { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
-        { id: "links", label: "Links", path: "/links", icon: "link-2", category: "Marketing" },
+        { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
+        { id: "links", label: "Links", path: "/links", routeKey: "/links", icon: "link-2", category: "Marketing" },
       ];
 
       const tree = NavigationTree.build({
@@ -425,9 +425,9 @@ describe("NavigationTree domain model", () => {
 
     it("assembles menus into areas prioritized by declared area metadata", () => {
       const menus: MenuItem[] = [
-        { id: "s3", label: "Object Storage", path: "/storage", icon: "hard-drive", category: "Storage", area: "assets" },
-        { id: "pg", label: "PostgreSQL", path: "/databases", icon: "database", category: "Databases", area: "assets" },
-        { id: "links", label: "Links", path: "/links", icon: "link-2", category: "Marketing", area: "operations" },
+        { id: "s3", label: "Object Storage", path: "/storage", routeKey: "/storage", icon: "hard-drive", category: "Storage", area: "assets" },
+        { id: "pg", label: "PostgreSQL", path: "/databases", routeKey: "/databases", icon: "database", category: "Databases", area: "assets" },
+        { id: "links", label: "Links", path: "/links", routeKey: "/links", icon: "link-2", category: "Marketing", area: "operations" },
       ];
 
       const tree = NavigationTree.build({
@@ -452,9 +452,9 @@ describe("NavigationTree domain model", () => {
 
   describe("path & active area resolution", () => {
     const menus: MenuItem[] = [
-      { id: "overview", label: "Overview", path: "/overview", icon: "layout-dashboard", category: "Workspace" },
-      { id: "links", label: "Links", path: "/links", icon: "link-2", category: "Marketing" },
-      { id: "domains", label: "DNS", path: "/domains", icon: "globe", category: "Network", area: "assets" },
+      { id: "overview", label: "Overview", path: "/overview", routeKey: "/overview", icon: "layout-dashboard", category: "Workspace" },
+      { id: "links", label: "Links", path: "/links", routeKey: "/links", icon: "link-2", category: "Marketing" },
+      { id: "domains", label: "DNS", path: "/domains", routeKey: "/domains", icon: "globe", category: "Network", area: "assets" },
     ];
 
     const tree = NavigationTree.build({ menus });

@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { api, type HelpCategory, type HelpDocMeta } from "../api";
 import { useTranslation } from "../i18n";
 import { createDocRoutes } from "./docRoutes";
+import { auditRouteContract } from "./routeContract";
 
 export interface HelpDeepLink {
   slug: string;
@@ -144,7 +145,9 @@ export function useHelpDrawer(orgId?: number) {
     let cancelled = false;
     loadHelpDocs(orgId, lang)
       .then((list) => {
-        if (!cancelled) setDocs(key, list);
+        if (cancelled) return;
+        setDocs(key, list);
+        auditRouteContract({ docs: list });
       })
       .catch(() => {});
     return () => {
