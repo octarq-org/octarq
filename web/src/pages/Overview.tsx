@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, fetchOverview, Overview } from "../api";
 import { useTranslation } from "../i18n";
-import { SetupStep, SetupChecklistProvider, useSetupChecklist } from "../app-ui/SetupStep";
+import { SetupStep, SetupChecklistProvider, useSetupChecklist } from "@octarq/plugin-sdk";
 import { AlertCircle, Sparkles, X } from "lucide-react";
 import { HealthOverview } from "./dashboard/components/HealthOverview";
 import { ActivityFeed } from "./dashboard/components/ActivityFeed";

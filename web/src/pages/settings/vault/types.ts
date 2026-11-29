@@ -5,26 +5,21 @@ export type VaultTab = "all" | "integrations" | "secrets" | "logins" | "tokens";
 export const VAULT_ENVIRONMENTS = ["default", "prod", "staging", "dev"] as const;
 export type VaultEnvironment = (typeof VAULT_ENVIRONMENTS)[number];
 
-export const INTEGRATION_CATEGORIES = ["llm", "payment", "storage", "communication", "dns"] as const;
-export type IntegrationCategory = (typeof INTEGRATION_CATEGORIES)[number];
-
-export const SECRET_ITEM_TYPES = new Set([
-  "kv_secret",
-  "api_token",
-  "ssh_key",
-  "database",
-  "certificate",
-  "oauth_app",
-  "webhook",
-  "signing_key",
-]);
-
-export const LOGIN_ITEM_TYPES = new Set([
-  "login",
-  "twofa_totp",
-  "tracker_credential",
-  "secure_note",
-]);
+export function deriveItemTypeSets(schemas: VaultCategorySchema[]): {
+  secrets: Set<string>;
+  logins: Set<string>;
+} {
+  const secrets = new Set<string>();
+  const logins = new Set<string>();
+  for (const cat of schemas) {
+    const target = cat.itemType === "kv_secret" ? secrets : cat.itemType === "login" ? logins : null;
+    if (!target) continue;
+    for (const provider of cat.providers) {
+      target.add(provider.itemType);
+    }
+  }
+  return { secrets, logins };
+}
 
 export function resolveTabFromCategory(category: string | null): {
   tab: VaultTab;
@@ -33,9 +28,6 @@ export function resolveTabFromCategory(category: string | null): {
   const norm = (category ?? "").trim().toLowerCase();
   if (!norm) return { tab: "all", providerType: "" };
   if (norm === "integrations") return { tab: "integrations", providerType: "" };
-  if ((INTEGRATION_CATEGORIES as readonly string[]).includes(norm)) {
-    return { tab: "integrations", providerType: norm };
-  }
   if (norm === "secrets" || norm === "infra") {
     return { tab: "secrets", providerType: "" };
   }
@@ -45,7 +37,7 @@ export function resolveTabFromCategory(category: string | null): {
   if (norm === "tokens") {
     return { tab: "tokens", providerType: "" };
   }
-  return { tab: "all", providerType: "" };
+  return { tab: "integrations", providerType: norm };
 }
 
 export function findSchemaForItem(
@@ -64,7 +56,12 @@ export function findSchemaForItem(
   return undefined;
 }
 
-export function itemMatchesTab(item: VaultItemMeta, tab: VaultTab, providerTypeFilter: string): boolean {
+export function itemMatchesTab(
+  item: VaultItemMeta,
+  tab: VaultTab,
+  providerTypeFilter: string,
+  sets: { secrets: Set<string>; logins: Set<string> },
+): boolean {
   if (tab === "all") return true;
   if (tab === "integrations") {
     if (item.itemType !== "integration") return false;
@@ -74,10 +71,10 @@ export function itemMatchesTab(item: VaultItemMeta, tab: VaultTab, providerTypeF
     return true;
   }
   if (tab === "secrets") {
-    return SECRET_ITEM_TYPES.has(item.itemType);
+    return sets.secrets.has(item.itemType);
   }
   if (tab === "logins") {
-    return LOGIN_ITEM_TYPES.has(item.itemType);
+    return sets.logins.has(item.itemType);
   }
   return false;
 }

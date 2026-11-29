@@ -11,7 +11,6 @@ const sdkUi = path.resolve(__dirname, "../../packages/plugin-sdk/src/ui");
 const APP_UI_DIRS = [
   path.join(webSrc, "components"),
   path.join(webSrc, "ui"),
-  path.join(webSrc, "app-ui"),
   path.join(webSrc, "dev", "workbench"),
 ];
 

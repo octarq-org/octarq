@@ -48,6 +48,7 @@ import { ListSkeleton } from "../../../components/ListSkeleton";
 import { useTranslation } from "../../../i18n";
 import { roleSatisfies, useCurrentRole } from "../../../shell/role";
 import {
+  deriveItemTypeSets,
   findSchemaForItem,
   itemMatchesTab,
   resolveTabFromCategory,
@@ -141,9 +142,11 @@ export function IntegrationsVaultPage() {
     void loadItems();
   }, [loadItems]);
 
+  const itemTypeSets = useMemo(() => deriveItemTypeSets(schemas), [schemas]);
+
   const filteredItems = useMemo(
-    () => items.filter((it) => itemMatchesTab(it, activeTab, providerTypeFilter)),
-    [items, activeTab, providerTypeFilter],
+    () => items.filter((it) => itemMatchesTab(it, activeTab, providerTypeFilter, itemTypeSets)),
+    [items, activeTab, providerTypeFilter, itemTypeSets],
   );
 
   const copyText = async (text: string, message: string) => {

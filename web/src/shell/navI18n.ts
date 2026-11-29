@@ -12,6 +12,3 @@ export function translateAreaTitle(t: TFunc, id: string, title: string): string 
   return t(`areas.${id}.title`, title);
 }
 
-export function translateAreaSubtitle(t: TFunc, id: string, subtitle: string): string {
-  return t(`areas.${id}.subtitle`, subtitle);
-}

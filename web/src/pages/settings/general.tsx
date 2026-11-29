@@ -12,6 +12,7 @@ import {
   PageShell,
   toast,
 } from "@octarq/plugin-sdk";
+import { saveBlob } from "../../lib/download";
 import { useEffect, useState } from "react";
 import { api, type OrgSlug, type Settings } from "../../api";
 import { ShieldAlert } from "lucide-react";
@@ -155,14 +156,7 @@ export function GeneralSettings() {
       const res = await api.exportWorkspaceData();
       const blob = res && "blob" in res && res.blob instanceof Blob ? res.blob : new Blob([JSON.stringify(res, null, 2)], { type: "application/zip" });
       const filename = res && "filename" in res && typeof res.filename === "string" ? res.filename : `workspace-export-${new Date().toISOString().split("T")[0]}.zip`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlob(blob, filename);
     } catch (err: any) {
       toast.error(err.message || t("settings.exportFailed"));
     } finally {

@@ -57,6 +57,29 @@ import type {
 
 export { ApiError, getAppLang, req } from "@octarq/plugin-sdk";
 
+async function fetchBlob(
+  path: string,
+  init: RequestInit | undefined,
+  fallbackName: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(path, init);
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      const parsed = await res.json();
+      if (parsed?.message) msg = parsed.message;
+      else if (parsed?.error) msg = parsed.error;
+      else if (parsed?.detail) msg = parsed.detail;
+    } catch {
+      msg = res.statusText;
+    }
+    throw new ApiError(res.status, msg);
+  }
+  const cd = res.headers.get("content-disposition") || "";
+  const m = /filename="?([^"]+)"?/.exec(cd);
+  return { blob: await res.blob(), filename: m?.[1] || fallbackName };
+}
+
 export const api = {
   subsystemStatus: () => req<SubsystemStatusResponse>("GET", "/api/status"),
 
@@ -242,47 +265,15 @@ export const api = {
   getUserSettings: () => req<Record<string, string>>("GET", "/api/user/settings"),
   updateUserSettings: (key: string, value: string) => req<{ ok: boolean }>("PUT", "/api/user/settings", { key, value }),
 
-  downloadBackup: async (): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch("/api/admin/backup");
-    if (!res.ok) {
-      let msg = res.statusText;
-      try {
-        const parsed = await res.json();
-        if (parsed?.message) msg = parsed.message;
-        else if (parsed?.error) msg = parsed.error;
-        else if (parsed?.detail) msg = parsed.detail;
-      } catch {
-        msg = res.statusText;
-      }
-      throw new ApiError(res.status, msg);
-    }
-    const cd = res.headers.get("content-disposition") || "";
-    const m = /filename="?([^"]+)"?/.exec(cd);
-    return { blob: await res.blob(), filename: m?.[1] || "octarq-backup" };
-  },
+  downloadBackup: (): Promise<{ blob: Blob; filename: string }> =>
+    fetchBlob("/api/admin/backup", undefined, "octarq-backup"),
 
-  exportWorkspaceData: async (): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch("/api/account/export", {
-      headers: {
-        "Accept-Language": getAppLang(),
-      },
-    });
-    if (!res.ok) {
-      let msg = res.statusText;
-      try {
-        const parsed = await res.json();
-        if (parsed?.message) msg = parsed.message;
-        else if (parsed?.error) msg = parsed.error;
-        else if (parsed?.detail) msg = parsed.detail;
-      } catch {
-        msg = res.statusText;
-      }
-      throw new ApiError(res.status, msg);
-    }
-    const cd = res.headers.get("content-disposition") || "";
-    const m = /filename="?([^"]+)"?/.exec(cd);
-    return { blob: await res.blob(), filename: m?.[1] || `workspace-export-${new Date().toISOString().split("T")[0]}.zip` };
-  },
+  exportWorkspaceData: (): Promise<{ blob: Blob; filename: string }> =>
+    fetchBlob(
+      "/api/account/export",
+      { headers: { "Accept-Language": getAppLang() } },
+      `workspace-export-${new Date().toISOString().split("T")[0]}.zip`,
+    ),
   purgeWorkspaceData: () => req<void>("DELETE", "/api/account/data"),
 
   helpCategories: () => req<HelpCategory[]>("GET", "/api/help/categories"),

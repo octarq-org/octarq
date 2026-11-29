@@ -3,7 +3,7 @@ import { ExtensionSlot, registerUIPlugin, resetRegistry, LazyPage } from "@octar
 import { act, lazy } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SetupStep, SetupChecklistProvider, useSetupChecklist } from "../app-ui/SetupStep";
+import { SetupStep, SetupChecklistProvider, useSetupChecklist } from "@octarq/plugin-sdk";
 
 // @ts-ignore
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
