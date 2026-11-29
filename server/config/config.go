@@ -46,6 +46,9 @@ type Config struct {
 
 	LogLevel string
 
+	RateLimitAuthRPM int
+	RateLimitAPIRPM  int
+
 	LoginMaxFails int
 
 	LoginAccountMaxFails int
@@ -76,6 +79,8 @@ type Config struct {
 }
 
 const (
+	DefaultAuthRPM              = 60
+	DefaultAPIRPM               = 600
 	DefaultLoginMaxFails        = 5
 	DefaultLoginAccountMaxFails = 10
 	DefaultLoginWindow          = 15 * time.Minute

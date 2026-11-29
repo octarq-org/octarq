@@ -33,6 +33,8 @@ var layeredKeys = []struct {
 	{"OCTARQ_CORS_ORIGINS", "cors.origins"},
 	{"OCTARQ_DEV_WEB_PROXY", "dev.web_proxy"},
 	{"OCTARQ_LOG_LEVEL", "log.level"},
+	{"OCTARQ_RATELIMIT_AUTH_RPM", "ratelimit.auth_rpm"},
+	{"OCTARQ_RATELIMIT_API_RPM", "ratelimit.api_rpm"},
 	{"OCTARQ_LOGIN_MAX_FAILS", "login.max_fails"},
 	{"OCTARQ_LOGIN_ACCOUNT_MAX_FAILS", "login.account_max_fails"},
 	{"OCTARQ_LOGIN_WINDOW", "login.window"},
@@ -194,6 +196,9 @@ func buildFromValues(values map[string]string) (*Config, error) {
 	if err := c.parseLoginBudgets(get); err != nil {
 		return nil, err
 	}
+	if err := c.parseRateLimits(get); err != nil {
+		return nil, err
+	}
 	if c.DBDriver != "sqlite" && c.DBDriver != "postgres" && c.DBDriver != "mysql" {
 		return nil, fmt.Errorf("OCTARQ_DB_DRIVER must be sqlite, postgres, or mysql, got %q", c.DBDriver)
 	}
@@ -225,4 +230,24 @@ func buildFromValues(values map[string]string) (*Config, error) {
 		log.Printf("WARNING: OCTARQ_SECRET_KEY is only %d bytes; use at least %d bytes (e.g. `openssl rand -hex 32`) before production", len(c.SecretKey), MinSecretKeyLen)
 	}
 	return c, nil
+}
+
+func (c *Config) parseRateLimits(get func(key, def string) string) error {
+	c.RateLimitAuthRPM = DefaultAuthRPM
+	if raw := strings.TrimSpace(get("OCTARQ_RATELIMIT_AUTH_RPM", "")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return fmt.Errorf("OCTARQ_RATELIMIT_AUTH_RPM must be a positive whole number, got %q", raw)
+		}
+		c.RateLimitAuthRPM = n
+	}
+	c.RateLimitAPIRPM = DefaultAPIRPM
+	if raw := strings.TrimSpace(get("OCTARQ_RATELIMIT_API_RPM", "")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return fmt.Errorf("OCTARQ_RATELIMIT_API_RPM must be a positive whole number, got %q", raw)
+		}
+		c.RateLimitAPIRPM = n
+	}
+	return nil
 }

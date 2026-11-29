@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
@@ -36,8 +35,8 @@ const (
 )
 
 const (
-	defaultAuthRPM = 60
-	defaultAPIRPM  = 600
+	defaultAuthRPM = config.DefaultAuthRPM
+	defaultAPIRPM  = config.DefaultAPIRPM
 )
 
 func (h *Handler) brandSetting(orgID uint, key string) string {
@@ -130,16 +129,12 @@ func (h *Handler) setInstanceSecret(ctx context.Context, keyName, displayName, f
 
 func (h *Handler) RateLimits() (authRPM, apiRPM int) {
 	defAuth := defaultAuthRPM
-	if v := os.Getenv("OCTARQ_RATELIMIT_AUTH_RPM"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			defAuth = n
-		}
-	}
 	defAPI := defaultAPIRPM
-	if v := os.Getenv("OCTARQ_RATELIMIT_API_RPM"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			defAPI = n
-		}
+	if h.cfg != nil && h.cfg.RateLimitAuthRPM > 0 {
+		defAuth = h.cfg.RateLimitAuthRPM
+	}
+	if h.cfg != nil && h.cfg.RateLimitAPIRPM > 0 {
+		defAPI = h.cfg.RateLimitAPIRPM
 	}
 	return h.settingInt(keyRatelimitAuthRPM, defAuth),
 		h.settingInt(keyRatelimitAPIRPM, defAPI)
