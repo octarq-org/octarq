@@ -5,7 +5,6 @@ import (
 	"log"
 	"strings"
 
-	"github.com/octarq-org/octarq/server/internal/tenantsql"
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
@@ -72,7 +71,7 @@ func (p *Plugin) registerRoutes(ctx *plugin.Context) {
 func (p *Plugin) describeTenantSchema(ctx context.Context, _ DescribeTenantSchemaInput) (*DescribeTenantSchemaOutput, error) {
 	reg := p.registry
 	if reg == nil {
-		reg = tenantsql.DefaultRegistry()
+		reg = plugin.DefaultTenantRegistry()
 	}
 	views := reg.List()
 	out := &DescribeTenantSchemaOutput{

@@ -42,3 +42,31 @@ func TestServerRuntimeSettingsComeFromOneBuilder(t *testing.T) {
 		t.Error("app_server.go must build RuntimeSettings through a.runtimeSettings so new settings cannot be wired in only one place")
 	}
 }
+
+func TestPluginsDoNotImportTenantSQLDirectly(t *testing.T) {
+	entries, err := os.ReadDir(filepath.Join("..", "..", "plugins"))
+	if err != nil {
+		t.Fatalf("read plugins dir: %v", err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		files, err := filepath.Glob(filepath.Join("..", "..", "plugins", entry.Name(), "*.go"))
+		if err != nil {
+			t.Fatalf("glob %s: %v", entry.Name(), err)
+		}
+		for _, file := range files {
+			if strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			b, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatalf("read %s: %v", file, err)
+			}
+			if strings.Contains(string(b), "internal/tenantsql") {
+				t.Errorf("%s imports internal/tenantsql; use the plugin tenant facade", file)
+			}
+		}
+	}
+}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/octarq-org/octarq/server/internal/tenantsql"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
 )
@@ -34,11 +33,11 @@ type Store struct {
 
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
-func (s *Store) tenant(orgID uint) (*tenantsql.TenantDB, error) {
+func (s *Store) tenant(orgID uint) (*plugin.TenantDB, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("%w: database unavailable", ErrInvalidProvider)
 	}
-	tdb, err := tenantsql.NewTenantDB(s.db, orgID, tenantsql.WithTenantColumn("org_id"))
+	tdb, err := plugin.NewTenantDB(s.db, orgID, plugin.WithTenantColumn("org_id"))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidProvider, err)
 	}
