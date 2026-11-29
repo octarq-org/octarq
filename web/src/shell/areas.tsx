@@ -1,6 +1,5 @@
 import {
   Bell,
-  Blocks,
   Brain,
   Book,
   BookOpen,
@@ -17,7 +16,6 @@ import {
   Link2,
   Mail,
   MessageSquare,
-  Palette,
   Puzzle,
   ScrollText,
   ShoppingCart,
@@ -35,6 +33,7 @@ import {
   Webhook,
   Workflow,
 } from "lucide-react";
+import { settingsNavGroups } from "../pages/settings/routes";
 import type { UIArea } from "@octarq/plugin-sdk";
 import type { MenuItem } from "../api";
 import { NavigationTree, BUILTIN_AREA_GROUPS, BuildNavigationTreeOptions } from "./NavigationTree";
@@ -118,32 +117,7 @@ export const SETTINGS_AREA: Area = {
         },
       ],
     },
-    {
-      label: "Workspace",
-      items: [
-        { id: "general",       label: "General",     Icon: Settings,    path: "/settings/general" },
-        { id: "gateway",       label: "Model Gateway", Icon: Brain,     path: "/settings/gateway" },
-        { id: "plugins",       label: "Features",    Icon: Puzzle,      path: "/settings/plugins" },
-        { id: "members",       label: "Members",     Icon: Users,       path: "/settings/members" },
-        { id: "notifications", label: "Notifications & Alerts", Icon: Bell, path: "/settings/notifications" },
-      ],
-    },
-    {
-      label: "Integrations",
-      items: [
-        { id: "integrations",  label: "Integrations Hub", Icon: Blocks,     path: "/settings/integrations" },
-        { id: "webhooks",      label: "Webhooks & Relays", Icon: Webhook, path: "/settings/webhooks" },
-      ],
-    },
-    {
-      label: "Account",
-      items: [
-        { id: "profile",  label: "My Profile", Icon: User,      path: "/settings/profile" },
-        { id: "security", label: "Security",   Icon: Shield,    path: "/settings/security" },
-        { id: "tokens",   label: "API Tokens", Icon: KeyRound,  path: "/settings/tokens" },
-        { id: "appearance", label: "Appearance", Icon: Palette, path: "/settings/appearance" },
-      ],
-    },
+    ...settingsNavGroups(),
   ],
 };
 
