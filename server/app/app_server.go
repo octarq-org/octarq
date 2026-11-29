@@ -66,13 +66,18 @@ type serverRunParams struct {
 	stopPluginContext context.CancelFunc
 }
 
+func (a *App) runtimeSettings(p serverRunParams) server.RuntimeSettings {
+	return server.RuntimeSettings{
+		MetricsEnabled: func() bool { return a.cfg.MetricsEnabled },
+		MetricsToken:   p.apiHandler.MetricsToken,
+		RateLimits:     p.apiHandler.RateLimits,
+		PublicGET:      api.PublicGETMatcher(p.apiHandler.Huma()),
+		CORSOrigins:    p.apiHandler.CORSOrigins,
+	}
+}
+
 func (a *App) serve(ctx context.Context, p serverRunParams) error {
-	srv, err := server.New(a.cfg, a.gdb, api.CSRFGuard(a.cfg.SecretKey, p.mux), p.rootHandler, p.webFS, p.staticMounts, server.RuntimeSettings{
-		MetricsToken: p.apiHandler.MetricsToken,
-		RateLimits:   p.apiHandler.RateLimits,
-		PublicGET:    api.PublicGETMatcher(p.apiHandler.Huma()),
-		CORSOrigins:  p.apiHandler.CORSOrigins,
-	})
+	srv, err := server.New(a.cfg, a.gdb, api.CSRFGuard(a.cfg.SecretKey, p.mux), p.rootHandler, p.webFS, p.staticMounts, a.runtimeSettings(p))
 	if err != nil {
 		return err
 	}

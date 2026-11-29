@@ -33,3 +33,13 @@ func TestServerPackageReadsNoEnvDirectly(t *testing.T) {
 		}
 	}
 }
+
+func TestServerRuntimeSettingsComeFromOneBuilder(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "app", "app_server.go"))
+	if err != nil {
+		t.Fatalf("read app_server.go: %v", err)
+	}
+	if !strings.Contains(string(b), "a.runtimeSettings(p)") {
+		t.Error("app_server.go must build RuntimeSettings through a.runtimeSettings so new settings cannot be wired in only one place")
+	}
+}

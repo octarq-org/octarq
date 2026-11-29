@@ -13,7 +13,7 @@ const SharedHostsSetting = "shared_hosts"
 const SharedHostsEnv = "OCTARQ_SHARED_HOSTS"
 
 func SharedHosts(db *gorm.DB) []string {
-	raw := resolveStoredSetting(db, SharedHostsSetting, SharedHostsEnv)
+	raw := resolveStoredSetting(db, SharedHostsSetting, SharedHostsEnv, true)
 	if strings.TrimSpace(raw) == "" {
 		return nil
 	}

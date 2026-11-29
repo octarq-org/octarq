@@ -11,7 +11,7 @@ const BaseDomainSetting = "base_domain"
 const BaseDomainEnv = "OCTARQ_BASE_DOMAIN"
 
 func BaseDomain(db *gorm.DB) string {
-	return normalizeBaseDomain(resolveStoredSetting(db, BaseDomainSetting, BaseDomainEnv))
+	return normalizeBaseDomain(resolveStoredSetting(db, BaseDomainSetting, BaseDomainEnv, false))
 }
 
 func normalizeBaseDomain(v string) string {
