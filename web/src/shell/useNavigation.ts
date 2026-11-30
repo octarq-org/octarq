@@ -129,9 +129,7 @@ export function useNavigation({
       catDocsMap.get(category)!.push(d);
     });
 
-    const groups: NavGroup[] = [];
-
-    const categoriesToRender =
+    const categoriesToRender: HelpCategory[] =
       helpCategories.length > 0
         ? helpCategories
         : Array.from(catDocsMap.keys()).map((k, idx) => ({
@@ -141,30 +139,23 @@ export function useNavigation({
             labels: { en: k },
           }));
 
-    categoriesToRender.forEach((cat) => {
-      const docsList = catDocsMap.get(cat.key);
-      if (!docsList || docsList.length === 0) return;
-
-      const sortedDocsList = [...docsList].sort((a, b) => {
-        if ((a.order ?? 0) !== (b.order ?? 0)) return (a.order ?? 0) - (b.order ?? 0);
-        return (a.title || "").localeCompare(b.title || "");
-      });
-
-      const catLabel = cat.labels[lang] || cat.labels["en"] || cat.key;
-      const CatIcon = menuIcon(cat.icon) || BookOpen;
-
-      const items: NavItem[] = sortedDocsList.map((doc) => ({
-        id: `help-${doc.slug}`,
-        label: doc.title,
-        Icon: CatIcon,
-        path: `/help/${cat.key}/${doc.slug}`,
+    const categoryItems: NavItem[] = categoriesToRender
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .filter((cat) => {
+        const docsList = catDocsMap.get(cat.key);
+        if (!docsList || docsList.length === 0) return false;
+        return !(cat.key === "start" && docsList.length <= 3);
+      })
+      .map((cat) => ({
+        id: `help-category-${cat.key}`,
+        label: cat.labels[lang] || cat.labels["en"] || cat.key,
+        Icon: menuIcon(cat.icon) || BookOpen,
+        path: `/help#help-category-${cat.key}`,
       }));
 
-      groups.push({
-        label: catLabel,
-        items,
-      });
-    });
+    const groups: NavGroup[] =
+      categoryItems.length > 0 ? [{ label: t("help.hub_categories", "Categories"), items: categoryItems }] : [];
 
     return {
       id: "help",
