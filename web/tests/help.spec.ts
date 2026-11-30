@@ -52,6 +52,43 @@ test.describe("Help center", () => {
     guard.assertClean();
   });
 
+  test("help sidebar lists categories, not every article", async ({ page }) => {
+    const guard = attachPageGuards(page);
+    await signIn(page, ADMIN_USER, ADMIN_PASSWORD);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/admin/help");
+    await page.waitForLoadState("networkidle");
+
+    const panel = page.locator('[data-slot="area-subpanel"]');
+    const categoryLinks = panel.locator('a[href*="/help#help-category-"]');
+    await expect(categoryLinks.first()).toBeVisible();
+    expect(await categoryLinks.count()).toBeGreaterThan(0);
+    await expect(panel.locator('a[href^="/admin/help/"]')).toHaveCount(0);
+
+    const firstSection = page.locator('section[id^="help-category-"]').first();
+    const sectionId = await firstSection.getAttribute("id");
+    expect(sectionId).toBeTruthy();
+
+    const lastCategoryLink = categoryLinks.last();
+    const lastHref = await lastCategoryLink.getAttribute("href");
+    expect(lastHref).toBeTruthy();
+    await lastCategoryLink.click();
+
+    await expect.poll(() => new URL(page.url()).hash).toBe(lastHref!.slice(lastHref!.indexOf("#")));
+    const targetSection = page.locator(`section${lastHref!.slice(lastHref!.indexOf("#"))}`);
+    await expect(targetSection).toBeVisible();
+    const box = await targetSection.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeLessThan(900);
+    await expect.poll(() => page.getByTestId("help-hub-scroll").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+    mkdirSync(ARTIFACT_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, "sidebar-categories.png") });
+
+    guard.assertClean();
+  });
+
   test("hub scrolls to the last category and keeps page margins on desktop", async ({ page }) => {
     mkdirSync(ARTIFACT_DIR, { recursive: true });
     const guard = attachPageGuards(page);

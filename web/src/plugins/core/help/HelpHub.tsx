@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { AlertTriangle, ArrowRight, BookOpen, Loader2 } from "lucide-react";
 import { Button, PageCard, PageEmpty, PageSection, PageShell } from "@octarq/plugin-sdk";
 import { api } from "../../../api";
@@ -42,6 +42,7 @@ function DocCard({ doc }: { doc: HelpDocMeta }) {
 
 export default function HelpHub() {
   const { t, lang } = useTranslation();
+  const location = useLocation();
 
   const [docs, setDocs] = useState<HelpDocMeta[]>([]);
   const [categories, setCategories] = useState<HelpCategory[]>([]);
@@ -77,6 +78,13 @@ export default function HelpHub() {
       .filter((group) => group.docs.length > 0)
       .filter((group) => !(group.category.key === "start" && group.docs.length <= 3));
   }, [categories, docs]);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    const id = location.hash.replace(/^#/, "");
+    if (!id) return;
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [status, location.hash, groups]);
 
   const quickstart = useMemo(
     () => docs.filter((doc) => doc.category === "start").sort(byOrder).slice(0, 3),
