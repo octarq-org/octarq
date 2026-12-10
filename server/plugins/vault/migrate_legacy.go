@@ -68,11 +68,11 @@ func (p *Plugin) migrateLegacyLLMProviders(ctx context.Context, c plugin.CryptoV
 		CheapModel  string `gorm:"column:cheap_model"`
 		IsDefault   bool   `gorm:"column:is_default"`
 		APIKeyEncr  string `gorm:"column:api_key_encr"`
-		VaultItemID uint   `gorm:"column:vault_item_id"`
+		VaultItemID *uint  `gorm:"column:vault_item_id"`
 	}
 	var rows []legacyLLMRow
 	if err := p.db.WithContext(ctx).Table("llm_gateway_providers").
-		Where("vault_item_id = 0 AND api_key_encr <> ''").
+		Where("(vault_item_id IS NULL OR vault_item_id = 0) AND api_key_encr <> ''").
 		Find(&rows).Error; err != nil {
 		return fmt.Errorf("vault migrate llmgateway: query: %w", err)
 	}
@@ -120,11 +120,11 @@ func (p *Plugin) migrateLegacyWebhooks(ctx context.Context, c plugin.CryptoVault
 		Name        string `gorm:"column:name"`
 		URL         string `gorm:"column:url"`
 		Secret      string `gorm:"column:secret"`
-		VaultItemID uint   `gorm:"column:vault_item_id"`
+		VaultItemID *uint  `gorm:"column:vault_item_id"`
 	}
 	var rows []legacyWebhookRow
 	if err := p.db.WithContext(ctx).Table("webhooks").
-		Where("vault_item_id = 0 AND secret <> ''").
+		Where("(vault_item_id IS NULL OR vault_item_id = 0) AND secret <> ''").
 		Find(&rows).Error; err != nil {
 		return fmt.Errorf("vault migrate webhooks: query: %w", err)
 	}
@@ -163,11 +163,11 @@ func (p *Plugin) migrateLegacyNotifyChannels(ctx context.Context, c plugin.Crypt
 		Name        string `gorm:"column:name"`
 		Type        string `gorm:"column:type"`
 		Config      string `gorm:"column:config"`
-		VaultItemID uint   `gorm:"column:vault_item_id"`
+		VaultItemID *uint  `gorm:"column:vault_item_id"`
 	}
 	var rows []legacyChanRow
 	if err := p.db.WithContext(ctx).Table("notification_channels").
-		Where("vault_item_id = 0 AND config <> ''").
+		Where("(vault_item_id IS NULL OR vault_item_id = 0) AND config <> ''").
 		Find(&rows).Error; err != nil {
 		return fmt.Errorf("vault migrate notify channels: query: %w", err)
 	}
