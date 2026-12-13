@@ -1,4 +1,4 @@
-import { Field, PageShell, PageSection, PageCard, Button, Modal, toast, confirmDialog, ExtensionSlot, Input } from "@octarq/plugin-sdk";
+import { Field, FormDialog, PageShell, PageSection, PageCard, Button, toast, confirmDialog, ExtensionSlot, Input, useFormDialog } from "@octarq/plugin-sdk";
 import { saveBlob } from "../../lib/download";
 import { useEffect, useState } from "react";
 import { api } from "../../api";
@@ -273,52 +273,46 @@ export function InstanceSettings() {
 }
 
 function TestInstanceMailModal({ onClose }: { onClose: () => void }) {
-  const [to, setTo] = useState("");
-  const [busy, setBusy] = useState(false);
   const { t } = useTranslation();
+  const { form, setField, submitting, run } = useFormDialog({ to: "" });
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const recipient = to.trim();
+    const recipient = form.to.trim();
     if (!recipient) return;
-    setBusy(true);
-    try {
+    void run(async () => {
       await api.testInstanceMail(recipient);
       toast.success(t("settings.instanceTestMailSuccess", { to: recipient }));
       onClose();
-    } catch (err: any) {
-      toast.error(err?.message || t("settings.instanceTestMailFailed"));
-    } finally {
-      setBusy(false);
-    }
+    }, (err: any) => toast.error(err?.message || t("settings.instanceTestMailFailed")));
   }
 
   return (
-    <Modal title={t("settings.instanceTestMailTitle")} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          {t("settings.instanceTestMailDesc")}
-        </p>
-        <Field label={t("settings.instanceTestMailRecipient")} hint={t("settings.instanceTestMailRecipientHint")}>
-          <Input
-            type="email"
-            className="text-sm"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            placeholder={t("settings.instanceTestMailRecipientPlaceholder")}
-            autoFocus
-            required
-          />
-        </Field>
-        <div className="flex justify-end gap-2.5 pt-4 border-t border-border">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {t("settings.cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy || !to.trim()}>
-            {busy ? t("settings.instanceTestMailSending") : t("settings.instanceTestMailSubmit")}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+    <FormDialog
+      title={t("settings.instanceTestMailTitle")}
+      onClose={onClose}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={!form.to.trim()}
+      submitLabel={t("settings.instanceTestMailSubmit")}
+      submittingLabel={t("settings.instanceTestMailSending")}
+      cancelLabel={t("settings.cancel")}
+      footerClassName="flex justify-end gap-2.5 pt-4 border-t border-border"
+    >
+      <p className="text-xs text-muted-foreground leading-relaxed">
+        {t("settings.instanceTestMailDesc")}
+      </p>
+      <Field label={t("settings.instanceTestMailRecipient")} hint={t("settings.instanceTestMailRecipientHint")}>
+        <Input
+          type="email"
+          className="text-sm"
+          value={form.to}
+          onChange={(e) => setField("to", e.target.value)}
+          placeholder={t("settings.instanceTestMailRecipientPlaceholder")}
+          autoFocus
+          required
+        />
+      </Field>
+    </FormDialog>
   );
 }

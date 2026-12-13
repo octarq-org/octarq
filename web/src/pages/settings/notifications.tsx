@@ -1,4 +1,4 @@
-import { PageShell, PageSection, PageCard, Button, Field, Switch, Modal, toast, confirmDialog, ExtensionSlot, NotificationChannelFormContext, Input, Tabs } from "@octarq/plugin-sdk";
+import { PageShell, PageSection, PageCard, Button, Field, FormDialog, Switch, toast, confirmDialog, ExtensionSlot, NotificationChannelFormContext, Input, Tabs, useFormDialog } from "@octarq/plugin-sdk";
 import { ReactNode, useEffect, useState } from "react";
 import { NavLink, useNavigate, useSearchParams } from "react-router-dom";
 import { api, NotificationChannelType, NotificationChannel } from "../../api";
@@ -171,87 +171,72 @@ function EditChannelModal({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState(channel?.name || "");
-  const [enabled, setEnabled] = useState(channel ? channel.enabled : true);
-
-  const initialCfg = channel?.id ? JSON.parse(channel.config) : {};
-  const [config, setConfig] = useState<Record<string, any>>(initialCfg);
+  const { form, setField, submitting, run } = useFormDialog({
+    name: channel?.name || "",
+    enabled: channel ? channel.enabled : true,
+  });
+  const [config, setConfig] = useState<Record<string, any>>(
+    channel?.id ? JSON.parse(channel.config) : {},
+  );
 
   const updateConfig = (key: string, value: any) =>
     setConfig((prev) => ({ ...prev, [key]: value }));
 
-  const [busy, setBusy] = useState(false);
-
-  async function save() {
-    setBusy(true);
-    const configStr = JSON.stringify(config);
-    try {
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    void run(async () => {
+      const configStr = JSON.stringify(config);
       if (channel?.id) {
         await api.updateNotificationChannel(channel.id, {
-          name,
+          name: form.name,
           type: initialType,
           config: configStr,
-          enabled,
+          enabled: form.enabled,
         });
       } else {
         await api.createNotificationChannel({
-          name,
+          name: form.name,
           type: initialType,
           config: configStr,
-          enabled,
+          enabled: form.enabled,
         });
       }
       toast.success(t("settings.saved"));
       onSaved();
-    } catch (err: any) {
-      toast.error(err.message || t("settings.failedToSave"));
-    } finally {
-      setBusy(false);
-    }
+    }, (err: any) => toast.error(err.message || t("settings.failedToSave")));
   }
 
   return (
-    <Modal
+    <FormDialog
       title={channel ? t("settings.editAlertChannel") : t("settings.createAlertChannel")}
       onClose={onClose}
+      onSubmit={save}
+      submitting={submitting}
+      submitDisabled={!form.name}
+      submitLabel={t("settings.saveChannel")}
+      submittingLabel={t("settings.savingDots")}
+      cancelLabel={t("settings.cancel")}
+      footerClassName="flex justify-end gap-2.5 pt-4 border-t border-foreground/6"
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-        className="space-y-4"
-      >
-        <Field label={t("settings.channelName")} hint={t("settings.channelNameHint")}>
-          <Input
-            
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="My Dev Team Telegram"
-            required
-            autoFocus
-          />
-        </Field>
+      <Field label={t("settings.channelName")} hint={t("settings.channelNameHint")}>
+        <Input
+          value={form.name}
+          onChange={(e) => setField("name", e.target.value)}
+          placeholder="My Dev Team Telegram"
+          required
+          autoFocus
+        />
+      </Field>
 
-        <NotificationChannelFormContext.Provider value={{ config, setConfig, updateConfig }}>
-          <ExtensionSlot name={`settings-notification-channel:${initialType}`} />
-        </NotificationChannelFormContext.Provider>
+      <NotificationChannelFormContext.Provider value={{ config, setConfig, updateConfig }}>
+        <ExtensionSlot name={`settings-notification-channel:${initialType}`} />
+      </NotificationChannelFormContext.Provider>
 
-        <div className="flex items-center gap-3 pt-2">
-          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("settings.channelEnabled")} />
-          <span className="text-sm text-muted-foreground select-none">{t("settings.channelEnabled")}</span>
-        </div>
-
-        <div className="flex justify-end gap-2.5 pt-4 border-t border-foreground/6">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {t("settings.cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy || !name}>
-            {busy ? t("settings.savingDots") : t("settings.saveChannel")}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      <div className="flex items-center gap-3 pt-2">
+        <Switch checked={form.enabled} onCheckedChange={(v) => setField("enabled", v)} aria-label={t("settings.channelEnabled")} />
+        <span className="text-sm text-muted-foreground select-none">{t("settings.channelEnabled")}</span>
+      </div>
+    </FormDialog>
   );
 }
 

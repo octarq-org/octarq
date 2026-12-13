@@ -25,6 +25,7 @@ export {
 export { Separator } from "./separator";
 export { ScreenWrap } from "./screen-wrap";
 export { Modal } from "./modal";
+export { FormDialog, type FormDialogProps } from "./form-dialog";
 export { Field } from "./field";
 export { Empty } from "./empty";
 

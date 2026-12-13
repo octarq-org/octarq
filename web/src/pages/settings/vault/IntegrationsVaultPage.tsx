@@ -5,8 +5,8 @@ import {
   Badge,
   Button,
   Field,
+  FormDialog,
   Input,
-  Modal,
   PageCard,
   PageEmpty,
   PageRows,
@@ -19,6 +19,7 @@ import {
   Textarea,
   confirmDialog,
   toast,
+  useFormDialog,
 } from "@octarq/plugin-sdk";
 import {
   AlertCircle,
@@ -661,80 +662,75 @@ function NewCollectionModal({
   onCreated: (col: VaultCollection) => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [kind, setKind] = useState("project");
-  const [description, setDescription] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { form, setField, submitting, run } = useFormDialog({
+    name: "",
+    slug: "",
+    kind: "project",
+    description: "",
+  });
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
-    setBusy(true);
-    try {
+    if (!form.name.trim()) return;
+    void run(async () => {
       const col = await api.createVaultCollection({
-        name: name.trim(),
-        slug: slug.trim() || undefined,
-        kind,
-        description: description.trim() || undefined,
+        name: form.name.trim(),
+        slug: form.slug.trim() || undefined,
+        kind: form.kind,
+        description: form.description.trim() || undefined,
       });
       toast.success(t("vault.collectionCreated"));
       onCreated(col);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : t("vault.loadFailed"));
-    } finally {
-      setBusy(false);
-    }
-  };
+    }, (err) => toast.error(err instanceof Error ? err.message : t("vault.loadFailed")));
+  }
 
   return (
-    <Modal title={t("vault.createCollectionTitle")} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label={t("vault.collectionName")}>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("vault.collectionNamePlaceholder")}
-            required
-            autoFocus
-          />
-        </Field>
-        <Field label={t("vault.collectionSlug")} hint={t("vault.collectionSlugHint")}>
-          <Input
-            className="font-mono text-xs"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            placeholder={t("vault.collectionSlugPlaceholder")}
-          />
-        </Field>
-        <Field label={t("vault.collectionKind")}>
-          <Select
-            aria-label={t("vault.collectionKind")}
-            value={kind}
-            onValueChange={setKind}
-            options={[
-              { value: "project", label: t("vault.kindProject") },
-              { value: "vault", label: t("vault.kindVault") },
-              { value: "integration", label: t("vault.kindIntegration") },
-            ]}
-          />
-        </Field>
-        <Field label={t("vault.collectionDescription")}>
-          <Textarea
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </Field>
-        <div className="flex justify-end gap-2 border-t border-border pt-4">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
-            {busy ? t("vault.creating") : t("vault.create")}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+    <FormDialog
+      title={t("vault.createCollectionTitle")}
+      onClose={onClose}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={!form.name.trim()}
+      submitLabel={t("vault.create")}
+      submittingLabel={t("vault.creating")}
+      cancelLabel={t("common.cancel")}
+    >
+      <Field label={t("vault.collectionName")}>
+        <Input
+          value={form.name}
+          onChange={(e) => setField("name", e.target.value)}
+          placeholder={t("vault.collectionNamePlaceholder")}
+          required
+          autoFocus
+        />
+      </Field>
+      <Field label={t("vault.collectionSlug")} hint={t("vault.collectionSlugHint")}>
+        <Input
+          className="font-mono text-xs"
+          value={form.slug}
+          onChange={(e) => setField("slug", e.target.value)}
+          placeholder={t("vault.collectionSlugPlaceholder")}
+        />
+      </Field>
+      <Field label={t("vault.collectionKind")}>
+        <Select
+          aria-label={t("vault.collectionKind")}
+          value={form.kind}
+          onValueChange={(v) => setField("kind", v)}
+          options={[
+            { value: "project", label: t("vault.kindProject") },
+            { value: "vault", label: t("vault.kindVault") },
+            { value: "integration", label: t("vault.kindIntegration") },
+          ]}
+        />
+      </Field>
+      <Field label={t("vault.collectionDescription")}>
+        <Textarea
+          rows={2}
+          value={form.description}
+          onChange={(e) => setField("description", e.target.value)}
+        />
+      </Field>
+    </FormDialog>
   );
 }
