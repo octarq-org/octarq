@@ -28,6 +28,12 @@ name: Publish SDK
 # allowed. A new entry expires if it does not publish within two days.
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "packages/**"
+      - ".changeset/**"
+      - "scripts/check-changesets.mjs"
+      - ".github/workflows/publish-sdk.yml"
   push:
     branches: [main]
     paths:
@@ -48,6 +54,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changeset:
+    name: Require a changeset
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check changesets
+        run: node scripts/check-changesets.mjs
+
   # ── Changesets-driven release on main ────────────────────────────────────
   release:
     name: Version or publish (changesets)
