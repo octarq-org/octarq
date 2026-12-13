@@ -446,7 +446,8 @@ jobs:
           fi
 
   # Aggregator for branch protection: the rule requires a single check named
-  # "CI". Without this, a website-only change skips go/web/e2e and GitHub
+  # "CI". GitHub reports a conclusion only for contexts that ran, and a PR that
+  # touches nothing in go/web/e2e would otherwise wait forever.
   # never reports a "CI" conclusion, leaving the PR at "Expected — Waiting".
   # This job always runs and maps skipped → success, failure/cancelled → failure.
   #
