@@ -46,6 +46,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Generate OpenAPI spec
+        working-directory: server
+        run: go run ./cmd/openapi-gen > "$RUNNER_TEMP/openapi.json"
+
+      - name: Upload OpenAPI spec to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${GITHUB_REF_NAME}" "$RUNNER_TEMP/openapi.json" --clobber
+
       - name: Tag and push Go server module
         run: |
           SERVER_TAG="server/${{ github.ref_name }}"
