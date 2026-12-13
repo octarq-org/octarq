@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>One Go binary. Infrastructure, not vertical features. Add links, email and DNS as plugins — and drive them from your AI agent over MCP.</b>
+  <b>One Go binary for the back office. Add links, email and DNS as plugins. Drive them from your AI agent over MCP.</b>
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot-overview.png" alt="Octarq dashboard with Links, Mail and DNS in the sidebar" width="880">
+  <img src="assets/screenshot-overview.png" alt="Octarq dashboard. The sidebar lists Overview, Inbox, Mail, Links and Abuse Reports." width="880">
 </p>
 
 ---
@@ -45,7 +45,7 @@ Octarq is **a self-hosted back office you compose**, for indie hackers, one-pers
 | Agent | MCP server, per-tool risk levels, read-only SQL over tenant views, tier gating |
 | Platform | Plugin SDK for Go and React, embedded dashboard, OpenAPI export, tenant SQL views |
 
-Business features live in [octarq-plugins](https://github.com/octarq-org/octarq-plugins): links, mail, DNS, and a 2FA vault. Add the ones you need at build time. Extend the rest the same way: **a small Go interface + a React page = a new tool in your back office.** Because Octarq speaks **MCP**, every plugin you add is instantly drivable by your AI agent (Claude Code, Cursor, Claude Desktop).
+Business features live in [octarq-plugins](https://github.com/octarq-org/octarq-plugins): links, mail, DNS, and a 2FA vault. Add the ones you need at build time. Extend the rest the same way: **a small Go interface + a React page = a new tool in your back office.** Octarq has **MCP** built in, so your AI agent (Claude Code, Cursor, Claude Desktop) can drive each plugin you add.
 
 Three ways to use it:
 
@@ -63,7 +63,7 @@ The fastest way to see the product: a local demo with the official Links, Mail a
 
 ```bash
 git clone https://github.com/octarq-org/octarq && cd octarq
-docker compose -f docker-compose.demo.yml up --build
+docker compose -f docker-compose.demo.yml up -d --build
 deploy/demo/seed.sh
 ```
 
@@ -108,7 +108,7 @@ copies a finished binary lives in
 
 ## Why Octarq
 
-- **One binary, one afternoon.** Build it, run it, extend it. No runtime to install, no services to wire together, no CGO.
+- **One binary, one afternoon.** Build it, run it and extend it. You install no runtime and wire no services. The build has no CGO.
 - **Core is infrastructure.** Auth, workspaces, audit log, notifications, webhooks, job queue, MCP — the parts every back office needs, and nothing you would replace.
 - **Business features are plugins.** Links, mail, DNS and 2FA ship in [octarq-plugins](https://github.com/octarq-org/octarq-plugins) and mount at build time. They use the same public interface you get.
 - **Agent-native by construction.** Every plugin's capabilities reach your AI agent over MCP without extra plumbing.
@@ -144,9 +144,11 @@ Install these from [octarq-plugins](https://github.com/octarq-org/octarq-plugins
 | **🧩 Mail Links** | The "look what a plugin can do" demo: an email arrives, Octarq shortens the first link in it, your agent picks the link up over MCP.                                                                                     |
 
 <p align="center">
-  <img src="assets/screenshot-links.png" alt="Links plugin — slug, routing host, tags, click limits and expiry" width="880">
+  <img src="assets/screenshot-links.png" alt="Links plugin — the short link list with destinations and click counts" width="880">
   <br><br>
-  <img src="assets/screenshot-mail.png" alt="Mail plugin — inbox across custom-domain mailboxes" width="880">
+  <img src="assets/screenshot-mail.png" alt="Mail plugin — mailbox tabs, folders and the empty inbox of hello@demo.example.com" width="880">
+  <br><br>
+  <img src="assets/screenshot-domains.png" alt="DNS plugin — domain list with provider tag and link and mail switches" width="880">
 </p>
 
 Auth, orgs, audit log, notifications, job queue, webhooks and backups are core, and available to every plugin you write.
@@ -157,7 +159,7 @@ Auth, orgs, audit log, notifications, job queue, webhooks and backups are core, 
 
 Octarq ships a built-in **MCP server** (`octarq mcp` over stdio; SSE and Streamable HTTP on the server at `/api/mcp/sse` and `/api/mcp/stream`) so assistants like Claude Code can read and query your instance. Core exposes `octarq_infra__describe_tenant_schema`, `octarq_infra__query_db_readonly`, `octarq_infra__export_data` and `octarq_infra__notify`. Installed plugins add their own namespaced tools, such as `octarq_network__list_links`. Every tool is scoped to the caller's own workspace with `org_id` isolation; SQL access is SELECT-only with sensitive columns redacted, and duplicate tool registrations fail closed instead of silently overwriting.
 
-The point isn't "we added AI." The point is the **framework** wiring: a plugin that implements the optional `MCPProvider` interface exposes its own tools to every connected agent — no extra plumbing. Write a plugin, and your AI agent can drive it.
+A plugin that implements the optional `MCPProvider` interface exposes its own tools to every connected agent. You write the plugin. Your agent drives it.
 
 ```
 📬 New OTP email arrives ──▶ your 10-line plugin (OnEmail hook)

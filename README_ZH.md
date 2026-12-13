@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>单二进制。只做基础设施，不做业务功能。短链、邮件与 DNS 以插件形式接入 —— 并让 AI Agent 通过 MCP 驱动这一切。</b>
+  <b>一个 Go 二进制，覆盖后台所需的基础设施。短链、邮件与 DNS 以插件接入。让 AI Agent 通过 MCP 驱动它们。</b>
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot-overview.png" alt="Octarq 管理后台：侧栏中有短链、邮件与 DNS" width="880">
+  <img src="assets/screenshot-overview.png" alt="Octarq 管理后台。侧栏列出概览、收件箱、邮件、短链与滥用举报。" width="880">
 </p>
 
 ---
@@ -45,7 +45,7 @@ Octarq 是**一个由你自行组装的自托管后台**，面向独立开发者
 | Agent | MCP 服务器、按工具的风险等级、租户视图上的只读 SQL、分级门禁 |
 | 平台 | Go 与 React 的插件 SDK、嵌入式后台、OpenAPI 导出、租户 SQL 视图 |
 
-业务功能在 [octarq-plugins](https://github.com/octarq-org/octarq-plugins)：短链、邮件、DNS 与 2FA 保险库。按需在构建时加入。其余部分同样扩展：**一个轻量的 Go 接口 + 一个 React 页面 = 一个全新的后台工具**。由于 Octarq 原生支持 **MCP**，你编写的每一个插件都能被 AI Agent（如 Claude Code、Cursor、Claude Desktop）直接驱动。
+业务功能在 [octarq-plugins](https://github.com/octarq-org/octarq-plugins)：短链、邮件、DNS 与 2FA 保险库。按需在构建时加入。其余部分同样扩展：**一个轻量的 Go 接口 + 一个 React 页面 = 一个全新的后台工具**。Octarq 内置 **MCP**，因此你编写的每一个插件都能被 AI Agent（如 Claude Code、Cursor、Claude Desktop）直接驱动。
 
 三种用法：
 
@@ -63,7 +63,7 @@ Octarq 是**一个由你自行组装的自托管后台**，面向独立开发者
 
 ```bash
 git clone https://github.com/octarq-org/octarq && cd octarq
-docker compose -f docker-compose.demo.yml up --build
+docker compose -f docker-compose.demo.yml up -d --build
 deploy/demo/seed.sh
 ```
 
@@ -101,7 +101,7 @@ OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq        # 监听 :8080
 
 ## 为什么选择 Octarq
 
-- **一个二进制，一个下午。** 构建、运行、扩展。无需安装运行时，无需拼接服务，无 CGO。
+- **一个二进制，一个下午。** 构建、运行与扩展。无需安装运行时，无需拼接服务，构建也不含 CGO。
 - **核心是基础设施。** 鉴权、工作区、审计日志、通知、Webhooks、任务队列、MCP —— 每个后台都要用的部分，没有多余功能。
 - **业务功能是插件。** 短链、邮件、DNS 与 2FA 放在 [octarq-plugins](https://github.com/octarq-org/octarq-plugins)，构建时挂载。它们用的是和你一样的公开接口。
 - **原生面向 Agent。** 每个插件的能力无需额外胶水即可通过 MCP 交给你的 AI Agent 驱动。
@@ -137,12 +137,14 @@ Octarq 比这些项目小，开箱能力也更少，这是有意的：核心只�
 | **🧩 Mail Links** | 「看看插件能做什么」的演示：邮件到达后 Octarq 自动缩短其中第一个链接，AI Agent 经 MCP 取用。 |
 
 <p align="center">
-  <img src="assets/screenshot-links.png" alt="短链插件 —— slug、路由域名、标签、点击上限与过期设置" width="880">
+  <img src="assets/screenshot-links.png" alt="短链插件 —— 短链列表，含目标地址与点击次数" width="880">
   <br><br>
-  <img src="assets/screenshot-mail.png" alt="邮件插件 —— 跨自定义域名邮箱的收件箱" width="880">
+  <img src="assets/screenshot-mail.png" alt="邮件插件 —— 邮箱切换、文件夹，以及 hello@demo.example.com 的空收件箱" width="880">
+  <br><br>
+  <img src="assets/screenshot-domains.png" alt="DNS 插件 —— 域名列表，含服务商标记与短链、邮件开关" width="880">
 </p>
 
-鉴权、工作区与 RBAC、审计日志、通知、任务队列、Webhooks、备份属于核心，且对你编写的每一个插件开放。
+鉴权、工作区、审计日志、通知、任务队列、Webhooks、备份属于核心，且对你编写的每一个插件开放。
 
 ---
 
@@ -150,7 +152,7 @@ Octarq 比这些项目小，开箱能力也更少，这是有意的：核心只�
 
 Octarq 内置了 **MCP 服务器**（`octarq mcp` 走 stdio；服务器自身在 `/api/mcp/sse` 与 `/api/mcp/stream` 提供 SSE 与 Streamable HTTP），AI 助手（如 Claude Code）可以直接读取并查询你的实例能力。核心提供 `octarq_infra__describe_tenant_schema`、`octarq_infra__query_db_readonly`、`octarq_infra__export_data` 与 `octarq_infra__notify`；已安装的插件会加入自己的命名空间工具，例如 `octarq_network__list_links`。所有工具均通过 `org_id` 严格限定在调用方自己的工作区内；SQL 访问仅允许 SELECT 且敏感列会被脱敏，同名工具重复注册会直接失败而非静默覆盖。
 
-重点不在于"我们加入了 AI"，而在于**框架级别的管线机制**：实现可选 `MCPProvider` 接口的插件会自动将其工具暴露给所有连接的 AI Agent —— 无需额外胶水代码。编写一个插件，你的 AI Agent 就能直接驱动它。
+实现可选 `MCPProvider` 接口的插件会自动将其工具暴露给所有连接的 AI Agent。你编写插件，Agent 驱动它。
 
 ```
 📬 收到新的 OTP 验证码邮件 ──▶ 你编写的 10 行插件 (OnEmail hook)
@@ -213,7 +215,7 @@ export const helloPlugin: UIPlugin = {
 
 ## 配置指南
 
-- **通过 Cloudflare Worker 接收邮件** —— 部署 [`deploy/cloudflare-email-worker.js`](deploy/cloudflare-email-worker.js)，配置 catch-all 路由，并开启 *Accept email*。
+- **通过 Cloudflare Worker 接收邮件** —— 安装邮件插件，部署 [`deploy/cloudflare-email-worker.js`](deploy/cloudflare-email-worker.js)，配置 catch-all 路由，并开启 *Accept email*。
 - **GeoIP 地理位置统计** —— 安装 links 插件，并把 `OCTARQ_GEOIP_DB` 设为 GeoLite2-City `.mmdb` 路径。启用可信代理时，Octarq 也会读取 `CF-IPCountry` 请求头。参阅 [`deploy/GEOIP.md`](deploy/GEOIP.md)。
 - **Claude Desktop 配置 MCP** —— 在 `claude_desktop_config.json` 中指向 `octarq mcp`（配置见上）。
 - **备份与恢复** —— `octarq backup` / `octarq restore` 备份数据库。请备份整个 `/data` 目录（数据库 **以及** 自动生成的 `octarq.secret` / `octarq-admin-password.txt` 密钥文件），并注意 Postgres 备份需要宿主机上的 `pg_dump`。参见 [备份与恢复](https://docs.octarq.org/backup-restore/)。
