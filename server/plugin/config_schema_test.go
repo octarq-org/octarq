@@ -2,7 +2,6 @@ package plugin_test
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/octarq-org/octarq/server/plugin"
@@ -91,29 +90,14 @@ func TestConfigSchema_Validate_Required(t *testing.T) {
 		},
 	}
 
-	err := schema.Validate(map[string]any{
+	mustRejectConfig(t, schema, map[string]any{
 		"optionalDesc": "testing",
-	})
-	if err == nil {
-		t.Fatalf("expected error for missing required field, got nil")
-		return
-	}
-	if !strings.Contains(err.Error(), "serviceUrl") {
-		t.Fatalf("expected error to mention 'serviceUrl', got: %v", err)
-	}
-
-	err = schema.Validate(map[string]any{
+	}, "serviceUrl")
+	mustRejectConfig(t, schema, map[string]any{
 		"serviceUrl": "   ",
-	})
-	if err == nil {
-		t.Fatalf("expected error for empty required field, got nil")
-		return
-	}
-	if !strings.Contains(err.Error(), "serviceUrl") {
-		t.Fatalf("expected error to mention 'serviceUrl', got: %v", err)
-	}
+	}, "serviceUrl")
 
-	err = schema.Validate(map[string]any{
+	err := schema.Validate(map[string]any{
 		"serviceUrl": "https://example.com",
 	})
 	if err != nil {
@@ -133,40 +117,17 @@ func TestConfigSchema_Validate_Range(t *testing.T) {
 		},
 	}
 
-	err := schema.Validate(map[string]any{
+	mustRejectConfig(t, schema, map[string]any{
 		"port": 99999,
-	})
-	if err == nil {
-		t.Fatalf("expected error for port 99999 exceeding Max, got nil")
-		return
-	}
-	if !strings.Contains(err.Error(), "port") {
-		t.Fatalf("expected error to mention 'port', got: %v", err)
-	}
-
-	err = schema.Validate(map[string]any{
+	}, "port")
+	mustRejectConfig(t, schema, map[string]any{
 		"port": 80,
-	})
-	if err == nil {
-		t.Fatalf("expected error for port 80 below Min, got nil")
-		return
-	}
-	if !strings.Contains(err.Error(), "port") {
-		t.Fatalf("expected error to mention 'port', got: %v", err)
-	}
+	}, "port")
 
-	err = schema.Validate(map[string]any{
-		"port": 8080,
-	})
-	if err != nil {
-		t.Fatalf("expected valid port to pass, got: %v", err)
-	}
-
-	err = schema.Validate(map[string]any{
-		"port": float64(8080),
-	})
-	if err != nil {
-		t.Fatalf("expected float64 8080 to pass, got: %v", err)
+	for name, value := range map[string]any{"int": 8080, "float64": float64(8080)} {
+		if err := schema.Validate(map[string]any{"port": value}); err != nil {
+			t.Fatalf("%s port should pass, got: %v", name, err)
+		}
 	}
 }
 
@@ -181,18 +142,11 @@ func TestConfigSchema_Validate_Enum(t *testing.T) {
 		},
 	}
 
-	err := schema.Validate(map[string]any{
+	mustRejectConfig(t, schema, map[string]any{
 		"logLevel": "trace",
-	})
-	if err == nil {
-		t.Fatalf("expected error for invalid enum 'trace', got nil")
-		return
-	}
-	if !strings.Contains(err.Error(), "logLevel") {
-		t.Fatalf("expected error to mention 'logLevel', got: %v", err)
-	}
+	}, "logLevel")
 
-	err = schema.Validate(map[string]any{
+	err := schema.Validate(map[string]any{
 		"logLevel": "debug",
 	})
 	if err != nil {

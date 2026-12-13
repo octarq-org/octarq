@@ -1,53 +1,41 @@
 package plugin_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
 func TestEndpointSpec_RegisterHTTP_RejectsInvalid(t *testing.T) {
-	specInvalid := plugin.EndpointSpec[echoIn, echoOut]{
-		Name: "invalid",
-		Path: "/foo",
+	okHandler := func(ctx context.Context, input echoIn) (*echoOut, error) {
+		return &echoOut{Reply: "ok"}, nil
 	}
+
+	_, api := newHumaAPI()
+
+	for _, tc := range []struct {
+		name    string
+		spec    plugin.EndpointSpec[echoIn, echoOut]
+		wantErr bool
+	}{
+		{"invalid path", plugin.EndpointSpec[echoIn, echoOut]{Name: "invalid", Path: "/foo"}, true},
+		{"empty name", plugin.EndpointSpec[echoIn, echoOut]{Name: "", Path: "/api/test"}, true},
+		{"valid", plugin.EndpointSpec[echoIn, echoOut]{Name: "valid", Path: "/api/test-valid", Handler: okHandler}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.spec.RegisterHTTP(api, plugin.HTTPOptions{}); (err != nil) != tc.wantErr {
+				t.Errorf("RegisterHTTP() = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+
+	specInvalid := plugin.EndpointSpec[echoIn, echoOut]{Name: "invalid", Path: "/foo"}
 	if err := specInvalid.RegisterHTTP(nil, plugin.HTTPOptions{}); err != nil {
 		t.Errorf("expected nil error when api is nil, got: %v", err)
-	}
-
-	router := http.NewServeMux()
-	api := humago.New(router, huma.DefaultConfig("Test API", "1.0.0"))
-
-	if err := specInvalid.RegisterHTTP(api, plugin.HTTPOptions{}); err == nil {
-		t.Error("expected error when registering endpoint with invalid path /foo, got nil")
-	}
-
-	specEmptyName := plugin.EndpointSpec[echoIn, echoOut]{
-		Name: "",
-		Path: "/api/test",
-	}
-	if err := specEmptyName.RegisterHTTP(api, plugin.HTTPOptions{}); err == nil {
-		t.Error("expected error when registering endpoint with empty name, got nil")
-	}
-
-	specValid := plugin.EndpointSpec[echoIn, echoOut]{
-		Name: "valid",
-		Path: "/api/test-valid",
-		Handler: func(ctx context.Context, input echoIn) (*echoOut, error) {
-			return &echoOut{Reply: "ok"}, nil
-		},
-	}
-	if err := specValid.RegisterHTTP(api, plugin.HTTPOptions{}); err != nil {
-		t.Errorf("expected nil error for valid endpoint registration, got: %v", err)
 	}
 }
 
@@ -121,25 +109,7 @@ func TestEndpointSpec_RegisterMCP_RiskSuffix(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			server := mcp.NewServer(&mcp.Implementation{Name: "test-srv", Version: "1.0"}, nil)
-			client := mcp.NewClient(&mcp.Implementation{Name: "test-cli", Version: "1.0"}, nil)
-			sTrans, cTrans := mcp.NewInMemoryTransports()
-
-			sSession, err := server.Connect(ctx, sTrans, nil)
-			if err != nil {
-				t.Fatalf("server connect: %v", err)
-			}
-			defer sSession.Close()
-
-			cSession, err := client.Connect(ctx, cTrans, nil)
-			if err != nil {
-				t.Fatalf("client connect: %v", err)
-			}
-			defer cSession.Close()
-
-			if err := tc.spec.RegisterMCP(server); err != nil {
-				t.Fatalf("RegisterMCP: %v", err)
-			}
+			cSession := withMCPClient(t, ctx, tc.spec.RegisterMCP)
 
 			toolsRes, err := cSession.ListTools(ctx, nil)
 			if err != nil {
@@ -211,8 +181,7 @@ func TestEndpointSpec_RegisterHTTP_And_MCP_Execution(t *testing.T) {
 		},
 	}
 
-	router := http.NewServeMux()
-	api := humago.New(router, huma.DefaultConfig("Test API", "1.0.0"))
+	router, api := newHumaAPI()
 
 	opts := plugin.HTTPOptions{
 		RequireAuth: func(ctx context.Context) (uint, error) {
@@ -230,65 +199,30 @@ func TestEndpointSpec_RegisterHTTP_And_MCP_Execution(t *testing.T) {
 		t.Fatalf("RegisterHTTP GET failed: %v", err)
 	}
 
-	body, _ := json.Marshal(map[string]any{"message": "hello"})
-	req := httptest.NewRequest("POST", "/api/post-echo", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Errorf("POST expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	bodyAE, _ := json.Marshal(map[string]any{"message": "ae"})
-	reqAE := httptest.NewRequest("POST", "/api/post-echo", bytes.NewReader(bodyAE))
-	reqAE.Header.Set("Content-Type", "application/json")
-	wAE := httptest.NewRecorder()
-	router.ServeHTTP(wAE, reqAE)
-	if wAE.Code != http.StatusBadRequest {
-		t.Errorf("POST expected 400 for AgentError, got %d", wAE.Code)
-	}
-
-	bodyNil, _ := json.Marshal(map[string]any{"message": "nil"})
-	reqNil := httptest.NewRequest("POST", "/api/post-echo", bytes.NewReader(bodyNil))
-	reqNil.Header.Set("Content-Type", "application/json")
-	wNil := httptest.NewRecorder()
-	router.ServeHTTP(wNil, reqNil)
-	if wNil.Code != http.StatusOK {
-		t.Errorf("POST nil output expected 200, got %d", wNil.Code)
-	}
-
-	reqGet := httptest.NewRequest("GET", "/api/get-echo?message=hello", nil)
-	wGet := httptest.NewRecorder()
-	router.ServeHTTP(wGet, reqGet)
-	if wGet.Code != http.StatusOK {
-		t.Errorf("GET expected 200, got %d: %s", wGet.Code, wGet.Body.String())
-	}
-
-	reqGetAE := httptest.NewRequest("GET", "/api/get-echo?message=ae", nil)
-	wGetAE := httptest.NewRecorder()
-	router.ServeHTTP(wGetAE, reqGetAE)
-	if wGetAE.Code != http.StatusForbidden {
-		t.Errorf("GET expected 403 for AgentError, got %d", wGetAE.Code)
-	}
-
-	reqGetNil := httptest.NewRequest("GET", "/api/get-echo?message=nil", nil)
-	wGetNil := httptest.NewRecorder()
-	router.ServeHTTP(wGetNil, reqGetNil)
-	if wGetNil.Code != http.StatusOK {
-		t.Errorf("GET nil output expected 200, got %d", wGetNil.Code)
+	for _, tc := range []struct {
+		name    string
+		method  string
+		target  string
+		payload any
+		want    int
+	}{
+		{"POST ok", "POST", "/api/post-echo", map[string]any{"message": "hello"}, http.StatusOK},
+		{"POST AgentError", "POST", "/api/post-echo", map[string]any{"message": "ae"}, http.StatusBadRequest},
+		{"POST nil output", "POST", "/api/post-echo", map[string]any{"message": "nil"}, http.StatusOK},
+		{"GET ok", "GET", "/api/get-echo?message=hello", nil, http.StatusOK},
+		{"GET AgentError", "GET", "/api/get-echo?message=ae", nil, http.StatusForbidden},
+		{"GET nil output", "GET", "/api/get-echo?message=nil", nil, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := serveJSON(t, router, tc.method, tc.target, tc.payload)
+			if w.Code != tc.want {
+				t.Errorf("%s %s = %d, want %d: %s", tc.method, tc.target, w.Code, tc.want, w.Body.String())
+			}
+		})
 	}
 
 	ctx := context.Background()
-	mcpSrv := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1.0"}, nil)
-	if err := specPost.RegisterMCP(mcpSrv); err != nil {
-		t.Fatalf("RegisterMCP failed: %v", err)
-	}
-	mcpCli := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "1.0"}, nil)
-	sT, cT := mcp.NewInMemoryTransports()
-	sSes, _ := mcpSrv.Connect(ctx, sT, nil)
-	defer sSes.Close()
-	cSes, _ := mcpCli.Connect(ctx, cT, nil)
-	defer cSes.Close()
+	cSes := withMCPClient(t, ctx, specPost.RegisterMCP)
 
 	callRes, err := cSes.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "post_echo",

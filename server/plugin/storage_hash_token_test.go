@@ -19,11 +19,7 @@ import (
 )
 
 func TestLocalStorageService_ComputeMD5(t *testing.T) {
-	tmp := t.TempDir()
-	svc, err := NewLocalStorageService(tmp, []byte("test-secret"), "")
-	if err != nil {
-		t.Fatalf("create svc: %v", err)
-	}
+	svc := newLocalStorageService(t, []byte("test-secret"), "")
 
 	if _, err := svc.ComputeMD5(nil); err == nil {
 		t.Fatal("expected error for nil reader")
@@ -44,11 +40,7 @@ func TestLocalStorageService_ComputeMD5(t *testing.T) {
 }
 
 func TestLocalStorageService_PutObjectByHash_Dedup(t *testing.T) {
-	tmp := t.TempDir()
-	svc, err := NewLocalStorageService(tmp, []byte("test-secret"), "")
-	if err != nil {
-		t.Fatalf("create svc: %v", err)
-	}
+	svc := newLocalStorageService(t, []byte("test-secret"), "")
 	ctx := context.Background()
 
 	if _, _, _, _, err := svc.PutObjectByHash(ctx, nil, ".png"); err == nil {
@@ -131,12 +123,8 @@ func TestLocalStorageService_PutObjectByHash_Dedup(t *testing.T) {
 }
 
 func TestLocalStorageService_DownloadTokens(t *testing.T) {
-	tmp := t.TempDir()
 	secret := []byte("super-secret-key-12345")
-	svc, err := NewLocalStorageService(tmp, secret, "")
-	if err != nil {
-		t.Fatalf("create svc: %v", err)
-	}
+	svc := newLocalStorageService(t, secret, "")
 
 	fileID := "42"
 
@@ -186,25 +174,19 @@ func TestLocalStorageService_DownloadTokens(t *testing.T) {
 		t.Fatal("ParseDownloadToken should report invalid for expired token")
 	}
 
-	tampered := token + "tampered"
-	if svc.VerifyDownloadToken(tampered, fileID) {
-		t.Fatal("VerifyDownloadToken should fail for tampered token")
-	}
-
-	if svc.VerifyDownloadToken("", fileID) {
-		t.Fatal("VerifyDownloadToken should fail for empty token")
-	}
-	if svc.VerifyDownloadToken("just.two.dots.and.too.many.parts", fileID) {
-		t.Fatal("VerifyDownloadToken should fail for bad structure")
-	}
-	if svc.VerifyDownloadToken("not-base64-nor-dots", fileID) {
-		t.Fatal("VerifyDownloadToken should fail for garbage token")
-	}
-	if svc.VerifyDownloadToken("..", fileID) {
-		t.Fatal("VerifyDownloadToken should fail for empty parts")
-	}
-	if svc.VerifyDownloadToken("1.notanumber.sig", fileID) {
-		t.Fatal("VerifyDownloadToken should fail for non-numeric expiry")
+	for _, tc := range []struct{ name, tok string }{
+		{"tampered", token + "tampered"},
+		{"empty", ""},
+		{"too many parts", "just.two.dots.and.too.many.parts"},
+		{"garbage", "not-base64-nor-dots"},
+		{"empty parts", ".."},
+		{"non-numeric expiry", "1.notanumber.sig"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if svc.VerifyDownloadToken(tc.tok, fileID) {
+				t.Fatal("VerifyDownloadToken should fail for invalid token")
+			}
+		})
 	}
 
 	sig := svc.signDownloadToken(fileID, expTime)
@@ -213,7 +195,7 @@ func TestLocalStorageService_DownloadTokens(t *testing.T) {
 		t.Fatal("VerifyDownloadToken should accept dot-separated token")
 	}
 
-	otherSvc, _ := NewLocalStorageService(tmp, []byte("different-secret"), "")
+	otherSvc := newLocalStorageService(t, []byte("different-secret"), "")
 	if otherSvc.VerifyDownloadToken(token, fileID) {
 		t.Fatal("VerifyDownloadToken should fail when secret key differs")
 	}
@@ -221,10 +203,7 @@ func TestLocalStorageService_DownloadTokens(t *testing.T) {
 
 func TestStorageSignaturesUsePurposeSubkeys(t *testing.T) {
 	secret := []byte("master-secret")
-	s, err := NewLocalStorageService(t.TempDir(), secret, "")
-	if err != nil {
-		t.Fatalf("NewLocalStorageService: %v", err)
-	}
+	s := newLocalStorageService(t, secret, "")
 	exp := time.Now().Add(time.Minute).Unix()
 
 	pinned := func(purpose, format string, args ...any) string {

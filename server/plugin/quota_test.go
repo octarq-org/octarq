@@ -25,40 +25,26 @@ func ctxWithChecker(err error) *Context {
 	}
 }
 
-func TestCheckQuotaNoCheckerAllows(t *testing.T) {
+func TestCheckQuota(t *testing.T) {
 	t.Parallel()
-	if err := CheckQuota(&Context{}, context.Background(), 1, "links", 1); err != nil {
-		t.Errorf("no checker registered: want nil, got %v", err)
-	}
-}
-
-func TestCheckQuotaNilContextAllows(t *testing.T) {
-	t.Parallel()
-	if err := CheckQuota(nil, context.Background(), 1, "links", 1); err != nil {
-		t.Errorf("nil ctx: want nil, got %v", err)
-	}
-}
-
-func TestCheckQuotaNilLookupAllows(t *testing.T) {
-	t.Parallel()
-	if err := CheckQuota(&Context{Lookup: nil}, context.Background(), 1, "links", 1); err != nil {
-		t.Errorf("nil Lookup: want nil, got %v", err)
-	}
-}
-
-func TestCheckQuotaExceeded(t *testing.T) {
-	t.Parallel()
-	err := CheckQuota(ctxWithChecker(ErrQuotaExceeded), context.Background(), 1, "links", 1)
-	if !errors.Is(err, ErrQuotaExceeded) {
-		t.Errorf("want ErrQuotaExceeded, got %v", err)
-	}
-}
-
-func TestCheckQuotaUnavailable(t *testing.T) {
-	t.Parallel()
-	err := CheckQuota(ctxWithChecker(ErrQuotaUnavailable), context.Background(), 1, "mailOutPerMonth", 1)
-	if !errors.Is(err, ErrQuotaUnavailable) {
-		t.Errorf("want ErrQuotaUnavailable, got %v", err)
+	for _, tc := range []struct {
+		name   string
+		ctx    *Context
+		metric string
+		want   error
+	}{
+		{"no checker allows", &Context{}, "links", nil},
+		{"nil context allows", nil, "links", nil},
+		{"nil lookup allows", &Context{Lookup: nil}, "links", nil},
+		{"exceeded", ctxWithChecker(ErrQuotaExceeded), "links", ErrQuotaExceeded},
+		{"unavailable", ctxWithChecker(ErrQuotaUnavailable), "mailOutPerMonth", ErrQuotaUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if err := CheckQuota(tc.ctx, context.Background(), 1, tc.metric, 1); !errors.Is(err, tc.want) {
+				t.Errorf("CheckQuota() = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 

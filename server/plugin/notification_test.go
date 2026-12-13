@@ -94,26 +94,14 @@ func TestNotificationChannel_InterfaceAndRegistration(t *testing.T) {
 		t.Errorf("expected cron.job_failed, got %s", ch.sent[0].EventType)
 	}
 
-	b, err := json.Marshal(payload)
-	if err != nil {
-		t.Fatalf("marshal payload failed: %v", err)
-	}
 	var unmarshaledPayload NotificationPayload
-	if err := json.Unmarshal(b, &unmarshaledPayload); err != nil {
-		t.Fatalf("unmarshal payload failed: %v", err)
-	}
+	roundTripJSON(t, payload, &unmarshaledPayload)
 	if unmarshaledPayload.Title != "Cron Job Failed" {
 		t.Errorf("title mismatch: %s", unmarshaledPayload.Title)
 	}
 
-	rb, err := json.Marshal(recipient)
-	if err != nil {
-		t.Fatalf("marshal recipient failed: %v", err)
-	}
 	var unmarshaledRecipient NotificationRecipient
-	if err := json.Unmarshal(rb, &unmarshaledRecipient); err != nil {
-		t.Fatalf("unmarshal recipient failed: %v", err)
-	}
+	roundTripJSON(t, recipient, &unmarshaledRecipient)
 	if unmarshaledRecipient.UserID != "user-1" {
 		t.Errorf("userId mismatch: %s", unmarshaledRecipient.UserID)
 	}

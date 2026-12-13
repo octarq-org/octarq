@@ -15,16 +15,26 @@ func TestAgentError_FormatAndUnwrap(t *testing.T) {
 		false,
 	)
 
-	if ae.HTTPCode != 409 {
-		t.Errorf("expected HTTPCode 409, got %d", ae.HTTPCode)
-	}
-	if ae.Code != "SLUG_ALREADY_EXISTS" {
-		t.Errorf("expected Code SLUG_ALREADY_EXISTS, got %s", ae.Code)
+	if ae.HTTPCode != 409 || ae.Code != "SLUG_ALREADY_EXISTS" {
+		t.Errorf("expected HTTPCode 409 and Code SLUG_ALREADY_EXISTS, got %d and %s", ae.HTTPCode, ae.Code)
 	}
 
-	errStr := ae.Error()
-	if errStr != "[SLUG_ALREADY_EXISTS] The slug is already in use. (Agent Guidance: Please specify a different slug or omit the field.)" {
-		t.Errorf("unexpected Error() format: %s", errStr)
+	aeNoGuidance := NewAgentError(400, "BAD_REQUEST", "Bad request occurred", "", false)
+	aeMsgOnly := &AgentError{Message: "Only message"}
+	var nilErr *AgentError
+	for _, tc := range []struct {
+		name string
+		err  *AgentError
+		want string
+	}{
+		{"full", ae, "[SLUG_ALREADY_EXISTS] The slug is already in use. (Agent Guidance: Please specify a different slug or omit the field.)"},
+		{"no guidance", aeNoGuidance, "[BAD_REQUEST] Bad request occurred"},
+		{"message only", aeMsgOnly, "Only message"},
+		{"nil receiver", nilErr, ""},
+	} {
+		if got := tc.err.Error(); got != tc.want {
+			t.Errorf("%s: Error() = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 
 	wrapped := fmt.Errorf("outer wrap: %w", ae)
@@ -43,21 +53,6 @@ func TestAgentError_FormatAndUnwrap(t *testing.T) {
 	}
 	if !testing.Short() {
 		t.Logf("Formatted MCP Error:\n%s", mcpMsg)
-	}
-
-	aeNoGuidance := NewAgentError(400, "BAD_REQUEST", "Bad request occurred", "", false)
-	if aeNoGuidance.Error() != "[BAD_REQUEST] Bad request occurred" {
-		t.Errorf("expected [BAD_REQUEST] Bad request occurred, got %s", aeNoGuidance.Error())
-	}
-
-	aeMsgOnly := &AgentError{Message: "Only message"}
-	if aeMsgOnly.Error() != "Only message" {
-		t.Errorf("expected 'Only message', got %s", aeMsgOnly.Error())
-	}
-
-	var nilErr *AgentError
-	if nilErr.Error() != "" {
-		t.Errorf("expected empty string for nil AgentError.Error(), got %s", nilErr.Error())
 	}
 }
 
@@ -78,98 +73,46 @@ func TestAgentError_NilAndPlain(t *testing.T) {
 }
 
 func TestAgentError_ToProblem(t *testing.T) {
-	ae409 := NewAgentError(
-		409,
-		"SLUG_EXISTS",
-		"The slug is already in use.",
-		"Please specify a different slug or omit the field.",
-		false,
-	)
+	for _, tc := range []struct {
+		name     string
+		ae       *AgentError
+		instance string
+		want     Problem
+	}{
+		{
+			name:     "409",
+			ae:       NewAgentError(409, "SLUG_EXISTS", "The slug is already in use.", "Please specify a different slug or omit the field.", false),
+			instance: "/api/links/my-slug",
+			want:     Problem{Type: "/api/links/my-slug", Title: "SLUG_EXISTS", Detail: "The slug is already in use.", Status: 409, Code: "SLUG_EXISTS", Guidance: "Please specify a different slug or omit the field."},
+		},
+		{
+			name:     "429",
+			ae:       NewAgentError(429, "RATE_LIMIT_EXCEEDED", "Too many requests received.", "Wait 60 seconds before retrying.", true),
+			instance: "",
+			want:     Problem{Type: "", Title: "RATE_LIMIT_EXCEEDED", Detail: "Too many requests received.", Status: 429, Code: "RATE_LIMIT_EXCEEDED", Guidance: "Wait 60 seconds before retrying.", Retryable: true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prob := tc.ae.ToProblem(tc.instance)
+			if prob == nil {
+				t.Fatalf("expected non-nil Problem")
+			}
+			if *prob != tc.want {
+				t.Errorf("Problem = %+v, want %+v", *prob, tc.want)
+			}
 
-	prob409 := ae409.ToProblem("/api/links/my-slug")
-	if prob409 == nil { //nolint:staticcheck // SA5011 false positive: t.Fatalf above is noreturn
-		t.Fatalf("expected non-nil Problem for 409 error")
-		return
-	}
-	if prob409.Type != "/api/links/my-slug" { //nolint:staticcheck // SA5011 false positive: t.Fatalf above is noreturn
-		t.Errorf("expected Type '/api/links/my-slug', got '%s'", prob409.Type)
-	}
-	if prob409.Title != "SLUG_EXISTS" {
-		t.Errorf("expected Title 'SLUG_EXISTS', got '%s'", prob409.Title)
-	}
-	if prob409.Detail != "The slug is already in use." {
-		t.Errorf("expected Detail 'The slug is already in use.', got '%s'", prob409.Detail)
-	}
-	if prob409.Status != 409 {
-		t.Errorf("expected Status 409, got %d", prob409.Status)
-	}
-	if prob409.Code != "SLUG_EXISTS" {
-		t.Errorf("expected Code 'SLUG_EXISTS', got '%s'", prob409.Code)
-	}
-	if prob409.Guidance != "Please specify a different slug or omit the field." {
-		t.Errorf("expected Guidance 'Please specify a different slug or omit the field.', got '%s'", prob409.Guidance)
-	}
-	if prob409.Retryable {
-		t.Errorf("expected Retryable false, got true")
-	}
-
-	b409, err := json.Marshal(prob409)
-	if err != nil {
-		t.Fatalf("failed to marshal 409 Problem: %v", err)
-	}
-	var unmarshaled409 Problem
-	if err := json.Unmarshal(b409, &unmarshaled409); err != nil {
-		t.Fatalf("failed to unmarshal 409 Problem: %v", err)
-	}
-	if unmarshaled409 != *prob409 {
-		t.Errorf("unmarshaled problem mismatch: %+v != %+v", unmarshaled409, *prob409)
-	}
-
-	ae429 := NewAgentError(
-		429,
-		"RATE_LIMIT_EXCEEDED",
-		"Too many requests received.",
-		"Wait 60 seconds before retrying.",
-		true,
-	)
-
-	prob429 := ae429.ToProblem("")
-	if prob429 == nil { //nolint:staticcheck // SA5011 false positive: t.Fatalf above is noreturn
-		t.Fatalf("expected non-nil Problem for 429 error")
-		return
-	}
-	if prob429.Type != "" { //nolint:staticcheck // SA5011 false positive: t.Fatalf above is noreturn
-		t.Errorf("expected empty Type for empty instance, got '%s'", prob429.Type)
-	}
-	if prob429.Title != "RATE_LIMIT_EXCEEDED" {
-		t.Errorf("expected Title 'RATE_LIMIT_EXCEEDED', got '%s'", prob429.Title)
-	}
-	if prob429.Detail != "Too many requests received." {
-		t.Errorf("expected Detail 'Too many requests received.', got '%s'", prob429.Detail)
-	}
-	if prob429.Status != 429 {
-		t.Errorf("expected Status 429, got %d", prob429.Status)
-	}
-	if prob429.Code != "RATE_LIMIT_EXCEEDED" {
-		t.Errorf("expected Code 'RATE_LIMIT_EXCEEDED', got '%s'", prob429.Code)
-	}
-	if prob429.Guidance != "Wait 60 seconds before retrying." {
-		t.Errorf("expected Guidance 'Wait 60 seconds before retrying.', got '%s'", prob429.Guidance)
-	}
-	if !prob429.Retryable {
-		t.Errorf("expected Retryable true, got false")
-	}
-
-	b429, err := json.Marshal(prob429)
-	if err != nil {
-		t.Fatalf("failed to marshal 429 Problem: %v", err)
-	}
-	var unmarshaled429 Problem
-	if err := json.Unmarshal(b429, &unmarshaled429); err != nil {
-		t.Fatalf("failed to unmarshal 429 Problem: %v", err)
-	}
-	if unmarshaled429 != *prob429 {
-		t.Errorf("unmarshaled problem mismatch: %+v != %+v", unmarshaled429, *prob429)
+			b, err := json.Marshal(prob)
+			if err != nil {
+				t.Fatalf("failed to marshal Problem: %v", err)
+			}
+			var round Problem
+			if err := json.Unmarshal(b, &round); err != nil {
+				t.Fatalf("failed to unmarshal Problem: %v", err)
+			}
+			if round != *prob {
+				t.Errorf("unmarshaled problem mismatch: %+v != %+v", round, *prob)
+			}
+		})
 	}
 
 	var nilAE *AgentError
@@ -180,17 +123,19 @@ func TestAgentError_ToProblem(t *testing.T) {
 
 func TestAgentError_HTTPStatus(t *testing.T) {
 	ae409 := NewAgentError(409, "SLUG_EXISTS", "Slug exists", "", false)
-	if ae409.HTTPStatus() != 409 {
-		t.Errorf("expected HTTPStatus 409, got %d", ae409.HTTPStatus())
-	}
-
 	ae429 := NewAgentError(429, "RATE_LIMIT_EXCEEDED", "Rate limited", "", true)
-	if ae429.HTTPStatus() != 429 {
-		t.Errorf("expected HTTPStatus 429, got %d", ae429.HTTPStatus())
-	}
-
 	var nilAE *AgentError
-	if nilAE.HTTPStatus() != 0 {
-		t.Errorf("expected HTTPStatus 0 for nil AgentError, got %d", nilAE.HTTPStatus())
+	for _, tc := range []struct {
+		name string
+		ae   *AgentError
+		want int
+	}{
+		{"409", ae409, 409},
+		{"429", ae429, 429},
+		{"nil", nilAE, 0},
+	} {
+		if got := tc.ae.HTTPStatus(); got != tc.want {
+			t.Errorf("%s: HTTPStatus() = %d, want %d", tc.name, got, tc.want)
+		}
 	}
 }

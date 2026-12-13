@@ -11,15 +11,7 @@ import (
 
 func TestEnsureHostCredentialLookupFailsClosed(t *testing.T) {
 	h := plugin.EnsureHost(nil)
-
-	if _, err := h.LookupCredential(context.Background(), 1, plugin.CredentialQuery{ProviderType: "mail"}); !errors.Is(err, plugin.ErrCredentialResolverUnavailable) {
-		t.Fatalf("expected ErrCredentialResolverUnavailable, got %v", err)
-	}
-
-	raw, err := h.HarnessSpec(context.Background(), 1)
-	if err != nil || raw != nil {
-		t.Fatalf("expected no published harness, got %q / %v", raw, err)
-	}
+	assertHostFailsClosed(t, h)
 
 	h.Events().PublishEvent(1, "test.event", nil)
 	h.Events().RegisterWebhookEvent(plugin.WebhookEventDef{})
@@ -27,16 +19,7 @@ func TestEnsureHostCredentialLookupFailsClosed(t *testing.T) {
 }
 
 func TestTestHostDefaultsAreFailClosed(t *testing.T) {
-	th := &plugin.TestHost{}
-
-	if _, err := th.LookupCredential(context.Background(), 1, plugin.CredentialQuery{}); !errors.Is(err, plugin.ErrCredentialResolverUnavailable) {
-		t.Fatalf("expected ErrCredentialResolverUnavailable, got %v", err)
-	}
-
-	raw, err := th.HarnessSpec(context.Background(), 1)
-	if err != nil || raw != nil {
-		t.Fatalf("expected no published harness, got %q / %v", raw, err)
-	}
+	assertHostFailsClosed(t, &plugin.TestHost{})
 }
 
 type stubSpendLedger struct{ calls int }
