@@ -36,9 +36,7 @@ func newTestHandler(t *testing.T) (http.Handler, *gorm.DB) {
 
 func disableEmailVerification(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "false"}).Error; err != nil {
-		t.Fatalf("set require_email_verification=false: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "false"}).Error)
 }
 
 func enableMail(t *testing.T, db *gorm.DB) {
@@ -47,12 +45,8 @@ func enableMail(t *testing.T, db *gorm.DB) {
 		OrgID: 1, Name: "test", Host: "smtp.example.com", Port: 587,
 		User: "u", Pass: "enc", FromEmail: "noreply@example.com",
 	}
-	if err := db.Create(&sender).Error; err != nil {
-		t.Fatalf("seed smtp sender: %v", err)
-	}
-	if err := db.Save(&models.Setting{Key: "mail_system_sender_id", Value: strconv.FormatUint(uint64(sender.ID), 10)}).Error; err != nil {
-		t.Fatalf("set mail_system_sender_id: %v", err)
-	}
+	must(t, db.Create(&sender).Error)
+	must(t, db.Save(&models.Setting{Key: "mail_system_sender_id", Value: strconv.FormatUint(uint64(sender.ID), 10)}).Error)
 }
 
 var (
@@ -124,9 +118,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := db.Exec(testDBFullDDL).Error; err != nil {
-		t.Fatalf("apply test db template: %v", err)
-	}
+	must(t, db.Exec(testDBFullDDL).Error)
 	return db
 }
 
@@ -142,9 +134,7 @@ func newTestHandlerRawCfg(t *testing.T, cfg *config.Config) (*Handler, http.Hand
 	db.Where("1 = 1").Delete(&testLink{})
 
 	cipher := crypto.New(cfg.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{db}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{db}))
 	authMgr := auth.New(cfg, cipher).WithDB(db)
 	g, _ := geo.Open("")
 	h := New(cfg, db, cipher, authMgr, g, testQueue())
@@ -298,43 +288,30 @@ func TestTokenLifecycleAndBearerAuth(t *testing.T) {
 	srv, _ := newTestHandler(t)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/tokens", strings.NewReader(`{"name":"ci"}`))
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth create: got %d want 401", rec.Code)
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	cookies := sessionCookies(t, 1, 1)
 
 	req = httptest.NewRequest(http.MethodPost, "/api/tokens", strings.NewReader(`{"name":"ci","note":"ci use"}`))
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
+	addCookies(req, cookies)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create token: got %d want 201 (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusCreated)
 	var created struct {
 		Token  string `json:"token"`
 		Prefix string `json:"prefix"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatalf("decode create response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &created))
 	if !strings.HasPrefix(created.Token, "oct_") {
 		t.Fatalf("raw token not returned: %q", created.Token)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/api/tokens", nil)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
+	addCookies(req, cookies)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list tokens: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if strings.Contains(rec.Body.String(), created.Token) {
 		t.Error("token list leaked the raw token")
 	}
@@ -346,15 +323,11 @@ func TestTokenLifecycleAndBearerAuth(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+created.Token)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("bearer-authed /api/overview: got %d want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	req = httptest.NewRequest(http.MethodGet, "/api/overview", nil)
 	req.Header.Set("Authorization", "Bearer oct_totallybogus0000000000000000000000")
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("bad bearer token: got %d want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }

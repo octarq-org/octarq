@@ -18,14 +18,10 @@ func TestAuthMethodsPublicEndpoint(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/auth/methods", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/auth/methods want 200, got %d (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var res1 []auth.AuthMethod
-	if err := json.Unmarshal(rec.Body.Bytes(), &res1); err != nil {
-		t.Fatalf("failed to unmarshal JSON response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &res1))
 	if len(res1) != 0 {
 		t.Fatalf("expected empty list, got %#v", res1)
 	}
@@ -39,14 +35,10 @@ func TestAuthMethodsPublicEndpoint(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/auth/methods", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/auth/methods want 200, got %d (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var res2 []auth.AuthMethod
-	if err := json.Unmarshal(rec.Body.Bytes(), &res2); err != nil {
-		t.Fatalf("failed to unmarshal JSON response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &res2))
 	if len(res2) != 1 || res2[0].ID != "sso" || res2[0].Label != "Sign in with SSO" {
 		t.Fatalf("unexpected auth methods response: %#v", res2)
 	}

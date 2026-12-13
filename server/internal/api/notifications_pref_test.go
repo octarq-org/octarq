@@ -15,14 +15,10 @@ func TestNotificationPreferencesAPI(t *testing.T) {
 	user2Cookies := sessionCookies(t, 2, 1)
 
 	recGetUnauth := do(srv, http.MethodGet, "/api/notification-preferences", nil, "")
-	if recGetUnauth.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 unauthorized, got %d", recGetUnauth.Code)
-	}
+	requireStatus(t, recGetUnauth, http.StatusUnauthorized)
 
 	recGetEmpty := do(srv, http.MethodGet, "/api/notification-preferences", user1Cookies, "")
-	if recGetEmpty.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", recGetEmpty.Code)
-	}
+	requireStatus(t, recGetEmpty, http.StatusOK)
 	var emptyList []models.NotificationPreference
 	json.Unmarshal(recGetEmpty.Body.Bytes(), &emptyList)
 	if len(emptyList) != 0 {
@@ -30,9 +26,7 @@ func TestNotificationPreferencesAPI(t *testing.T) {
 	}
 
 	recPutUnauth := do(srv, http.MethodPut, "/api/notification-preferences", nil, `{"preferences":[]}`)
-	if recPutUnauth.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 unauthorized, got %d", recPutUnauth.Code)
-	}
+	requireStatus(t, recPutUnauth, http.StatusUnauthorized)
 
 	putBody := `{
 		"preferences": [
@@ -45,9 +39,7 @@ func TestNotificationPreferencesAPI(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", recPut.Code, recPut.Body.String())
 	}
 	var putResp []models.NotificationPreference
-	if err := json.Unmarshal(recPut.Body.Bytes(), &putResp); err != nil {
-		t.Fatalf("unmarshal put response: %v", err)
-	}
+	must(t, json.Unmarshal(recPut.Body.Bytes(), &putResp))
 	if len(putResp) != 2 {
 		t.Fatalf("expected 2 preferences, got %d", len(putResp))
 	}
@@ -63,9 +55,7 @@ func TestNotificationPreferencesAPI(t *testing.T) {
 	}
 
 	recUser2 := do(srv, http.MethodGet, "/api/notification-preferences", user2Cookies, "")
-	if recUser2.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", recUser2.Code)
-	}
+	requireStatus(t, recUser2, http.StatusOK)
 	var user2Resp []models.NotificationPreference
 	json.Unmarshal(recUser2.Body.Bytes(), &user2Resp)
 	if len(user2Resp) != 0 {
@@ -77,9 +67,7 @@ func TestNotificationPreferencesAPI(t *testing.T) {
 		"channels": ["email"]
 	}`
 	recSingle := do(srv, http.MethodPut, "/api/notification-preferences", user1Cookies, putSingle)
-	if recSingle.Code != http.StatusOK {
-		t.Fatalf("expected 200 for single pref update, got %d", recSingle.Code)
-	}
+	requireStatus(t, recSingle, http.StatusOK)
 	var singleResp []models.NotificationPreference
 	json.Unmarshal(recSingle.Body.Bytes(), &singleResp)
 	foundBackup := false

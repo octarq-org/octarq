@@ -71,9 +71,7 @@ func TestMCPToolsFollowTheFeatureToggle(t *testing.T) {
 		t.Fatalf("tools while enabled = %v, want gatetool__ping", names)
 	}
 
-	if err := db.Create(&models.PluginSetting{OrgID: 1, Plugin: "gatetool", Enabled: false}).Error; err != nil {
-		t.Fatalf("disable feature: %v", err)
-	}
+	must(t, db.Create(&models.PluginSetting{OrgID: 1, Plugin: "gatetool", Enabled: false}).Error)
 	if names := mcpToolNames(t, endpoint); containsName(names, "gatetool__ping") {
 		t.Fatalf("tools while disabled = %v, want no gatetool__ping", names)
 	}

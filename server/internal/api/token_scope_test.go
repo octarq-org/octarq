@@ -15,8 +15,7 @@ import (
 func bearer(srv http.Handler, method, path, raw string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	req.Header.Set("Authorization", "Bearer "+raw)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 	return rec
 }
 
@@ -101,9 +100,7 @@ func TestRemovingTheHolderRevokesTheirTokens(t *testing.T) {
 		t.Fatalf("precondition: token should work while its holder is a member, got %d", rec.Code)
 	}
 
-	if err := db.Where("org_id = ? AND user_id = ?", 1, 11).Delete(&models.OrgMember{}).Error; err != nil {
-		t.Fatalf("remove member: %v", err)
-	}
+	must(t, db.Where("org_id = ? AND user_id = ?", 1, 11).Delete(&models.OrgMember{}).Error)
 
 	if rec := bearer(srv, http.MethodGet, "/api/webhooks", raw); rec.Code == http.StatusOK {
 		t.Error("a removed member's token still cleared an admin gate")
@@ -119,8 +116,7 @@ func TestTokenCannotMintAboveOwnRole(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/tokens", strings.NewReader(`{"name":"escalate","role":"owner"}`))
 	req.Header.Set("Authorization", "Bearer "+raw)
 	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("admin token minting an owner token: got %d, want 403 (body=%s)", rec.Code, rec.Body.String())
 	}
@@ -144,9 +140,7 @@ func TestMintedTokenRecordsItsHolder(t *testing.T) {
 		t.Fatalf("mint: got %d (body=%s)", rec.Code, rec.Body.String())
 	}
 	var tok models.Token
-	if err := db.Where("name = ?", "attributed").First(&tok).Error; err != nil {
-		t.Fatalf("minted token not found: %v", err)
-	}
+	must(t, db.Where("name = ?", "attributed").First(&tok).Error)
 	if tok.UserID != 1 {
 		t.Errorf("minted token UserID = %d, want 1 (the caller)", tok.UserID)
 	}
@@ -201,9 +195,7 @@ func TestMCPAuthStampsTokenIdentity(t *testing.T) {
 	rec := httptest.NewRecorder()
 	probe.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("mcpAuth rejected a valid token: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if gotID == 0 {
 		t.Error("mcpAuth left no token id on the context — audit entries would name nobody")
 	}
@@ -260,22 +252,16 @@ func TestMemberTokensAreTheirOwn(t *testing.T) {
 	}
 
 	var mine models.Token
-	if err := db.Where("user_id = ?", 21).First(&mine).Error; err != nil {
-		t.Fatalf("minted token not found: %v", err)
-	}
+	must(t, db.Where("user_id = ?", 21).First(&mine).Error)
 	if mine.Role != string(authz.RoleMember) {
 		t.Errorf("minted token role = %q, want member", mine.Role)
 	}
 
 	theirs := models.Token{OrgID: 1, UserID: 22, Name: "admin-cli", Hash: models.HashToken("oct_someoneelsestoken000000000000001"), Prefix: "oct_some", Role: "admin"}
-	if err := db.Create(&theirs).Error; err != nil {
-		t.Fatalf("seed admin token: %v", err)
-	}
+	must(t, db.Create(&theirs).Error)
 
 	rec := do(srv, http.MethodGet, "/api/tokens", member, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("member listing tokens: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if body := rec.Body.String(); !strings.Contains(body, "my-cli") || strings.Contains(body, "admin-cli") {
 		t.Errorf("member's token list leaked or lost rows: %s", body)
 	}
@@ -300,9 +286,7 @@ func TestMemberTokensAreTheirOwn(t *testing.T) {
 		t.Errorf("member revoking another user's token: got %d, want 404", rec.Code)
 	}
 	var still models.Token
-	if err := db.First(&still, theirs.ID).Error; err != nil {
-		t.Fatalf("a member revoked someone else's token: %v", err)
-	}
+	must(t, db.First(&still, theirs.ID).Error)
 	if still.Name != "admin-cli" {
 		t.Errorf("a member renamed someone else's token to %q", still.Name)
 	}
@@ -332,9 +316,7 @@ func TestMintAgentToken_ValidationAndSuccess(t *testing.T) {
 	}
 
 	var tok models.Token
-	if err := db.Where("name = ?", "agent-ok").First(&tok).Error; err != nil {
-		t.Fatalf("agent token not found in database: %v", err)
-	}
+	must(t, db.Where("name = ?", "agent-ok").First(&tok).Error)
 	if !tok.IsAgent {
 		t.Error("expected tok.IsAgent to be true in database")
 	}
@@ -347,13 +329,9 @@ func TestMintAgentToken_ValidationAndSuccess(t *testing.T) {
 
 	tokID := testIDStr(tok.ID)
 	recUpdate := do(srv, http.MethodPut, "/api/tokens/"+tokID, owner, `{"allowed_tools":["octarq_network__list_links"]}`)
-	if recUpdate.Code != http.StatusOK {
-		t.Fatalf("update agent token tools: got %d (body=%s)", recUpdate.Code, recUpdate.Body.String())
-	}
+	requireStatus(t, recUpdate, http.StatusOK)
 
-	if err := db.First(&tok, tok.ID).Error; err != nil {
-		t.Fatalf("reload agent token: %v", err)
-	}
+	must(t, db.First(&tok, tok.ID).Error)
 	if !strings.Contains(tok.AllowedTools, "octarq_network__list_links") || strings.Contains(tok.AllowedTools, "octarq_network__get_email_summary") {
 		t.Errorf("unexpected updated allowed tools in db: %s", tok.AllowedTools)
 	}

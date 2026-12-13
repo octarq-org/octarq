@@ -15,9 +15,7 @@ func TestHandlerReportsAnUnreachableCounterStore(t *testing.T) {
 
 	broken := &config.Config{AdminUser: "admin", AdminPassword: "pw", SecretKey: "secret", RedisURL: "redis://127.0.0.1:65534"}
 	cipher := crypto.New(broken.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{db}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{db}))
 	h := New(broken, db, cipher, auth.New(broken, cipher).WithDB(db), mustGeo(t), testQueue())
 	err := h.InitErr()
 	if err == nil {
@@ -31,9 +29,7 @@ func TestHandlerReportsAnUnreachableCounterStore(t *testing.T) {
 	}
 
 	healthy := &config.Config{AdminUser: "admin", AdminPassword: "pw", SecretKey: "secret"}
-	if err := New(healthy, db, cipher, auth.New(healthy, cipher).WithDB(db), mustGeo(t), testQueue()).InitErr(); err != nil {
-		t.Fatalf("no Redis configured: want nil, got %v", err)
-	}
+	must(t, New(healthy, db, cipher, auth.New(healthy, cipher).WithDB(db), mustGeo(t), testQueue()).InitErr())
 }
 
 func mustGeo(t *testing.T) *geo.Resolver {

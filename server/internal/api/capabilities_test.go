@@ -16,9 +16,7 @@ func TestFeatureActiveUsesOneSnapshotPerRequest(t *testing.T) {
 	if h.FeatureActive(ctx, 1, "demo") {
 		t.Fatal("a plugin without a setting and without a default must be inactive")
 	}
-	if err := db.Create(&models.PluginSetting{OrgID: 1, Plugin: "demo", Enabled: true}).Error; err != nil {
-		t.Fatalf("enable the plugin in the database: %v", err)
-	}
+	must(t, db.Create(&models.PluginSetting{OrgID: 1, Plugin: "demo", Enabled: true}).Error)
 	if h.FeatureActive(ctx, 1, "demo") {
 		t.Fatal("the same request must keep its first capability snapshot")
 	}
@@ -42,9 +40,7 @@ func TestFeatureActiveWithoutStoreAndZeroOrg(t *testing.T) {
 	if h.FeatureActive(context.Background(), 0, "demo") {
 		t.Fatal("org 0 must not activate a plugin")
 	}
-	if err := db.Create(&models.PluginSetting{OrgID: 1, Plugin: "demo", Enabled: true}).Error; err != nil {
-		t.Fatalf("enable the plugin: %v", err)
-	}
+	must(t, db.Create(&models.PluginSetting{OrgID: 1, Plugin: "demo", Enabled: true}).Error)
 	if !h.FeatureActive(context.Background(), 1, "demo") {
 		t.Fatal("a request without a capability store must read the database")
 	}

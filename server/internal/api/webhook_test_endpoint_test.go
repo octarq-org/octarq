@@ -43,26 +43,18 @@ func TestWebhookTestEndpoint_AuthzAndScoping(t *testing.T) {
 	memberCookies := sessionCookies(t, memberUser.ID, 1)
 
 	rec := do(srv, "POST", "/api/webhooks/99999/test", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated webhook test: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "POST", "/api/webhooks/99999/test", memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member webhook test: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "POST", "/api/webhooks/99999/test", adminCookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("unknown webhook id: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	hook := models.Webhook{OrgID: 2, Name: "other-org", URL: "https://example.com/wh", VaultItemID: 1, Events: "*", Enabled: true}
 	db.Create(&hook)
 	rec = do(srv, "POST", fmt.Sprintf("/api/webhooks/%d/test", hook.ID), adminCookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("cross-org webhook test: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	disabled := models.Webhook{OrgID: 1, Name: "disabled", URL: "https://example.com/wh", VaultItemID: 1, Events: "*", Enabled: false}
 	db.Create(&disabled)
@@ -102,14 +94,10 @@ func TestWebhookTestEndpoint_DeliversSignedEvent(t *testing.T) {
 		t.Fatalf("create webhook: got %d (%s)", rec.Code, rec.Body.String())
 	}
 	var created models.Webhook
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatalf("unmarshal created webhook: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &created))
 
 	rec = do(srv, "POST", fmt.Sprintf("/api/webhooks/%d/test", created.ID), adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("webhook test against live receiver: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var out struct {
 		OK bool `json:"ok"`
 	}

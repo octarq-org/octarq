@@ -43,16 +43,12 @@ func TestPluginRouteSeesBearerIdentity(t *testing.T) {
 	seedToken(t, db, raw, 9, "admin")
 
 	rec := bearer(srv, http.MethodGet, "/api/test-unwrap-identity", raw)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var got struct {
 		UserID uint `json:"userId"`
 		Admin  bool `json:"admin"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decode: %v (body = %s)", err, rec.Body.String())
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	if got.UserID != 9 {
 		t.Errorf("a plugin route read user id %d from a bearer token held by user 9", got.UserID)
 	}
@@ -76,7 +72,5 @@ func TestPluginRouteStillRefusesAnUnknownToken(t *testing.T) {
 	})
 
 	rec := bearer(srv, http.MethodGet, "/api/test-unwrap-identity-refused", "oct_neverminted000000000000000000001")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401 (body = %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }

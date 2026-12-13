@@ -24,9 +24,7 @@ func newTestHandlerWithInstance(t *testing.T) (*Handler, http.Handler, *gorm.DB)
 
 	cfg := &config.Config{AdminUser: "admin", AdminPassword: "pw", SecretKey: "secret"}
 	cipher := crypto.New(cfg.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{db}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{db}))
 	authMgr := auth.New(cfg, cipher).WithDB(db)
 	g, _ := geo.Open("")
 	h := New(cfg, db, cipher, authMgr, g, testQueue())
@@ -62,9 +60,7 @@ func TestInviteFlow(t *testing.T) {
 	}
 
 	var user models.User
-	if err := db.Where("email = ?", email).First(&user).Error; err != nil {
-		t.Fatalf("user not found in db: %v", err)
-	}
+	must(t, db.Where("email = ?", email).First(&user).Error)
 	if user.InviteTokenHash == rawToken {
 		t.Fatalf("invite token stored in plaintext: db hash %q equals the raw token %q", user.InviteTokenHash, rawToken)
 	}
@@ -104,14 +100,10 @@ func TestInviteFlow(t *testing.T) {
 	})
 
 	recAcceptSuccess := do(srv, "POST", "/api/auth/invite/accept", nil, fmt.Sprintf(`{"token":%q,"password":"newpassword"}`, rawToken))
-	if recAcceptSuccess.Code != http.StatusOK {
-		t.Fatalf("accept invite success: got status %d, body %s", recAcceptSuccess.Code, recAcceptSuccess.Body.String())
-	}
+	requireStatus(t, recAcceptSuccess, http.StatusOK)
 
 	var updatedUser models.User
-	if err := db.First(&updatedUser, user.ID).Error; err != nil {
-		t.Fatalf("failed to query updated user: %v", err)
-	}
+	must(t, db.First(&updatedUser, user.ID).Error)
 	if updatedUser.PasswordHash == "" {
 		t.Fatal("expected password hash, got empty")
 	}
@@ -125,9 +117,7 @@ func TestInviteFlow(t *testing.T) {
 
 func TestInviteAcceptMarksEmailVerifiedAndAllowsLogin(t *testing.T) {
 	h, srv, db := newTestHandlerRaw(t)
-	if err := db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error; err != nil {
-		t.Fatalf("set require_email_verification=true: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error)
 
 	const orgID = uint(1)
 	adminUID := seedOrgMember(t, db, orgID, "inviteadmin@example.com", "owner")
@@ -141,20 +131,14 @@ func TestInviteAcceptMarksEmailVerifiedAndAllowsLogin(t *testing.T) {
 	}
 
 	rec := do(srv, "POST", "/api/auth/invite/accept", nil, fmt.Sprintf(`{"token":%q,"password":"teampass123"}`, rawToken))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("accept invite: got %d (%s), want 200", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var user models.User
-	if err := db.Where("email = ?", email).First(&user).Error; err != nil {
-		t.Fatalf("invited user not found: %v", err)
-	}
+	must(t, db.Where("email = ?", email).First(&user).Error)
 	if !user.EmailVerified {
 		t.Fatal("acceptInvite did not mark the invited email verified")
 	}
 
 	rec = do(srv, "POST", "/api/auth/login", nil, fmt.Sprintf(`{"email":%q,"password":"teampass123"}`, email))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("invited user login under verification gate: got %d (%s), want 200", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 }

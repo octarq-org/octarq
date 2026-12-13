@@ -29,24 +29,16 @@ func TestAccountMore(t *testing.T) {
 	orgUserCookies := sessionCookies(t, orgUser.ID, 1)
 
 	rec := do(srv, "DELETE", "/api/account/user", nil, `{"confirm":"DELETE MY ACCOUNT"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth delete account: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "DELETE", "/api/account/user", solitaryCookies, `{"confirm":"WRONG"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("wrong confirm delete account: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "DELETE", "/api/account/user", orgUserCookies, `{"confirm":"DELETE MY ACCOUNT"}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("delete account in org: got %d, want 409", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusConflict)
 
 	rec = do(srv, "DELETE", "/api/account/user", solitaryCookies, `{"confirm":"DELETE MY ACCOUNT"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("delete solitary user: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var count int64
 	db.Model(&models.User{}).Where("id = ?", solitaryUser.ID).Count(&count)
 	if count != 0 {
@@ -54,14 +46,10 @@ func TestAccountMore(t *testing.T) {
 	}
 
 	rec = do(srv, "DELETE", "/api/account/data", adminCookies, `{"confirm":"WRONG"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("purge account wrong confirm: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "DELETE", "/api/account/data", orgUserCookies, `{"confirm":"DELETE MY DATA"}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member purge account: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	purgeOrg := models.Org{Name: "Purge Me Org", Slug: "purgemeorg"}
 	db.Create(&purgeOrg)
@@ -78,28 +66,20 @@ func TestAccountMore(t *testing.T) {
 
 	purgeCookies := sessionCookies(t, purgeOwner.ID, purgeOrg.ID)
 	rec = do(srv, "DELETE", "/api/account/data", purgeCookies, `{"confirm":"DELETE MY DATA"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("purge account successful: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	db.Model(&models.Org{}).Where("id = ?", purgeOrg.ID).Count(&count)
 	if count != 0 {
 		t.Errorf("purged org still exists in DB")
 	}
 
 	rec = do(srv, "GET", "/api/account/export", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth export: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/account/export", orgUserCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member export: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "GET", "/api/account/export", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin export: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if disp := rec.Header().Get("Content-Disposition"); disp == "" {
 		t.Errorf("missing Content-Disposition header in export")
 	}
@@ -139,14 +119,10 @@ func TestAccountExportAndPurgeServices(t *testing.T) {
 	h.SetPlugins([]plugin.Plugin{dummyAccountPlugin{}})
 
 	rec := do(srv, "GET", "/api/account/export", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("export with plugin: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "DELETE", "/api/account/data", adminCookies, `{"confirm":"DELETE MY DATA"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("purge with plugin: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 }
 
 type failingAccountPlugin struct{}

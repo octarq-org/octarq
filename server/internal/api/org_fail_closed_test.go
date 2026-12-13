@@ -30,9 +30,7 @@ func TestOrgIDNoDefaultAndFailClosed(t *testing.T) {
 	}
 
 	var toks []models.Token
-	if err := h.orgDB(req).Find(&toks).Error; err != nil {
-		t.Fatalf("orgDB query error: %v", err)
-	}
+	must(t, h.orgDB(req).Find(&toks).Error)
 	if len(toks) != 0 {
 		t.Fatalf("orgDB for org 0 returned %d rows, want 0 (failed to fail-closed)", len(toks))
 	}
@@ -43,11 +41,8 @@ func TestOrgIDNoDefaultAndFailClosed(t *testing.T) {
 		return
 	}
 
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("GET /api/audit without auth = %d, want 401", rec.Code)
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestGetSettingsInboundTokenRoleControl(t *testing.T) {
@@ -68,13 +63,9 @@ func TestGetSettingsInboundTokenRoleControl(t *testing.T) {
 	settingsBody := func(cookies []*http.Cookie) map[string]any {
 		t.Helper()
 		rec := do(srv, "GET", "/api/settings", cookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("getSettings status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		var body map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("unmarshal settings body: %v", err)
-		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &body))
 		return body
 	}
 	assertMasked := func(label string, body map[string]any) {
@@ -132,9 +123,7 @@ func TestAuditLogIncludesTokenIDForBearerToken(t *testing.T) {
 
 	rawToken := "oct_test_bearer_token_12345"
 	const holderUID = uint(301)
-	if err := db.Create(&models.OrgMember{OrgID: orgID, UserID: holderUID, Role: "admin"}).Error; err != nil {
-		t.Fatalf("seed member: %v", err)
-	}
+	must(t, db.Create(&models.OrgMember{OrgID: orgID, UserID: holderUID, Role: "admin"}).Error)
 	tok := models.Token{
 		OrgID:  orgID,
 		UserID: holderUID,
@@ -143,34 +132,25 @@ func TestAuditLogIncludesTokenIDForBearerToken(t *testing.T) {
 		Hash:   models.HashToken(rawToken),
 		Prefix: "oct_test",
 	}
-	if err := db.Create(&tok).Error; err != nil {
-		t.Fatalf("create token: %v", err)
-	}
+	must(t, db.Create(&tok).Error)
 
 	req := httptest.NewRequest("DELETE", fmt.Sprintf("/api/tokens/%d", tok.ID), nil)
 	req.Header.Set("Authorization", "Bearer "+rawToken)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("bearer token request status = %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	time.Sleep(50 * time.Millisecond)
 
 	var logRow models.AuditLog
-	if err := db.Where("org_id = ? AND action = ?", orgID, "token.delete").First(&logRow).Error; err != nil {
-		t.Fatalf("audit log row not found: %v", err)
-	}
+	must(t, db.Where("org_id = ? AND action = ?", orgID, "token.delete").First(&logRow).Error)
 
 	if logRow.ActorID != holderUID {
 		t.Errorf("logRow.ActorID = %d, want %d — the token's holder", logRow.ActorID, holderUID)
 	}
 
 	var meta map[string]any
-	if err := json.Unmarshal([]byte(logRow.Meta), &meta); err != nil {
-		t.Fatalf("unmarshal audit meta: %v", err)
-	}
+	must(t, json.Unmarshal([]byte(logRow.Meta), &meta))
 
 	tokIDVal, ok := meta["tokenId"].(float64)
 	if !ok || uint(tokIDVal) != tok.ID {
@@ -183,16 +163,10 @@ func TestMigrateDropsOrglessSessions(t *testing.T) {
 
 	keep := models.Session{UserID: 1, OrgID: 1, Token: "keep", ExpiresAt: time.Now().Add(time.Hour)}
 	drop := models.Session{UserID: 2, OrgID: 0, Token: "drop", ExpiresAt: time.Now().Add(time.Hour)}
-	if err := gdb.Create(&keep).Error; err != nil {
-		t.Fatalf("seed org-scoped session: %v", err)
-	}
-	if err := gdb.Create(&drop).Error; err != nil {
-		t.Fatalf("seed orgless session: %v", err)
-	}
+	must(t, gdb.Create(&keep).Error)
+	must(t, gdb.Create(&drop).Error)
 
-	if err := db.Migrate(gdb); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	must(t, db.Migrate(gdb))
 	if _, err := db.ApplyCoreMigrations(gdb); err != nil {
 		t.Fatalf("apply core migrations: %v", err)
 	}

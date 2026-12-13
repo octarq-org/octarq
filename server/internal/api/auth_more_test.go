@@ -46,45 +46,31 @@ func TestChangeEmailFlows(t *testing.T) {
 	adminUser.Email = "admin@example.com"
 
 	rec := do(srv, "PUT", "/api/auth/email", nil, `{"newEmail":"admin2@example.com","currentPassword":"pw"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth change email: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"invalid-email","currentPassword":"pw"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("invalid email: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"admin@example.com","currentPassword":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("same email: got %d, want 200 (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	ssoUser := models.User{Email: "sso_auth@example.com", PasswordHash: ""}
 	db.Create(&ssoUser)
 	ssoCookies := sessionCookies(t, ssoUser.ID, 1)
 	rec = do(srv, "PUT", "/api/auth/email", ssoCookies, `{"newEmail":"new_sso@example.com","currentPassword":""}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("sso user change email: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"admin2@example.com","currentPassword":"wrong"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("wrong password: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	otherUser := models.User{Email: "taken@example.com"}
 	db.Create(&otherUser)
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"taken@example.com","currentPassword":"pw"}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("taken email: got %d, want 409", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusConflict)
 
 	disableEmailVerification(t, db)
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"admin_new@example.com","currentPassword":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("successful change email: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var reloaded models.User
 	db.First(&reloaded, adminUser.ID)
 	if reloaded.Email != "admin_new@example.com" {
@@ -93,9 +79,7 @@ func TestChangeEmailFlows(t *testing.T) {
 
 	db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"})
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"admin_verified@example.com","currentPassword":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("change email with verification: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	db.First(&reloaded, adminUser.ID)
 	if reloaded.VerifyTokenHash == "" {
 		t.Errorf("expected VerifyTokenHash to be set")
@@ -140,36 +124,24 @@ func TestAuthSessionsMeAndInvite(t *testing.T) {
 	adminCookies := loginCookies(t, srv)
 
 	rec := do(srv, "GET", "/api/auth/me", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth me: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/auth/me", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("auth me: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "GET", "/api/auth/sessions", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list sessions: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "DELETE", "/api/auth/sessions/999999", adminCookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("revoke nonexistent session: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	h.recoveryLimiter.reset("192.0.2.1")
 	rec = do(srv, "POST", "/api/auth/invite/accept", nil, `{"token":"invalid-token","password":"newpassword123"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("accept invalid invite token: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	h.recoveryLimiter.reset("192.0.2.1")
 	rec = do(srv, "POST", "/api/auth/invite/accept", nil, `{"token":"invalid-token","password":"short"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("accept invite short password: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	expiredTime := time.Now().Add(-1 * time.Hour)
 	expUser := models.User{
@@ -180,9 +152,7 @@ func TestAuthSessionsMeAndInvite(t *testing.T) {
 	db.Create(&expUser)
 	h.recoveryLimiter.reset("192.0.2.1")
 	rec = do(srv, "POST", "/api/auth/invite/accept", nil, `{"token":"expiredinvitetoken","password":"validpassword123"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("accept expired invite token: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	futureTime := time.Now().Add(24 * time.Hour)
 	validUser := models.User{
@@ -194,9 +164,7 @@ func TestAuthSessionsMeAndInvite(t *testing.T) {
 	db.Create(&models.OrgMember{OrgID: 1, UserID: validUser.ID, Role: "member"})
 	h.recoveryLimiter.reset("192.0.2.1")
 	rec = do(srv, "POST", "/api/auth/invite/accept", nil, `{"token":"goodinvitetoken","password":"validpassword123"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("accept valid invite token: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if !strings.Contains(rec.Header().Get("Set-Cookie"), "octarq_session") {
 		t.Errorf("expected Set-Cookie to contain session cookie, got %q", rec.Header().Get("Set-Cookie"))
 	}
@@ -216,30 +184,20 @@ func TestAuthSessionsMeAndInvite(t *testing.T) {
 	db.Create(&models.OrgMember{OrgID: 1, UserID: twofaUser.ID, Role: "member"})
 
 	rec = do(srv, "POST", "/api/auth/2fa/verify", nil, `{"email":"totp2fa@example.com","password":"wrong","code":"123456"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("verify2FA wrong password: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "POST", "/api/auth/2fa/verify", nil, `{"email":"totp2fa@example.com","password":"strongpassword123","code":"000000"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("verify2FA wrong code: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	validCode, _ := totp.GenerateCode(totpSecret, time.Now())
 	rec = do(srv, "POST", "/api/auth/2fa/verify", nil, fmt.Sprintf(`{"email":"totp2fa@example.com","password":"strongpassword123","code":%q}`, validCode))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("verify2FA valid code: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "POST", "/api/auth/password", nil, `{"currentPassword":"pw","newPassword":"newpassword123"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth change password: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "POST", "/api/auth/password", adminCookies, `{"currentPassword":"pw","newPassword":"newpassword123"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("empty password hash change password: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	var adminUser models.User
 	db.Where("email = ?", "admin").First(&adminUser)
@@ -247,49 +205,31 @@ func TestAuthSessionsMeAndInvite(t *testing.T) {
 	db.Model(&adminUser).Updates(map[string]any{"password_hash": string(pwHash), "email": "admin@example.com"})
 
 	rec = do(srv, "POST", "/api/auth/password", adminCookies, `{"currentPassword":"currentpw123","newPassword":"short"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("short new password: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "POST", "/api/auth/password", adminCookies, `{"currentPassword":"wrong","newPassword":"newpassword123"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("wrong current password: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "POST", "/api/auth/password", adminCookies, `{"currentPassword":"currentpw123","newPassword":"newpassword123"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("valid change password: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "PUT", "/api/auth/email", nil, `{"newEmail":"admin2@example.com","currentPassword":"newpassword123"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth change email: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"notanemail","currentPassword":"newpassword123"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("invalid new email: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"admin@example.com","currentPassword":"newpassword123"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("same email change: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"newadmin@example.com","currentPassword":"wrongpassword"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("wrong password change email: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"totp2fa@example.com","currentPassword":"newpassword123"}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("existing email collision: got %d, want 409", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusConflict)
 
 	rec = do(srv, "PUT", "/api/auth/email", adminCookies, `{"newEmail":"brandnewadmin@example.com","currentPassword":"newpassword123"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("valid change email: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	if loc := locationFromGeo("US", "New York"); loc != "New York, US" {
 		t.Errorf("locationFromGeo(US, New York) = %q, want New York, US", loc)
@@ -308,21 +248,15 @@ func TestAuthSessionsMeAndInvite(t *testing.T) {
 	var sessList []models.Session
 	if err := json.Unmarshal(rec.Body.Bytes(), &sessList); err == nil && len(sessList) > 0 {
 		rec = do(srv, "DELETE", fmt.Sprintf("/api/auth/sessions/%d", sessList[0].ID), adminCookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("revoke own session: got %d (%s)", rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 	}
 
 	rec = do(srv, "POST", "/api/auth/logout", nil, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("unauth logout: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	freshAdminCookies := loginCookies(t, srv)
 	rec = do(srv, "POST", "/api/auth/logout", freshAdminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("auth logout: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 }
 
 func TestDirectAuthUnauthHandlers(t *testing.T) {

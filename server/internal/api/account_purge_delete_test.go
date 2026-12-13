@@ -23,9 +23,7 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
 	}
-	if err := db.Create(&org).Error; err != nil {
-		t.Fatalf("seed org: %v", err)
-	}
+	must(t, db.Create(&org).Error)
 
 	user := models.User{
 		ID:        userID,
@@ -33,18 +31,14 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	if err := db.Create(&user).Error; err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
+	must(t, db.Create(&user).Error)
 
 	member := models.OrgMember{
 		OrgID:  orgID,
 		UserID: userID,
 		Role:   "owner",
 	}
-	if err := db.Create(&member).Error; err != nil {
-		t.Fatalf("seed member: %v", err)
-	}
+	must(t, db.Create(&member).Error)
 
 	token := models.Token{
 		OrgID:     orgID,
@@ -53,9 +47,7 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		Prefix:    "oct_test",
 		CreatedAt: time.Now(),
 	}
-	if err := db.Create(&token).Error; err != nil {
-		t.Fatalf("seed token: %v", err)
-	}
+	must(t, db.Create(&token).Error)
 
 	channel := models.NotificationChannel{
 		OrgID:     orgID,
@@ -66,18 +58,14 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	if err := db.Create(&channel).Error; err != nil {
-		t.Fatalf("seed channel: %v", err)
-	}
+	must(t, db.Create(&channel).Error)
 
 	wsSetting := models.WorkspaceSetting{
 		OrgID: orgID,
 		Key:   "theme",
 		Value: "dark",
 	}
-	if err := db.Create(&wsSetting).Error; err != nil {
-		t.Fatalf("seed workspace setting: %v", err)
-	}
+	must(t, db.Create(&wsSetting).Error)
 
 	pluginSetting := models.PluginSetting{
 		OrgID:     orgID,
@@ -85,9 +73,7 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		Enabled:   true,
 		UpdatedAt: time.Now(),
 	}
-	if err := db.Create(&pluginSetting).Error; err != nil {
-		t.Fatalf("seed plugin setting: %v", err)
-	}
+	must(t, db.Create(&pluginSetting).Error)
 
 	auditLog := models.AuditLog{
 		OrgID:      orgID,
@@ -98,9 +84,7 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		IP:         "127.0.0.1",
 		CreatedAt:  time.Now(),
 	}
-	if err := db.Create(&auditLog).Error; err != nil {
-		t.Fatalf("seed audit log: %v", err)
-	}
+	must(t, db.Create(&auditLog).Error)
 
 	var webhookVaultID uint
 	if vs := h.vault(); vs != nil && webhookSecret != "" {
@@ -126,9 +110,7 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		CreatedAt:   time.Now(),
 		UpdatedAt:   time.Now(),
 	}
-	if err := db.Create(&webhook).Error; err != nil {
-		t.Fatalf("seed webhook: %v", err)
-	}
+	must(t, db.Create(&webhook).Error)
 
 	session := models.Session{
 		UserID:     userID,
@@ -140,9 +122,7 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		ExpiresAt:  time.Now().Add(24 * time.Hour),
 		CreatedAt:  time.Now(),
 	}
-	if err := db.Create(&session).Error; err != nil {
-		t.Fatalf("seed session: %v", err)
-	}
+	must(t, db.Create(&session).Error)
 
 	settings := []models.Setting{
 		{Key: fmt.Sprintf("org_%d.pay.stripe.secret_key", orgID), Value: "sealed:" + webhookSecret},
@@ -150,9 +130,7 @@ func seedOrgFullData(t *testing.T, h *Handler, orgID, userID uint, webhookSecret
 		{Key: fmt.Sprintf("org_%d.ai.llm.provider_id", orgID), Value: "7"},
 	}
 	for _, s := range settings {
-		if err := db.Create(&s).Error; err != nil {
-			t.Fatalf("seed setting %q: %v", s.Key, err)
-		}
+		must(t, db.Create(&s).Error)
 	}
 	db.Where(models.Setting{Key: instanceSettingKey}).
 		Attrs(models.Setting{Value: "Instance"}).
@@ -171,9 +149,7 @@ func TestPurgeAccount_DeletesEverythingForOrg(t *testing.T) {
 	cookies := sessionCookies(t, userA, orgA)
 
 	rec := do(srv, http.MethodDelete, "/api/account/data", cookies, `{"confirm":"DELETE MY DATA"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("purge request failed: got status %d, body %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var (
 		tokenCount   int64
@@ -253,9 +229,7 @@ func TestPurgeAccount_DoesNotAffectNeighborOrg(t *testing.T) {
 	cookiesA := sessionCookies(t, userA, orgA)
 
 	rec := do(srv, http.MethodDelete, "/api/account/data", cookiesA, `{"confirm":"DELETE MY DATA"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("purge request for Org A failed: got status %d, body %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var (
 		tokenCount   int64

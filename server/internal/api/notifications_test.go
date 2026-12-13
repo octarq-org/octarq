@@ -21,9 +21,7 @@ func TestNotificationsAPI(t *testing.T) {
 	user2Cookies := sessionCookies(t, 2, 1)
 
 	recUnauth := do(srv, http.MethodGet, "/api/notifications", nil, "")
-	if recUnauth.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 unauthorized, got %d", recUnauth.Code)
-	}
+	requireStatus(t, recUnauth, http.StatusUnauthorized)
 
 	t1 := time.Now().Add(-2 * time.Hour)
 	t2 := time.Now().Add(-1 * time.Hour)
@@ -63,27 +61,17 @@ func TestNotificationsAPI(t *testing.T) {
 		CreatedAt: t3,
 	}
 
-	if err := db.Create(&n1).Error; err != nil {
-		t.Fatalf("create n1: %v", err)
-	}
-	if err := db.Create(&n2).Error; err != nil {
-		t.Fatalf("create n2: %v", err)
-	}
-	if err := db.Create(&n3).Error; err != nil {
-		t.Fatalf("create n3: %v", err)
-	}
-	if err := db.Create(&nOther).Error; err != nil {
-		t.Fatalf("create nOther: %v", err)
-	}
+	must(t, db.Create(&n1).Error)
+	must(t, db.Create(&n2).Error)
+	must(t, db.Create(&n3).Error)
+	must(t, db.Create(&nOther).Error)
 
 	recList := do(srv, http.MethodGet, "/api/notifications", user1Cookies, "")
 	if recList.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", recList.Code, recList.Body.String())
 	}
 	var listResp []models.Notification
-	if err := json.Unmarshal(recList.Body.Bytes(), &listResp); err != nil {
-		t.Fatalf("unmarshal list: %v", err)
-	}
+	must(t, json.Unmarshal(recList.Body.Bytes(), &listResp))
 	if len(listResp) != 3 {
 		t.Fatalf("expected 3 notifications for user 1, got %d", len(listResp))
 	}
@@ -92,13 +80,9 @@ func TestNotificationsAPI(t *testing.T) {
 	}
 
 	recUnread := do(srv, http.MethodGet, "/api/notifications?unread_only=true", user1Cookies, "")
-	if recUnread.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", recUnread.Code)
-	}
+	requireStatus(t, recUnread, http.StatusOK)
 	var unreadResp []models.Notification
-	if err := json.Unmarshal(recUnread.Body.Bytes(), &unreadResp); err != nil {
-		t.Fatalf("unmarshal unread: %v", err)
-	}
+	must(t, json.Unmarshal(recUnread.Body.Bytes(), &unreadResp))
 	if len(unreadResp) != 2 {
 		t.Fatalf("expected 2 unread notifications, got %d", len(unreadResp))
 	}
@@ -109,68 +93,44 @@ func TestNotificationsAPI(t *testing.T) {
 	}
 
 	recPage := do(srv, http.MethodGet, "/api/notifications?limit=1&offset=1", user1Cookies, "")
-	if recPage.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", recPage.Code)
-	}
+	requireStatus(t, recPage, http.StatusOK)
 	var pageResp []models.Notification
-	if err := json.Unmarshal(recPage.Body.Bytes(), &pageResp); err != nil {
-		t.Fatalf("unmarshal page: %v", err)
-	}
+	must(t, json.Unmarshal(recPage.Body.Bytes(), &pageResp))
 	if len(pageResp) != 1 || pageResp[0].ID != n2.ID {
 		t.Errorf("expected pageResp to contain n2, got %+v", pageResp)
 	}
 
 	recMarkUnauth := do(srv, http.MethodPatch, "/api/notifications/1/read", nil, "")
-	if recMarkUnauth.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 unauthorized, got %d", recMarkUnauth.Code)
-	}
+	requireStatus(t, recMarkUnauth, http.StatusUnauthorized)
 
 	recMark := do(srv, http.MethodPatch, "/api/notifications/1/read", user1Cookies, "")
-	if recMark.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", recMark.Code, recMark.Body.String())
-	}
+	requireStatus(t, recMark, http.StatusOK)
 	var checkN1 models.Notification
-	if err := db.First(&checkN1, n1.ID).Error; err != nil {
-		t.Fatalf("find n1: %v", err)
-	}
+	must(t, db.First(&checkN1, n1.ID).Error)
 	if checkN1.ReadAt == nil {
 		t.Errorf("expected n1.ReadAt to be set")
 	}
 
 	recMarkAgain := do(srv, http.MethodPatch, "/api/notifications/1/read", user1Cookies, "")
-	if recMarkAgain.Code != http.StatusOK {
-		t.Fatalf("expected 200 on repeat mark read, got %d", recMarkAgain.Code)
-	}
+	requireStatus(t, recMarkAgain, http.StatusOK)
 
 	recMarkOther := do(srv, http.MethodPatch, "/api/notifications/4/read", user1Cookies, "")
-	if recMarkOther.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for marking other user's notification, got %d", recMarkOther.Code)
-	}
+	requireStatus(t, recMarkOther, http.StatusNotFound)
 
 	recMarkMissing := do(srv, http.MethodPatch, "/api/notifications/999999/read", user1Cookies, "")
-	if recMarkMissing.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for missing notification, got %d", recMarkMissing.Code)
-	}
+	requireStatus(t, recMarkMissing, http.StatusNotFound)
 
 	recDelUnauth := do(srv, http.MethodDelete, "/api/notifications/1", nil, "")
-	if recDelUnauth.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 unauthorized, got %d", recDelUnauth.Code)
-	}
+	requireStatus(t, recDelUnauth, http.StatusUnauthorized)
 
 	recDelOther := do(srv, http.MethodDelete, "/api/notifications/4", user1Cookies, "")
-	if recDelOther.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for deleting other user's notification, got %d", recDelOther.Code)
-	}
+	requireStatus(t, recDelOther, http.StatusNotFound)
 
 	recDelMissing := do(srv, http.MethodDelete, "/api/notifications/999999", user1Cookies, "")
-	if recDelMissing.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for deleting missing notification, got %d", recDelMissing.Code)
-	}
+	requireStatus(t, recDelMissing, http.StatusNotFound)
 
 	recDel := do(srv, http.MethodDelete, "/api/notifications/1", user1Cookies, "")
-	if recDel.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", recDel.Code, recDel.Body.String())
-	}
+	requireStatus(t, recDel, http.StatusOK)
 	var count int64
 	db.Model(&models.Notification{}).Where("id = ?", n1.ID).Count(&count)
 	if count != 0 {
@@ -178,9 +138,7 @@ func TestNotificationsAPI(t *testing.T) {
 	}
 
 	recListUser2 := do(srv, http.MethodGet, "/api/notifications", user2Cookies, "")
-	if recListUser2.Code != http.StatusOK {
-		t.Fatalf("expected 200 for user 2 list, got %d", recListUser2.Code)
-	}
+	requireStatus(t, recListUser2, http.StatusOK)
 	var user2List []models.Notification
 	json.Unmarshal(recListUser2.Body.Bytes(), &user2List)
 	if len(user2List) != 1 || user2List[0].ID != nOther.ID {
@@ -197,18 +155,12 @@ func TestRegisteredChannelsAPI(t *testing.T) {
 	userCookies := sessionCookies(t, 1, 1)
 
 	recUnauth := do(srv, http.MethodGet, "/api/notification-preferences/channels", nil, "")
-	if recUnauth.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 unauthorized, got %d", recUnauth.Code)
-	}
+	requireStatus(t, recUnauth, http.StatusUnauthorized)
 
 	rec := do(srv, http.MethodGet, "/api/notification-preferences/channels", userCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var channels []RegisteredChannelInfo
-	if err := json.Unmarshal(rec.Body.Bytes(), &channels); err != nil {
-		t.Fatalf("unmarshal channels: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &channels))
 	if len(channels) < 2 {
 		t.Fatalf("expected at least 2 channels (in_app and email), got %d", len(channels))
 	}
@@ -229,13 +181,9 @@ func TestRegisteredChannelsAPI(t *testing.T) {
 	}
 
 	recReg := do(srv, http.MethodGet, "/api/notification-channels?registered=true", userCookies, "")
-	if recReg.Code != http.StatusOK {
-		t.Fatalf("expected 200 for registered=true, got %d", recReg.Code)
-	}
+	requireStatus(t, recReg, http.StatusOK)
 	var regChannels []RegisteredChannelInfo
-	if err := json.Unmarshal(recReg.Body.Bytes(), &regChannels); err != nil {
-		t.Fatalf("unmarshal registered channels: %v", err)
-	}
+	must(t, json.Unmarshal(recReg.Body.Bytes(), &regChannels))
 	if len(regChannels) < 2 {
 		t.Fatalf("expected at least 2 registered channels, got %d", len(regChannels))
 	}
@@ -300,9 +248,7 @@ func TestNotificationsReadAllAndRoutesReset(t *testing.T) {
 	})
 
 	recReadAll := do(srv, http.MethodPost, "/api/notifications/read-all", user1Cookies, "")
-	if recReadAll.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", recReadAll.Code, recReadAll.Body.String())
-	}
+	requireStatus(t, recReadAll, http.StatusOK)
 	var unreadCount int64
 	db.Model(&models.Notification{}).Where("user_id = ? AND read_at IS NULL", "1").Count(&unreadCount)
 	if unreadCount != 0 {
@@ -316,14 +262,10 @@ func TestNotificationsReadAllAndRoutesReset(t *testing.T) {
 		]
 	}`
 	recPutRoutes := do(srv, http.MethodPut, "/api/notifications/routes", user1Cookies, routesPutBody)
-	if recPutRoutes.Code != http.StatusOK {
-		t.Fatalf("expected 200 on PUT /api/notifications/routes, got %d", recPutRoutes.Code)
-	}
+	requireStatus(t, recPutRoutes, http.StatusOK)
 
 	recGetRoutes := do(srv, http.MethodGet, "/api/notifications/routes", user1Cookies, "")
-	if recGetRoutes.Code != http.StatusOK {
-		t.Fatalf("expected 200 on GET /api/notifications/routes, got %d", recGetRoutes.Code)
-	}
+	requireStatus(t, recGetRoutes, http.StatusOK)
 	var routes []models.NotificationPreference
 	json.Unmarshal(recGetRoutes.Body.Bytes(), &routes)
 	if len(routes) != 2 {

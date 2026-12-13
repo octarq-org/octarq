@@ -17,9 +17,7 @@ func TestExportAccount_CompletenessAndSecretRedaction(t *testing.T) {
 	cookiesA := sessionCookies(t, userA, orgA)
 
 	rec := do(srv, http.MethodGet, "/api/account/export", cookiesA, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("export request failed: got status %d, body %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	files := unzipTestArchive(t, rec.Body.Bytes())
 
@@ -45,9 +43,7 @@ func TestExportAccount_CompletenessAndSecretRedaction(t *testing.T) {
 	}
 
 	var meta map[string]any
-	if err := json.Unmarshal(files["metadata.json"], &meta); err != nil {
-		t.Fatalf("unmarshal metadata.json: %v", err)
-	}
+	must(t, json.Unmarshal(files["metadata.json"], &meta))
 	if meta["orgId"] != float64(orgA) {
 		t.Errorf("metadata orgId = %v, want %d", meta["orgId"], orgA)
 	}

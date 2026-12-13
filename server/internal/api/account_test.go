@@ -19,9 +19,7 @@ func TestAccountExportAndPurge(t *testing.T) {
 	db.Create(&testSMTPSender{OrgID: org, Name: "relay", Host: "smtp.x", FromEmail: "a@x.com", Pass: "supersecret"})
 
 	rec := do(srv, "GET", "/api/account/export", sess, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("export: got %d, want 200 (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	files := unzipTestArchive(t, rec.Body.Bytes())
 	for _, key := range []string{"metadata.json", "audit_logs.json"} {
 		if _, ok := files[key]; !ok {

@@ -23,24 +23,18 @@ func createTestUserAndOrg(t *testing.T, h *Handler) (string, uint) {
 		Email:        email,
 		PasswordHash: "pw",
 	}
-	if err := h.db.Create(&user).Error; err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	must(t, h.db.Create(&user).Error)
 	org := models.Org{
 		Name: "Test Org",
 		Slug: fmt.Sprintf("org-%d", time.Now().UnixNano()),
 	}
-	if err := h.db.Create(&org).Error; err != nil {
-		t.Fatalf("create org: %v", err)
-	}
+	must(t, h.db.Create(&org).Error)
 	member := models.OrgMember{
 		OrgID:  org.ID,
 		UserID: user.ID,
 		Role:   "owner",
 	}
-	if err := h.db.Create(&member).Error; err != nil {
-		t.Fatalf("create member: %v", err)
-	}
+	must(t, h.db.Create(&member).Error)
 
 	sessionToken := fmt.Sprintf("test-token-%d", time.Now().UnixNano())
 	sess := models.Session{
@@ -49,9 +43,7 @@ func createTestUserAndOrg(t *testing.T, h *Handler) (string, uint) {
 		Token:     models.HashToken(sessionToken),
 		ExpiresAt: time.Now().Add(24 * time.Hour),
 	}
-	if err := h.db.Create(&sess).Error; err != nil {
-		t.Fatalf("create session: %v", err)
-	}
+	must(t, h.db.Create(&sess).Error)
 
 	return sessionToken, org.ID
 }
@@ -71,11 +63,8 @@ func TestFiles_Upload_Precheck(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/files/upload", strings.NewReader(bodyJSON))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for empty MD5, got %d: %s", rec.Code, rec.Body.String())
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	bodyJSON = `{"md5": "short"}`
 	req = httptest.NewRequest("POST", "/api/files/upload", strings.NewReader(bodyJSON))
@@ -83,9 +72,7 @@ func TestFiles_Upload_Precheck(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for short MD5, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	unknownMD5 := "00000000000000000000000000000000"
 	bodyJSON = fmt.Sprintf(`{"md5": "%s", "name": "unknown.png"}`, unknownMD5)
@@ -94,9 +81,7 @@ func TestFiles_Upload_Precheck(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for unknown MD5, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	knownMD5 := "098f6bcd4621d373cade4e832627b4f6"
 	existingFile := models.File{
@@ -107,9 +92,7 @@ func TestFiles_Upload_Precheck(t *testing.T) {
 		MD5:         knownMD5,
 		Path:        "dedup/09/098f6bcd4621d373cade4e832627b4f6.png",
 	}
-	if err := h.db.Create(&existingFile).Error; err != nil {
-		t.Fatalf("create existing file: %v", err)
-	}
+	must(t, h.db.Create(&existingFile).Error)
 
 	bodyJSON = fmt.Sprintf(`{"md5": "%s", "name": "new-alias.png"}`, knownMD5)
 	req = httptest.NewRequest("POST", "/api/files/upload", strings.NewReader(bodyJSON))
@@ -117,14 +100,10 @@ func TestFiles_Upload_Precheck(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for precheck hit, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var resp UploadFileResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("unmarshal response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	if !resp.Deduplicated {
 		t.Error("expected Deduplicated=true for precheck hit")
 	}
@@ -145,9 +124,7 @@ func TestFiles_Upload_Precheck(t *testing.T) {
 		MD5:         crossOrgMD5,
 		Path:        "dedup/other-secret.txt",
 	}
-	if err := h.db.Create(&otherFile).Error; err != nil {
-		t.Fatalf("create other org file: %v", err)
-	}
+	must(t, h.db.Create(&otherFile).Error)
 	if _, _, _, _, err := storage.PutObjectByHash(context.Background(), strings.NewReader("hello world"), ".txt"); err != nil {
 		t.Fatalf("put object on disk: %v", err)
 	}
@@ -158,9 +135,7 @@ func TestFiles_Upload_Precheck(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for cross-tenant precheck, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 }
 
 func TestFiles_Upload_Multipart(t *testing.T) {
@@ -175,11 +150,8 @@ func TestFiles_Upload_Multipart(t *testing.T) {
 	h.SetStorage(storage)
 
 	req := httptest.NewRequest("POST", "/api/files/upload", strings.NewReader("dummy"))
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for unauthenticated upload, got %d", rec.Code)
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	content := []byte("unique-file-payload-for-upload-test-12345")
 	var body bytes.Buffer
@@ -197,14 +169,10 @@ func TestFiles_Upload_Multipart(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for upload, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var uploadResp UploadFileResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &uploadResp); err != nil {
-		t.Fatalf("unmarshal upload resp: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &uploadResp))
 	if uploadResp.Deduplicated {
 		t.Error("first upload should not be deduplicated")
 	}
@@ -231,14 +199,10 @@ func TestFiles_Upload_Multipart(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for dedup upload, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var dedupResp UploadFileResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &dedupResp); err != nil {
-		t.Fatalf("unmarshal dedup resp: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &dedupResp))
 	if !dedupResp.Deduplicated {
 		t.Error("expected second upload to be deduplicated")
 	}
@@ -260,13 +224,9 @@ func TestFiles_Upload_Multipart(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for md5 form hint hit, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var hintResp UploadFileResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &hintResp); err != nil {
-		t.Fatalf("unmarshal hint resp: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &hintResp))
 	if !hintResp.Deduplicated {
 		t.Error("expected hint upload to be deduplicated")
 	}
@@ -285,16 +245,11 @@ func TestFiles_Upload_RawStream(t *testing.T) {
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("X-File-Name", "stream.bin")
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for raw stream upload, got %d: %s", rec.Code, rec.Body.String())
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	var rawResp UploadFileResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &rawResp); err != nil {
-		t.Fatalf("unmarshal raw resp: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &rawResp))
 	if rawResp.File.Name != "stream.bin" {
 		t.Errorf("expected stream.bin, got %s", rawResp.File.Name)
 	}

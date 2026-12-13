@@ -45,12 +45,8 @@ func TestOrgIDForHostPrefersMostSpecificDomain(t *testing.T) {
 	h, _, db := newTestHandlerRaw(t)
 	const apexOrg, subOrg = uint(5101), uint(5102)
 
-	if err := db.Create(&models.OrgHost{OrgID: apexOrg, Host: "acme.com", Source: "test"}).Error; err != nil {
-		t.Fatalf("seed apex: %v", err)
-	}
-	if err := db.Create(&models.OrgHost{OrgID: subOrg, Host: "app.acme.com", Source: "test"}).Error; err != nil {
-		t.Fatalf("seed sub: %v", err)
-	}
+	must(t, db.Create(&models.OrgHost{OrgID: apexOrg, Host: "acme.com", Source: "test"}).Error)
+	must(t, db.Create(&models.OrgHost{OrgID: subOrg, Host: "app.acme.com", Source: "test"}).Error)
 
 	cases := map[string]uint{
 		"app.acme.com":      subOrg,
@@ -73,21 +69,15 @@ func TestOrgIDForHostRejectsAmbiguousOwners(t *testing.T) {
 	h, _, db := newTestHandlerRaw(t)
 
 	var indexes []string
-	if err := db.Raw("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'org_hosts' AND sql IS NOT NULL").Scan(&indexes).Error; err != nil {
-		t.Fatalf("list indexes: %v", err)
-	}
+	must(t, db.Raw("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'org_hosts' AND sql IS NOT NULL").Scan(&indexes).Error)
 	for _, name := range indexes {
-		if err := db.Exec("DROP INDEX IF EXISTS " + name).Error; err != nil {
-			t.Fatalf("drop index %s: %v", name, err)
-		}
+		must(t, db.Exec("DROP INDEX IF EXISTS "+name).Error)
 	}
 	for _, row := range []models.OrgHost{
 		{OrgID: 1, Host: "shared.example", Source: "test"},
 		{OrgID: 2, Host: "shared.example", Source: "test"},
 	} {
-		if err := db.Create(&row).Error; err != nil {
-			t.Fatalf("seed ambiguous host: %v", err)
-		}
+		must(t, db.Create(&row).Error)
 	}
 
 	if got := h.orgIDForHost("shared.example"); got != 0 {
@@ -102,12 +92,8 @@ func TestBrandingFallbackChain(t *testing.T) {
 	h, _, db := newTestHandlerRaw(t)
 	const org = uint(5201)
 
-	if err := db.Save(&models.Setting{Key: keyAppName, Value: "Instance Co"}).Error; err != nil {
-		t.Fatalf("seed instance name: %v", err)
-	}
-	if err := db.Save(&models.Setting{Key: keyBrandColor, Value: "#111111"}).Error; err != nil {
-		t.Fatalf("seed instance color: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyAppName, Value: "Instance Co"}).Error)
+	must(t, db.Save(&models.Setting{Key: keyBrandColor, Value: "#111111"}).Error)
 
 	if got := h.AppNameFor(0); got != "Instance Co" {
 		t.Errorf("AppNameFor(0) = %q, want the instance name", got)
@@ -116,9 +102,7 @@ func TestBrandingFallbackChain(t *testing.T) {
 		t.Errorf("workspace with no branding should inherit the instance name, got %q", got)
 	}
 
-	if err := h.SetWorkspaceSetting(org, keyAppName, "Acme Links"); err != nil {
-		t.Fatalf("set workspace name: %v", err)
-	}
+	must(t, h.SetWorkspaceSetting(org, keyAppName, "Acme Links"))
 	if got := h.AppNameFor(org); got != "Acme Links" {
 		t.Errorf("AppNameFor(org) = %q, want the workspace override", got)
 	}
@@ -139,30 +123,19 @@ func TestAuthConfigBrandsByHost(t *testing.T) {
 	srv, db := newTestHandler(t)
 	const org = uint(5301)
 
-	if err := db.Create(&models.OrgHost{OrgID: org, Host: "acme.com", Source: "test"}).Error; err != nil {
-		t.Fatalf("seed host: %v", err)
-	}
-	if err := db.Save(&models.Setting{Key: keyAppName, Value: "Octarq Cloud"}).Error; err != nil {
-		t.Fatalf("seed instance name: %v", err)
-	}
-	if err := db.Save(&models.WorkspaceSetting{OrgID: org, Key: keyAppName, Value: "Acme Links"}).Error; err != nil {
-		t.Fatalf("seed workspace name: %v", err)
-	}
+	must(t, db.Create(&models.OrgHost{OrgID: org, Host: "acme.com", Source: "test"}).Error)
+	must(t, db.Save(&models.Setting{Key: keyAppName, Value: "Octarq Cloud"}).Error)
+	must(t, db.Save(&models.WorkspaceSetting{OrgID: org, Key: keyAppName, Value: "Acme Links"}).Error)
 
 	appNameOn := func(host string) string {
 		req := httptest.NewRequest("GET", "/api/auth/config", nil)
 		req.Host = host
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("auth config on %s: got %d", host, rec.Code)
-		}
+		rec := serve(srv, req)
+		requireStatus(t, rec, http.StatusOK)
 		var body struct {
 			AppName string `json:"appName"`
 		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &body))
 		return body.AppName
 	}
 

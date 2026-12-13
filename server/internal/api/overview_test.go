@@ -28,9 +28,7 @@ func TestOverviewPluginAbsent(t *testing.T) {
 	gdb := newTestDB(t)
 
 	cipher := crypto.New(cfg.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{gdb}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{gdb}))
 	authMgr := auth.New(cfg, cipher).WithDB(gdb)
 	geoResolver, _ := geo.Open("")
 	taskQueue := testQueue()
@@ -45,20 +43,13 @@ func TestOverviewPluginAbsent(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/overview", nil)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, cookies)
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var res map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
-		t.Fatalf("invalid json output: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &res))
 
 	for _, absentKey := range []string{"mailboxes", "emails", "domains", "links", "includeBot"} {
 		if _, exists := res[absentKey]; exists {
@@ -81,9 +72,7 @@ func TestOverviewPluginDisabled(t *testing.T) {
 	gdb := newTestDB(t)
 
 	cipher := crypto.New(cfg.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{gdb}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{gdb}))
 	authMgr := auth.New(cfg, cipher).WithDB(gdb)
 	geoResolver, _ := geo.Open("")
 	taskQueue := testQueue()
@@ -105,25 +94,16 @@ func TestOverviewPluginDisabled(t *testing.T) {
 	srv := handler.Routes()
 	cookies := loginCookies(t, srv)
 
-	if err := gdb.Create(&models.PluginSetting{OrgID: 1, Plugin: "links", Enabled: false}).Error; err != nil {
-		t.Fatalf("create PluginSetting: %v", err)
-	}
+	must(t, gdb.Create(&models.PluginSetting{OrgID: 1, Plugin: "links", Enabled: false}).Error)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/overview", nil)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, cookies)
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var res map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
-		t.Fatalf("invalid json output: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &res))
 
 	for _, disabledKey := range []string{"links", "topLinks", "series", "totalClicks"} {
 		if _, exists := res[disabledKey]; exists {

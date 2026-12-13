@@ -34,9 +34,7 @@ func TestRemovedMemberLosesAccessImmediately(t *testing.T) {
 	}
 
 	rec := do(srv, "DELETE", "/api/org/members/"+strconv.FormatUint(uint64(memberUID), 10), ownerSession, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("remove member: got %d, want 200 (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var count int64
 	db.Model(&models.OrgMember{}).Where("org_id = ? AND user_id = ?", org, memberUID).Count(&count)
@@ -96,9 +94,7 @@ func TestRemovalLeavesOtherOrgSessionsIntact(t *testing.T) {
 	const orgA, orgB = uint(4201), uint(4202)
 
 	uid := seedOrgMember(t, db, orgA, "multi@x.com", "member")
-	if err := db.Create(&models.OrgMember{OrgID: orgB, UserID: uid, Role: "member"}).Error; err != nil {
-		t.Fatalf("second membership: %v", err)
-	}
+	must(t, db.Create(&models.OrgMember{OrgID: orgB, UserID: uid, Role: "member"}).Error)
 	sessionCookies(t, uid, orgA)
 	sessionCookies(t, uid, orgB)
 
@@ -133,9 +129,7 @@ func TestRoleChangeRevokesSessions(t *testing.T) {
 	}
 
 	rec := do(srv, "PATCH", "/api/org/members/"+strconv.FormatUint(uint64(memberUID), 10), ownerSession, `{"role":"member"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("demote member: got %d, want 200 (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var role string
 	db.Model(&models.OrgMember{}).Where("org_id = ? AND user_id = ?", org, memberUID).Pluck("role", &role)

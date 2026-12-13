@@ -54,12 +54,8 @@ func TestExportZip_ContainsOnlyCoreAndPluginData(t *testing.T) {
 	const orgA uint = 501
 	const orgB uint = 502
 
-	if err := db.Create(&models.Org{ID: orgA, Name: "Tenant Alpha", Slug: "tenant-a"}).Error; err != nil {
-		t.Fatalf("seed org A: %v", err)
-	}
-	if err := db.Create(&models.Org{ID: orgB, Name: "Tenant Beta", Slug: "tenant-b"}).Error; err != nil {
-		t.Fatalf("seed org B: %v", err)
-	}
+	must(t, db.Create(&models.Org{ID: orgA, Name: "Tenant Alpha", Slug: "tenant-a"}).Error)
+	must(t, db.Create(&models.Org{ID: orgB, Name: "Tenant Beta", Slug: "tenant-b"}).Error)
 
 	userA := seedOrgMember(t, db, orgA, "admin@tenant-a.com", "admin")
 	userB := seedOrgMember(t, db, orgB, "admin@tenant-b.com", "admin")
@@ -88,9 +84,7 @@ func TestExportZip_ContainsOnlyCoreAndPluginData(t *testing.T) {
 
 	cookiesA := sessionCookies(t, userA, orgA)
 	rec := do(srv, http.MethodGet, "/api/account/export", cookiesA, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("export request failed: code %d, body %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	if ct := rec.Header().Get("Content-Type"); ct != "application/zip" {
 		t.Errorf("Content-Type = %q, want application/zip", ct)
@@ -121,9 +115,7 @@ func TestExportZip_ContainsOnlyCoreAndPluginData(t *testing.T) {
 	}
 
 	var meta map[string]any
-	if err := json.Unmarshal(files["metadata.json"], &meta); err != nil {
-		t.Fatalf("unmarshal metadata.json: %v", err)
-	}
+	must(t, json.Unmarshal(files["metadata.json"], &meta))
 	if orgIDFloat, ok := meta["orgId"].(float64); !ok || uint(orgIDFloat) != orgA {
 		t.Errorf("metadata orgId = %v, want %d", meta["orgId"], orgA)
 	}
@@ -166,9 +158,7 @@ func TestExportZip_ContainsOnlyCoreAndPluginData(t *testing.T) {
 	}
 
 	var pluginPayload map[string]any
-	if err := json.Unmarshal(files["plugins/samplefeature.json"], &pluginPayload); err != nil {
-		t.Fatalf("unmarshal plugins/samplefeature.json: %v", err)
-	}
+	must(t, json.Unmarshal(files["plugins/samplefeature.json"], &pluginPayload))
 	if got, _ := pluginPayload["exportedOrgId"].(float64); uint(got) != orgA {
 		t.Errorf("plugin ExportFunc received orgID %v, want %d", pluginPayload["exportedOrgId"], orgA)
 	}
@@ -177,9 +167,7 @@ func TestExportZip_ContainsOnlyCoreAndPluginData(t *testing.T) {
 	}
 
 	var auditData []models.AuditLog
-	if err := json.Unmarshal(files["audit_logs.json"], &auditData); err != nil {
-		t.Fatalf("unmarshal audit_logs.json: %v", err)
-	}
+	must(t, json.Unmarshal(files["audit_logs.json"], &auditData))
 	hasDataExportAudit := false
 	for _, l := range auditData {
 		if l.OrgID != orgA {
@@ -212,9 +200,7 @@ func TestExportZip_ContainsOnlyCoreAndPluginData(t *testing.T) {
 		t.Fatalf("GenerateExportSignedURL failed: %v", err)
 	}
 	recSigned := do(srv, http.MethodGet, signedURL, nil, "")
-	if recSigned.Code != http.StatusOK {
-		t.Fatalf("signed token export status = %d, want 200 OK (%s)", recSigned.Code, recSigned.Body.String())
-	}
+	requireStatus(t, recSigned, http.StatusOK)
 	if ct := recSigned.Header().Get("Content-Type"); ct != "application/zip" {
 		t.Errorf("signed download Content-Type = %q, want application/zip", ct)
 	}

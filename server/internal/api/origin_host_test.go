@@ -29,13 +29,9 @@ func originTestServer(t *testing.T, hosts ...models.OrgHost) (http.Handler, *gor
 	})
 
 	for i := range hosts {
-		if err := db.Create(&hosts[i]).Error; err != nil {
-			t.Fatalf("seed host: %v", err)
-		}
+		must(t, db.Create(&hosts[i]).Error)
 	}
-	if err := db.Create(&models.User{Email: "victim@example.com", PasswordHash: "x"}).Error; err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
+	must(t, db.Create(&models.User{Email: "victim@example.com", PasswordHash: "x"}).Error)
 	return srv, db, &sent
 }
 
@@ -44,11 +40,8 @@ func forgot(t *testing.T, srv http.Handler, sent *[]string, host string) string 
 	req := httptest.NewRequest("POST", "/api/auth/forgot", strings.NewReader(`{"email":"victim@example.com"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Host = host
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("POST /api/auth/forgot with Host %q: got %d (%s)", host, rec.Code, rec.Body.String())
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 	if len(*sent) != 1 {
 		t.Fatalf("expected exactly 1 mail sent, got %d — the assertion below would be vacuous", len(*sent))
 	}
@@ -149,11 +142,8 @@ func TestSessionCookieSecureFollowsRequest(t *testing.T) {
 			if tc.tls {
 				req.TLS = &tls.ConnectionState{}
 			}
-			rec := httptest.NewRecorder()
-			srv.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("login: got %d (%s)", rec.Code, rec.Body.String())
-			}
+			rec := serve(srv, req)
+			requireStatus(t, rec, http.StatusOK)
 
 			cookies := rec.Result().Cookies()
 			if len(cookies) == 0 {

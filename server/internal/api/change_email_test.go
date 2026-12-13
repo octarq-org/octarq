@@ -13,19 +13,13 @@ func TestChangeEmailSuccess(t *testing.T) {
 	srv, db := newTestHandler(t)
 	cookies := registerUser(t, srv, db, "user1@example.com", "password123")
 
-	if err := db.Model(&models.User{}).Where("email = ?", "user1@example.com").Update("email_verified", true).Error; err != nil {
-		t.Fatalf("failed to update email_verified: %v", err)
-	}
+	must(t, db.Model(&models.User{}).Where("email = ?", "user1@example.com").Update("email_verified", true).Error)
 
 	rec := do(srv, "PUT", "/api/auth/email", cookies, `{"newEmail":"newuser1@example.com","currentPassword":"password123"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("change email: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var user models.User
-	if err := db.Where("email = ?", "newuser1@example.com").First(&user).Error; err != nil {
-		t.Fatalf("new email not found in DB: %v", err)
-	}
+	must(t, db.Where("email = ?", "newuser1@example.com").First(&user).Error)
 
 	if user.EmailVerified {
 		t.Fatal("expected EmailVerified to be false after email change, got true")
@@ -43,14 +37,10 @@ func TestChangeEmailWrongPassword(t *testing.T) {
 	cookies := registerUser(t, srv, db, "user2@example.com", "password123")
 
 	rec := do(srv, "PUT", "/api/auth/email", cookies, `{"newEmail":"newuser2@example.com","currentPassword":"wrongpassword"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for wrong password, got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	var user models.User
-	if err := db.Where("email = ?", "user2@example.com").First(&user).Error; err != nil {
-		t.Fatalf("original email should remain: %v", err)
-	}
+	must(t, db.Where("email = ?", "user2@example.com").First(&user).Error)
 }
 
 func TestChangeEmailConflict(t *testing.T) {
@@ -59,9 +49,7 @@ func TestChangeEmailConflict(t *testing.T) {
 	_ = registerUser(t, srv, db, "occupied@example.com", "password123")
 
 	rec := do(srv, "PUT", "/api/auth/email", cookies1, `{"newEmail":"occupied@example.com","currentPassword":"password123"}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("expected 409 conflict, got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusConflict)
 }
 
 func TestChangeEmailSSOUserRejected(t *testing.T) {
@@ -70,9 +58,7 @@ func TestChangeEmailSSOUserRejected(t *testing.T) {
 		Email:        "sso@example.com",
 		PasswordHash: "",
 	}
-	if err := db.Create(&ssoUser).Error; err != nil {
-		t.Fatalf("failed to create sso user: %v", err)
-	}
+	must(t, db.Create(&ssoUser).Error)
 
 	org := models.Org{Name: "sso-org", Slug: "sso-org"}
 	db.Create(&org)
@@ -91,9 +77,7 @@ func TestChangeEmailSSOUserRejected(t *testing.T) {
 func TestChangeEmailUnauthenticated(t *testing.T) {
 	srv, _ := newTestHandler(t)
 	rec := do(srv, "PUT", "/api/auth/email", nil, `{"newEmail":"unauth@example.com","currentPassword":"password123"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 unauthenticated, got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestChangeEmailInstanceAdminSuccess(t *testing.T) {
@@ -104,9 +88,7 @@ func TestChangeEmailInstanceAdminSuccess(t *testing.T) {
 		IsInstanceAdmin: true,
 		EmailVerified:   true,
 	}
-	if err := db.Create(&adminUser).Error; err != nil {
-		t.Fatalf("failed to create admin user: %v", err)
-	}
+	must(t, db.Create(&adminUser).Error)
 
 	org := models.Org{Name: "admin-org", Slug: "admin-org"}
 	db.Create(&org)
@@ -117,14 +99,10 @@ func TestChangeEmailInstanceAdminSuccess(t *testing.T) {
 	cookies := rec.Result().Cookies()
 
 	res := do(srv, "PUT", "/api/auth/email", cookies, `{"newEmail":"admin-new@example.com","currentPassword":"pw"}`)
-	if res.Code != http.StatusOK {
-		t.Fatalf("change email for instance admin: got %d (%s)", res.Code, res.Body.String())
-	}
+	requireStatus(t, res, http.StatusOK)
 
 	var user models.User
-	if err := db.Where("email = ?", "admin-new@example.com").First(&user).Error; err != nil {
-		t.Fatalf("new admin email not found in DB: %v", err)
-	}
+	must(t, db.Where("email = ?", "admin-new@example.com").First(&user).Error)
 	if user.ID != adminUser.ID {
 		t.Fatalf("user ID mismatch: got %d, want %d", user.ID, adminUser.ID)
 	}
@@ -138,9 +116,7 @@ func TestChangeEmailInstanceAdminWrongPassword(t *testing.T) {
 		IsInstanceAdmin: true,
 		EmailVerified:   true,
 	}
-	if err := db.Create(&adminUser).Error; err != nil {
-		t.Fatalf("failed to create admin user: %v", err)
-	}
+	must(t, db.Create(&adminUser).Error)
 
 	org := models.Org{Name: "admin-org", Slug: "admin-org"}
 	db.Create(&org)
@@ -162,43 +138,29 @@ func TestChangeEmailInstanceAdminLifecycle(t *testing.T) {
 	enableMail(t, db)
 
 	rec := do(srv, "POST", "/api/auth/login", nil, `{"email":"admin","password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin login: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	cookies := rec.Result().Cookies()
 
 	var adminUser models.User
-	if err := db.Where("email = ?", "admin").First(&adminUser).Error; err != nil {
-		t.Fatalf("admin user not found in DB: %v", err)
-	}
+	must(t, db.Where("email = ?", "admin").First(&adminUser).Error)
 	if !adminUser.IsInstanceAdmin {
 		t.Fatal("expected IsInstanceAdmin to be true")
 	}
 
 	rec = do(srv, "PUT", "/api/auth/email", cookies, `{"newEmail":"admin-v1@example.com","currentPassword":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("first change email: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "PUT", "/api/auth/email", cookies, `{"newEmail":"admin-v2@example.com","currentPassword":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("second change email: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "PUT", "/api/auth/email", cookies, `{"newEmail":"admin-v3@example.com","currentPassword":"wrongpassword"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for wrong admin password, got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "POST", "/api/auth/login", nil, `{"email":"admin-v2@example.com","password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("login with updated admin email failed: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "POST", "/api/auth/login", nil, `{"email":"admin","password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("login with original admin username failed: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var adminCount int64
 	db.Model(&models.User{}).Where("is_instance_admin = ?", true).Count(&adminCount)

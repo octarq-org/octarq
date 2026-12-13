@@ -17,9 +17,7 @@ func TestLogoutClearsCookie(t *testing.T) {
 	srv, _ := newTestHandler(t)
 	cookies := loginCookies(t, srv)
 	rec := do(srv, "POST", "/api/auth/logout", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("logout: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var cleared bool
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == "octarq_session" && (c.MaxAge < 0 || c.Value == "") {
@@ -36,9 +34,7 @@ func TestOrgSwitchAndMembers(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	rec := do(srv, "POST", "/api/orgs", cookies, `{"name":"Second Org"}`)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create org: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusCreated)
 	var org struct {
 		ID uint `json:"id"`
 	}
@@ -66,9 +62,7 @@ func TestTwoFADisableAndStatus(t *testing.T) {
 	}
 
 	rec := do(srv, "POST", "/api/auth/2fa/setup", cookies, `{"password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("setup: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var setup struct {
 		Secret    string `json:"secret"`
 		QRDataURI string `json:"qrDataUri"`
@@ -179,9 +173,7 @@ func TestWebhooksCRUD(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	rec := do(srv, "POST", "/api/webhooks", cookies, `{"name":"hook","url":"https://example.com/hook","events":"*"}`)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create webhook: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusCreated)
 	var wh struct {
 		ID uint `json:"id"`
 	}
@@ -215,18 +207,14 @@ func TestNotificationChannelTest(t *testing.T) {
 
 	body := `{"name":"ch","type":"webhook","config":"{\"url\":\"` + ts.URL + `\"}","enabled":true}`
 	rec := do(srv, "POST", "/api/notification-channels", cookies, body)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create channel: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusCreated)
 	var ch struct {
 		ID uint `json:"id"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &ch)
 
 	rec = do(srv, "POST", "/api/notification-channels/"+strconv.FormatUint(uint64(ch.ID), 10)+"/test", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("test channel: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	select {
 	case <-got:
 	default:

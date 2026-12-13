@@ -11,9 +11,7 @@ import (
 func switchTo(t *testing.T, srv http.Handler, cookies []*http.Cookie, orgID uint) []*http.Cookie {
 	t.Helper()
 	rec := do(srv, "POST", "/api/auth/switch-org", cookies, `{"orgId":`+itoa(orgID)+`}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("switch to org %d: got %d (%s)", orgID, rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	fresh := rec.Result().Cookies()
 	if len(fresh) == 0 {
 		t.Fatalf("switch to org %d returned no cookie: the session still points at the old org", orgID)
@@ -33,13 +31,9 @@ func TestPluginToggleDoesNotLeakAcrossWorkspaceSwitch(t *testing.T) {
 	const orgA, orgB = uint(911), uint(912)
 
 	u := models.User{Email: t.Name() + "+multi@x.com"}
-	if err := db.Create(&u).Error; err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	must(t, db.Create(&u).Error)
 	for _, org := range []uint{orgA, orgB} {
-		if err := db.Create(&models.OrgMember{OrgID: org, UserID: u.ID, Role: "owner"}).Error; err != nil {
-			t.Fatalf("membership in %d: %v", org, err)
-		}
+		must(t, db.Create(&models.OrgMember{OrgID: org, UserID: u.ID, Role: "owner"}).Error)
 	}
 
 	sess := sessionCookies(t, u.ID, orgA)
@@ -83,13 +77,9 @@ func TestMenusFollowWorkspaceSwitch(t *testing.T) {
 
 	const orgA, orgB = uint(913), uint(914)
 	u := models.User{Email: t.Name() + "+multi@x.com"}
-	if err := db.Create(&u).Error; err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	must(t, db.Create(&u).Error)
 	for _, org := range []uint{orgA, orgB} {
-		if err := db.Create(&models.OrgMember{OrgID: org, UserID: u.ID, Role: "owner"}).Error; err != nil {
-			t.Fatalf("membership in %d: %v", org, err)
-		}
+		must(t, db.Create(&models.OrgMember{OrgID: org, UserID: u.ID, Role: "owner"}).Error)
 	}
 
 	sess := sessionCookies(t, u.ID, orgA)
@@ -99,15 +89,11 @@ func TestMenusFollowWorkspaceSwitch(t *testing.T) {
 
 	hasDNS := func(cookies []*http.Cookie) bool {
 		rec := do(srv, "GET", "/api/menus", cookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("menus: got %d (%s)", rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		var menus []struct {
 			ID string `json:"id"`
 		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &menus); err != nil {
-			t.Fatalf("decode menus: %v (%s)", err, rec.Body.String())
-		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &menus))
 		for _, m := range menus {
 			if m.ID == "dns" || m.ID == "domains" {
 				return true

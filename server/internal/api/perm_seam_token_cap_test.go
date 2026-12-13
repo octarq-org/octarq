@@ -44,9 +44,7 @@ func TestSessionStillWidensThroughResolver(t *testing.T) {
 	seedMember(t, db, 202, "member")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/webhooks", nil)
-	for _, c := range sessionCookies(t, 202, 1) {
-		req.AddCookie(c)
-	}
+	addCookies(req, sessionCookies(t, 202, 1))
 	req, ok := h.auth.AuthenticateRequest(req)
 	if !ok {
 		t.Fatal("member session did not authenticate")
@@ -78,9 +76,7 @@ func TestRemovingMemberRevokesTheirTokens(t *testing.T) {
 	}
 
 	rec := do(srv, "DELETE", "/api/org/members/"+strconv.FormatUint(uint64(memberUID), 10), ownerSession, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("remove member: got %d, want 200 (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var count int64
 	db.Model(&models.Token{}).Where("user_id = ? AND owner_id = ?", memberUID, org).Count(&count)

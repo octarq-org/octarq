@@ -34,15 +34,11 @@ func TestRequireEmailVerificationDefaultOn(t *testing.T) {
 	if !h.requireEmailVerification() {
 		t.Fatal("absent setting: requireEmailVerification() = false, want true (default on)")
 	}
-	if err := db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "false"}).Error; err != nil {
-		t.Fatalf("set setting: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "false"}).Error)
 	if h.requireEmailVerification() {
 		t.Fatal("explicit \"false\": requireEmailVerification() = true, want false")
 	}
-	if err := db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error; err != nil {
-		t.Fatalf("set setting: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error)
 	if !h.requireEmailVerification() {
 		t.Fatal("explicit \"true\": requireEmailVerification() = false, want true")
 	}
@@ -60,9 +56,7 @@ func TestCORSOriginsSources(t *testing.T) {
 		t.Fatalf("env fallback: CORSOrigins() = %v", got)
 	}
 
-	if err := db.Save(&models.Setting{Key: keyPublicCORSOrigins, Value: "https://example.com"}).Error; err != nil {
-		t.Fatalf("set setting: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyPublicCORSOrigins, Value: "https://example.com"}).Error)
 	if got := h.CORSOrigins(); !reflect.DeepEqual(got, []string{"https://example.com"}) {
 		t.Fatalf("settings table must win over env: CORSOrigins() = %v", got)
 	}
@@ -74,14 +68,9 @@ func TestInstanceSettingsCORSRoundTrip(t *testing.T) {
 
 	do := func(method, body string) string {
 		req := httptest.NewRequest(method, "/api/instance-settings", strings.NewReader(body))
-		for _, c := range cookies {
-			req.AddCookie(c)
-		}
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s /api/instance-settings: got %d (%s)", method, rec.Code, rec.Body.String())
-		}
+		addCookies(req, cookies)
+		rec := serve(srv, req)
+		requireStatus(t, rec, http.StatusOK)
 		return rec.Body.String()
 	}
 
@@ -92,9 +81,7 @@ func TestInstanceSettingsCORSRoundTrip(t *testing.T) {
 	}
 
 	var raw models.Setting
-	if err := db.First(&raw, "key = ?", keyPublicCORSOrigins).Error; err != nil {
-		t.Fatalf("setting not persisted: %v", err)
-	}
+	must(t, db.First(&raw, "key = ?", keyPublicCORSOrigins).Error)
 	if raw.Value != "https://octarq.org\nhttps://app.octarq.org" {
 		t.Fatalf("persisted value = %q, want the normalized list form", raw.Value)
 	}

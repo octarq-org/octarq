@@ -13,11 +13,8 @@ import (
 
 func comprehensiveTestOverview(t *testing.T, srv http.Handler, cookies []*http.Cookie) {
 	req := httptest.NewRequest(http.MethodGet, "/api/overview", nil)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, cookies)
+	rec := serve(srv, req)
 	if rec.Code != http.StatusOK {
 		t.Errorf("overview failed: got %d", rec.Code)
 	}
@@ -25,11 +22,8 @@ func comprehensiveTestOverview(t *testing.T, srv http.Handler, cookies []*http.C
 
 func comprehensiveTestSettings(t *testing.T, srv http.Handler, cookies []*http.Cookie) {
 	req := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, cookies)
+	rec := serve(srv, req)
 	if rec.Code != http.StatusOK {
 		t.Errorf("get settings failed: got %d", rec.Code)
 	}
@@ -39,8 +33,7 @@ func comprehensiveTestSettings(t *testing.T, srv http.Handler, cookies []*http.C
 	for _, c := range cookies {
 		reqPut.AddCookie(c)
 	}
-	recPut := httptest.NewRecorder()
-	srv.ServeHTTP(recPut, reqPut)
+	recPut := serve(srv, reqPut)
 	if recPut.Code != http.StatusOK {
 		t.Errorf("put settings failed: got %d (%s)", recPut.Code, recPut.Body.String())
 	}
@@ -49,8 +42,7 @@ func comprehensiveTestSettings(t *testing.T, srv http.Handler, cookies []*http.C
 	for _, c := range cookies {
 		reqInst.AddCookie(c)
 	}
-	recInst := httptest.NewRecorder()
-	srv.ServeHTTP(recInst, reqInst)
+	recInst := serve(srv, reqInst)
 	if recInst.Code != http.StatusOK {
 		t.Errorf("get instance settings failed: got %d (%s)", recInst.Code, recInst.Body.String())
 	}
@@ -60,15 +52,13 @@ func comprehensiveTestSettings(t *testing.T, srv http.Handler, cookies []*http.C
 	for _, c := range cookies {
 		reqPutInst.AddCookie(c)
 	}
-	recPutInst := httptest.NewRecorder()
-	srv.ServeHTTP(recPutInst, reqPutInst)
+	recPutInst := serve(srv, reqPutInst)
 	if recPutInst.Code != http.StatusOK {
 		t.Errorf("put instance settings failed: got %d (%s)", recPutInst.Code, recPutInst.Body.String())
 	}
 
 	reqMcpUnauth := httptest.NewRequest(http.MethodGet, "/api/mcp/sse", nil)
-	recMcpUnauth := httptest.NewRecorder()
-	srv.ServeHTTP(recMcpUnauth, reqMcpUnauth)
+	recMcpUnauth := serve(srv, reqMcpUnauth)
 	if recMcpUnauth.Code != http.StatusUnauthorized {
 		t.Errorf("expected 401 for unauth mcp, got %d", recMcpUnauth.Code)
 	}
@@ -92,14 +82,9 @@ func comprehensiveTestSettings(t *testing.T, srv http.Handler, cookies []*http.C
 func comprehensiveTestNotificationChannels(t *testing.T, srv http.Handler, cookies []*http.Cookie) {
 	body := `{"name":"my-channel","type":"webhook","config":"{\"url\":\"http://localhost\"}","enabled":true}`
 	req := httptest.NewRequest(http.MethodPost, "/api/notification-channels", strings.NewReader(body))
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create notify ch failed: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	addCookies(req, cookies)
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusCreated)
 	var ch struct {
 		ID uint `json:"id"`
 	}
@@ -109,8 +94,7 @@ func comprehensiveTestNotificationChannels(t *testing.T, srv http.Handler, cooki
 	for _, c := range cookies {
 		reqList.AddCookie(c)
 	}
-	recList := httptest.NewRecorder()
-	srv.ServeHTTP(recList, reqList)
+	recList := serve(srv, reqList)
 	if recList.Code != http.StatusOK {
 		t.Errorf("list notify channels failed: got %d", recList.Code)
 	}
@@ -121,8 +105,7 @@ func comprehensiveTestNotificationChannels(t *testing.T, srv http.Handler, cooki
 	for _, c := range cookies {
 		reqUpdate.AddCookie(c)
 	}
-	recUpdate := httptest.NewRecorder()
-	srv.ServeHTTP(recUpdate, reqUpdate)
+	recUpdate := serve(srv, reqUpdate)
 	if recUpdate.Code != http.StatusOK {
 		t.Errorf("update notify ch failed: got %d (%s)", recUpdate.Code, recUpdate.Body.String())
 	}
@@ -132,8 +115,7 @@ func comprehensiveTestNotificationChannels(t *testing.T, srv http.Handler, cooki
 	for _, c := range cookies {
 		reqDelete.AddCookie(c)
 	}
-	recDelete := httptest.NewRecorder()
-	srv.ServeHTTP(recDelete, reqDelete)
+	recDelete := serve(srv, reqDelete)
 	if recDelete.Code != http.StatusOK {
 		t.Errorf("delete notify ch failed: got %d", recDelete.Code)
 	}

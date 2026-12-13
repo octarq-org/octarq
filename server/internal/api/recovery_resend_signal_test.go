@@ -12,9 +12,7 @@ import (
 func seedUser(t *testing.T, db *gorm.DB, email string, verified bool) {
 	t.Helper()
 	u := models.User{Email: email, EmailVerified: verified, PasswordHash: "x"}
-	if err := db.Create(&u).Error; err != nil {
-		t.Fatalf("seed user %s: %v", email, err)
-	}
+	must(t, db.Create(&u).Error)
 }
 
 func TestResendVerificationMailSignalAndAntiEnumeration(t *testing.T) {
@@ -59,9 +57,7 @@ func TestResendVerificationMailSignalAndAntiEnumeration(t *testing.T) {
 		}
 
 		var body ResendVerificationOutputBody
-		if err := json.Unmarshal(recUnverified.Body.Bytes(), &body); err != nil {
-			t.Fatalf("unmarshal response: %v", err)
-		}
+		must(t, json.Unmarshal(recUnverified.Body.Bytes(), &body))
 		if !body.OK {
 			t.Errorf("expected ok=true, got false")
 		}
@@ -92,9 +88,7 @@ func TestResendVerificationMailSignalAndAntiEnumeration(t *testing.T) {
 		if reg := do(srv, "POST", "/api/auth/register", nil, `{"email":"verified@withsmtp.com","password":"password123"}`); reg.Code != http.StatusOK {
 			t.Fatalf("register verified user: %d (%s)", reg.Code, reg.Body.String())
 		}
-		if err := db.Model(&models.User{}).Where("email = ?", "verified@withsmtp.com").Update("email_verified", true).Error; err != nil {
-			t.Fatalf("mark user verified: %v", err)
-		}
+		must(t, db.Model(&models.User{}).Where("email = ?", "verified@withsmtp.com").Update("email_verified", true).Error)
 
 		recUnknown := do(srv, "POST", "/api/auth/resend-verification", nil, `{"email":"unknown@withsmtp.com"}`)
 		recUnverified := do(srv, "POST", "/api/auth/resend-verification", nil, `{"email":"unverified@withsmtp.com"}`)
@@ -126,9 +120,7 @@ func TestResendVerificationMailSignalAndAntiEnumeration(t *testing.T) {
 		}
 
 		var body ResendVerificationOutputBody
-		if err := json.Unmarshal(recUnverified.Body.Bytes(), &body); err != nil {
-			t.Fatalf("unmarshal response: %v", err)
-		}
+		must(t, json.Unmarshal(recUnverified.Body.Bytes(), &body))
 		if !body.OK {
 			t.Errorf("expected ok=true, got false")
 		}
@@ -178,9 +170,7 @@ func TestResendVerificationMailSignalAndAntiEnumeration(t *testing.T) {
 		}
 
 		var body ResendVerificationOutputBody
-		if err := json.Unmarshal(recUnverified.Body.Bytes(), &body); err != nil {
-			t.Fatalf("unmarshal response: %v", err)
-		}
+		must(t, json.Unmarshal(recUnverified.Body.Bytes(), &body))
 		if !body.OK {
 			t.Errorf("expected ok=true, got false")
 		}

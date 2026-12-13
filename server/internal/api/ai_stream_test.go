@@ -74,9 +74,7 @@ func newAIStreamTestHandlerFull(t *testing.T, p llmprovider.Provider, src harnes
 	db := newTestDB(t)
 	cfg := &config.Config{AdminUser: "admin", AdminPassword: "pw", SecretKey: "secret"}
 	cipher := crypto.New(cfg.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{db}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{db}))
 	authMgr := auth.New(cfg, cipher).WithDB(db)
 	g, _ := geo.Open("")
 	h := New(cfg, db, cipher, authMgr, g, testQueue())
@@ -111,56 +109,34 @@ func TestAIChatStream_AuthRequired(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"hello"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 Unauthorized, got %d: %s", rec.Code, rec.Body.String())
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestAIChatStream_InvalidMethod(t *testing.T) {
 	srv, _ := newAIStreamTestHandler(t, &fakeStreamingLLM{})
 	req := httptest.NewRequest(http.MethodGet, "/api/ai/chat/stream", nil)
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("expected 405 Method Not Allowed, got %d", rec.Code)
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusMethodNotAllowed)
 }
 
 func TestAIChatStream_InvalidBody(t *testing.T) {
 	srv, _ := newAIStreamTestHandler(t, &fakeStreamingLLM{})
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(`{bad-json`))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 Bad Request, got %d", rec.Code)
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusBadRequest)
 }
 
 func TestAIChatStream_EmptyMessages(t *testing.T) {
 	srv, _ := newAIStreamTestHandler(t, &fakeStreamingLLM{})
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(`{"messages":[]}`))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 Bad Request, got %d", rec.Code)
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusBadRequest)
 }
 
 func TestAIChatStream_Unconfigured(t *testing.T) {
@@ -168,15 +144,9 @@ func TestAIChatStream_Unconfigured(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"hello"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 Bad Request for unconfigured LLM, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusBadRequest)
 }
 
 func aguiEvents(t *testing.T, body string) []map[string]any {
@@ -188,9 +158,7 @@ func aguiEvents(t *testing.T, body string) []map[string]any {
 			continue
 		}
 		var ev map[string]any
-		if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(line, "data:"))), &ev); err != nil {
-			t.Fatalf("bad AG-UI frame %q: %v", line, err)
-		}
+		must(t, json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(line, "data:"))), &ev))
 		events = append(events, ev)
 	}
 	return events
@@ -222,15 +190,9 @@ func TestAIChatStream_StreamingSuccess(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"Hi there"}],"thinking":true,"model":"fake-stream-model"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	ct := rec.Header().Get("Content-Type")
 	if !strings.Contains(ct, "text/event-stream") {
@@ -271,15 +233,9 @@ func TestAIChatStream_StreamError(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"Hi"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK (stream started), got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	events := aguiEvents(t, rec.Body.String())
 	errEvent, ok := findAGUI(events, "RUN_ERROR")
@@ -309,15 +265,9 @@ func TestAIChatStream_ToolStream(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"search for golang"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	events := aguiEvents(t, rec.Body.String())
 	started, ok := findAGUI(events, "TOOL_CALL_START")
@@ -356,9 +306,7 @@ func TestAIChatStream_RefusesUnsupportedRunInput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, _ := newAIStreamTestHandler(t, &fakeStreamingLLM{})
 			rec := do(srv, "POST", "/api/ai/chat/stream", sessionCookies(t, 1, 1), tc.body)
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d, want 400 (%s)", rec.Code, rec.Body.String())
-			}
+			requireStatus(t, rec, http.StatusBadRequest)
 			if !strings.Contains(rec.Body.String(), tc.want) {
 				t.Fatalf("body = %s, want %q", rec.Body.String(), tc.want)
 			}
@@ -370,9 +318,7 @@ func TestAIChatStream_EmptyRunInputIsAccepted(t *testing.T) {
 	srv, _ := newAIStreamTestHandler(t, &fakeStreamingLLM{texts: []string{"ok"}})
 	body := `{"threadId":"t-1","runId":"r-1","messages":[{"role":"user","content":"hi"}],"tools":[],"state":null,"context":[],"forwardedProps":{}}`
 	rec := do(srv, "POST", "/api/ai/chat/stream", sessionCookies(t, 1, 1), body)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	events := aguiEvents(t, rec.Body.String())
 	if len(events) == 0 || events[0]["type"] != "RUN_STARTED" {
 		t.Fatalf("first event = %v, want RUN_STARTED", events)
@@ -399,12 +345,8 @@ func TestAIChatStream_ClientCancellation(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"Hi"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body)).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
+	addCookies(req, sessionCookies(t, 1, 1))
+	serve(srv, req)
 }
 
 func TestAIChatStream_IgnoresClientSystemPrompt(t *testing.T) {
@@ -420,15 +362,9 @@ func TestAIChatStream_IgnoresClientSystemPrompt(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"Hi"}],"system":"malicious system jailbreak"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	if strings.Contains(fake.lastReq.System, "malicious system jailbreak") {
 		t.Fatalf("expected client system prompt to be ignored, got %q", fake.lastReq.System)
@@ -445,14 +381,9 @@ func TestAIChatStream_WireFraming(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream",
 		strings.NewReader(`{"threadId":"thread-wire","runId":"run-wire","messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	body := rec.Body.String()
 	if !strings.HasSuffix(body, "\n\n") {
@@ -480,9 +411,7 @@ func TestAIChatStream_WireFraming(t *testing.T) {
 		}
 		raw := strings.TrimPrefix(lines[0], "data: ")
 		var ev map[string]any
-		if err := json.Unmarshal([]byte(raw), &ev); err != nil {
-			t.Fatalf("frame %q is not JSON: %v", frame, err)
-		}
+		must(t, json.Unmarshal([]byte(raw), &ev))
 		typ, _ := ev["type"].(string)
 		if typ == "" {
 			t.Fatalf("frame has no type: %q", frame)
@@ -567,18 +496,13 @@ func TestAIChatStream_SpendBillingAndRefusals(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream",
 			strings.NewReader(`{"accountId":"acc-1","messages":[{"role":"user","content":"hi"}]}`))
 		req.Header.Set("Content-Type", "application/json")
-		for _, c := range cookies {
-			req.AddCookie(c)
-		}
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
+		addCookies(req, cookies)
+		rec := serve(srv, req)
 		return rec
 	}
 
 	memberCookies := sessionCookies(t, 2, 1)
-	if err := db.Exec(`UPDATE org_members SET role = 'member' WHERE org_id = 1 AND user_id = 2`).Error; err != nil {
-		t.Fatalf("demote member: %v", err)
-	}
+	must(t, db.Exec(`UPDATE org_members SET role = 'member' WHERE org_id = 1 AND user_id = 2`).Error)
 	if rec := postAccountTurn(memberCookies); rec.Code != http.StatusForbidden {
 		t.Fatalf("non-admin accountId turn status = %d, want 403", rec.Code)
 	}

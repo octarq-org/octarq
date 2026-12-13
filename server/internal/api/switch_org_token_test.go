@@ -13,8 +13,7 @@ func bearerJSON(srv http.Handler, method, path, raw, body string) *httptest.Resp
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+raw)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 	return rec
 }
 
@@ -34,18 +33,14 @@ func TestSwitchOrgRefusesBearerToken(t *testing.T) {
 	const raw = "oct_switchorgcappedtoken000000000001"
 
 	seedMember(t, db, uid, "owner")
-	if err := db.Create(&models.OrgMember{OrgID: 2, UserID: uid, Role: "owner"}).Error; err != nil {
-		t.Fatalf("seed second membership: %v", err)
-	}
+	must(t, db.Create(&models.OrgMember{OrgID: 2, UserID: uid, Role: "owner"}).Error)
 	seedToken(t, db, raw, uid, "member")
 
 	rec := bearerJSON(srv, "POST", "/api/auth/switch-org", raw, `{"orgId":2}`)
 	if rec.Code == http.StatusOK {
 		t.Fatalf("bearer switch-org succeeded: got 200 (%s), want a 4xx refusal", rec.Body.String())
 	}
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("bearer switch-org: got %d (%s), want 403", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 	if n := sessionCookieCount(rec); n != 0 {
 		t.Fatalf("bearer switch-org minted %d session cookie(s) — a capped token just became an uncapped session", n)
 	}
@@ -61,15 +56,11 @@ func TestSwitchOrgStillWorksForSessionCaller(t *testing.T) {
 	srv, db := newTestHandler(t)
 	const orgID = uint(1)
 	uid := seedOrgMember(t, db, orgID, "switcher@example.com", "owner")
-	if err := db.Create(&models.OrgMember{OrgID: 2, UserID: uid, Role: "owner"}).Error; err != nil {
-		t.Fatalf("seed second membership: %v", err)
-	}
+	must(t, db.Create(&models.OrgMember{OrgID: 2, UserID: uid, Role: "owner"}).Error)
 	cookies := sessionCookies(t, uid, orgID)
 
 	rec := do(srv, "POST", "/api/auth/switch-org", cookies, `{"orgId":2}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("cookie switch-org: got %d (%s), want 200", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if n := sessionCookieCount(rec); n == 0 {
 		t.Fatal("cookie switch-org returned no re-issued session cookie")
 	}

@@ -11,12 +11,9 @@ func TestInstanceBuildRequiresAuth(t *testing.T) {
 	_, srv, _ := newTestHandlerRaw(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/instance/build", nil)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated GET /api/instance/build: expected 401, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestInstanceBuildNotPublicPinned(t *testing.T) {
@@ -36,34 +33,22 @@ func TestInstanceBuildRequiresInstanceAdmin(t *testing.T) {
 	const org = uint(101)
 	memberUID := seedOrgMember(t, db, org, "member@x.com", "member")
 	req := httptest.NewRequest(http.MethodGet, "/api/instance/build", nil)
-	for _, c := range sessionCookies(t, memberUID, org) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member GET /api/instance/build: expected 403, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, memberUID, org))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusForbidden)
 }
 
 func TestInstanceBuildAuthenticated(t *testing.T) {
 	_, srv, _ := newTestHandlerRaw(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/instance/build", nil)
-	for _, c := range loginCookies(t, srv) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, loginCookies(t, srv))
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("authenticated GET /api/instance/build: expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var res map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
-		t.Fatalf("invalid json output: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &res))
 	for _, k := range []string{"version", "commit", "builtAt"} {
 		v, ok := res[k].(string)
 		if !ok || v == "" {

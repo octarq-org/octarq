@@ -33,15 +33,11 @@ func (runbooks) Describe() plugin.Info                 { return plugin.Info{Titl
 func menuIDs(t *testing.T, srv http.Handler, cookies []*http.Cookie) map[string]bool {
 	t.Helper()
 	rec := do(srv, "GET", "/api/menus", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list menus: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var menus []struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &menus); err != nil {
-		t.Fatalf("decode menus: %v (%s)", err, rec.Body.String())
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &menus))
 	out := make(map[string]bool, len(menus))
 	for _, m := range menus {
 		out[m.ID] = true
@@ -86,9 +82,7 @@ func TestThePluginManagerShowsAPageOnItsOwnersCard(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	rec := do(srv, "GET", "/api/plugins", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list features: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var body struct {
 		Plugins []struct {
 			Key   string `json:"key"`
@@ -97,9 +91,7 @@ func TestThePluginManagerShowsAPageOnItsOwnersCard(t *testing.T) {
 			} `json:"menus"`
 		} `json:"plugins"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode features: %v (%s)", err, rec.Body.String())
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	feats := body.Plugins
 
 	paths := map[string][]string{}

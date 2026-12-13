@@ -19,8 +19,7 @@ func postLoginFrom(t *testing.T, srv http.Handler, ip, email, password string) *
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", ip)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 	return rec
 }
 
@@ -33,21 +32,15 @@ func TestLoginLimiterCountsFailuresForTheAccountAcrossAddresses(t *testing.T) {
 	for _, ip := range []string{"198.51.100.1", "198.51.100.2"} {
 		for n := 1; n <= 5; n++ {
 			rec := postLoginFrom(t, srv, ip, victim, "wrong-password")
-			if rec.Code != http.StatusUnauthorized {
-				t.Fatalf("attempt %d from %s: want 401, got %d: %s", n, ip, rec.Code, rec.Body.String())
-			}
+			requireStatus(t, rec, http.StatusUnauthorized)
 		}
 	}
 
 	rec := postLoginFrom(t, srv, "198.51.100.3", victim, "wrong-password")
-	if rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("want 429 for the exhausted account, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusTooManyRequests)
 
 	rec = postLoginFrom(t, srv, "198.51.100.3", "other@example.com", "wrong-password")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("want 401 for a different account, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestLoginAllowedIgnoresABlankAccountKey(t *testing.T) {

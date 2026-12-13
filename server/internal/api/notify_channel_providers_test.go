@@ -73,9 +73,7 @@ func TestNotificationChannelTypes_FilteringAndSecrets(t *testing.T) {
 	db.Create(&models.PluginSetting{OrgID: 2, Plugin: "mocknotify", Enabled: false})
 
 	rec1 := do(srv, http.MethodGet, "/api/notification-channel-types", org1Cookies, "")
-	if rec1.Code != http.StatusOK {
-		t.Fatalf("org1 channel types failed: %d — %s", rec1.Code, rec1.Body.String())
-	}
+	requireStatus(t, rec1, http.StatusOK)
 	var types1 []NotificationChannelType
 	json.Unmarshal(rec1.Body.Bytes(), &types1)
 
@@ -93,9 +91,7 @@ func TestNotificationChannelTypes_FilteringAndSecrets(t *testing.T) {
 	}
 
 	rec2 := do(srv, http.MethodGet, "/api/notification-channel-types", org2Cookies, "")
-	if rec2.Code != http.StatusOK {
-		t.Fatalf("org2 channel types failed: %d — %s", rec2.Code, rec2.Body.String())
-	}
+	requireStatus(t, rec2, http.StatusOK)
 	var types2 []NotificationChannelType
 	json.Unmarshal(rec2.Body.Bytes(), &types2)
 
@@ -111,9 +107,7 @@ func TestNotificationChannelTypes_FilteringAndSecrets(t *testing.T) {
 
 	createBody := `{"name":"My Mock Channel","type":"mocknotify","config":"{\"secretKey\":\"super-secret-123\",\"targetUrl\":\"https://example.com/hook\"}"}`
 	recCreate := do(srv, http.MethodPost, "/api/notification-channels", org1Cookies, createBody)
-	if recCreate.Code != http.StatusCreated {
-		t.Fatalf("create plugin channel failed: %d — %s", recCreate.Code, recCreate.Body.String())
-	}
+	requireStatus(t, recCreate, http.StatusCreated)
 	var created models.NotificationChannel
 	json.Unmarshal(recCreate.Body.Bytes(), &created)
 	if created.ID == 0 || created.Type != "mocknotify" {

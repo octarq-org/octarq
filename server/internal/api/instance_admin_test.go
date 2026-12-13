@@ -35,19 +35,13 @@ func TestInstanceAdminBoundToConfiguredAdmin_NotOrg1(t *testing.T) {
 	h, db := newHandlerForAdminTest(t)
 
 	attacker := models.User{Email: "attacker@evil.example", PasswordHash: "x"}
-	if err := db.Create(&attacker).Error; err != nil {
-		t.Fatalf("create attacker: %v", err)
-	}
+	must(t, db.Create(&attacker).Error)
 	attackerOrg := models.Org{Name: "attacker", Slug: "attacker", InboundToken: "t1"}
-	if err := db.Create(&attackerOrg).Error; err != nil {
-		t.Fatalf("create attacker org: %v", err)
-	}
+	must(t, db.Create(&attackerOrg).Error)
 	if attackerOrg.ID != 1 {
 		t.Fatalf("expected attacker org to be org 1 (first insert), got %d", attackerOrg.ID)
 	}
-	if err := db.Create(&models.OrgMember{OrgID: attackerOrg.ID, UserID: attacker.ID, Role: "owner"}).Error; err != nil {
-		t.Fatalf("create attacker membership: %v", err)
-	}
+	must(t, db.Create(&models.OrgMember{OrgID: attackerOrg.ID, UserID: attacker.ID, Role: "owner"}).Error)
 
 	if isInstanceAdminFor(t, h, attacker.ID) {
 		t.Fatal("attacker who registered first (owner of org 1) must NOT be instance admin")
@@ -102,9 +96,7 @@ func TestInstanceAdminEnvHasVerifiedEmail(t *testing.T) {
 		t.Fatalf("configured admin credential should authenticate: %v", err)
 	}
 	var user models.User
-	if err := db.First(&user, uid).Error; err != nil {
-		t.Fatalf("find admin: %v", err)
-	}
+	must(t, db.First(&user, uid).Error)
 	if !user.EmailVerified {
 		t.Fatal("env created instance admin must have EmailVerified = true")
 	}
@@ -119,9 +111,7 @@ func TestInstanceAdminEmailVerifiedCorrectionOnBootstrapAndLogin(t *testing.T) {
 		IsInstanceAdmin: true,
 		EmailVerified:   false,
 	}
-	if err := db.Create(&adminUser).Error; err != nil {
-		t.Fatalf("create unverified admin: %v", err)
-	}
+	must(t, db.Create(&adminUser).Error)
 
 	uid := h.bootstrapUserID("admin", 1)
 	if uid != adminUser.ID {
@@ -129,9 +119,7 @@ func TestInstanceAdminEmailVerifiedCorrectionOnBootstrapAndLogin(t *testing.T) {
 	}
 
 	var user models.User
-	if err := db.First(&user, adminUser.ID).Error; err != nil {
-		t.Fatalf("find user: %v", err)
-	}
+	must(t, db.First(&user, adminUser.ID).Error)
 	if !user.EmailVerified {
 		t.Fatal("bootstrapUserID should have auto-corrected EmailVerified to true")
 	}
@@ -139,13 +127,9 @@ func TestInstanceAdminEmailVerifiedCorrectionOnBootstrapAndLogin(t *testing.T) {
 	db.Model(&user).Update("email_verified", false)
 
 	rec := do(srv, "POST", "/api/auth/login", nil, `{"email":"admin","password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin login failed: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
-	if err := db.First(&user, adminUser.ID).Error; err != nil {
-		t.Fatalf("find user after login: %v", err)
-	}
+	must(t, db.First(&user, adminUser.ID).Error)
 	if !user.EmailVerified {
 		t.Fatal("login should have auto-corrected EmailVerified to true for instance admin")
 	}

@@ -36,23 +36,16 @@ func TestFiles_EdgeCases(t *testing.T) {
 		MD5:         "11112222333344445555666677778888",
 		Path:        "dedup/11/default.txt",
 	}
-	if err := h.db.Create(&f1).Error; err != nil {
-		t.Fatalf("create f1: %v", err)
-	}
+	must(t, h.db.Create(&f1).Error)
 
 	precheckReq := `{"md5": "11112222333344445555666677778888"}`
 	req := httptest.NewRequest("POST", "/api/files/upload", strings.NewReader(precheckReq))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 	var precheckResp UploadFileResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &precheckResp); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &precheckResp))
 	if precheckResp.File.Name != "default-name.txt" || precheckResp.File.ContentType != "text/plain" {
 		t.Errorf("expected inherited name/ct, got %s / %s", precheckResp.File.Name, precheckResp.File.ContentType)
 	}
@@ -62,9 +55,7 @@ func TestFiles_EdgeCases(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for invalid json, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	var bodyEmpty bytes.Buffer
 	writerEmpty := multipart.NewWriter(&bodyEmpty)
@@ -75,9 +66,7 @@ func TestFiles_EdgeCases(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for multipart missing file, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	var bodyUnknownMD5 bytes.Buffer
 	writerUnknown := multipart.NewWriter(&bodyUnknownMD5)
@@ -88,9 +77,7 @@ func TestFiles_EdgeCases(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for multipart unknown MD5 without file, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	fMissing := models.File{
 		OrgID:       orgID,
@@ -100,31 +87,23 @@ func TestFiles_EdgeCases(t *testing.T) {
 		MD5:         "abcdabcdabcdabcdabcdabcdabcdabcd",
 		Path:        "nonexistent/path/on/disk.bin",
 	}
-	if err := h.db.Create(&fMissing).Error; err != nil {
-		t.Fatalf("create fMissing: %v", err)
-	}
+	must(t, h.db.Create(&fMissing).Error)
 	req = httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d/download", fMissing.ID), nil)
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for missing storage object, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	req = httptest.NewRequest("POST", "/api/files/temp-token", strings.NewReader(`{"file_id": 1}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	req = httptest.NewRequest("GET", "/api/files/1", nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	var bodyHintNoName bytes.Buffer
 	writerHintNoName := multipart.NewWriter(&bodyHintNoName)
@@ -135,17 +114,13 @@ func TestFiles_EdgeCases(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	req = httptest.NewRequest("POST", "/api/files/upload", strings.NewReader("raw stream test"))
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for raw stream without headers, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var bodyEmptyName bytes.Buffer
 	writerEmptyName := multipart.NewWriter(&bodyEmptyName)
@@ -160,9 +135,7 @@ func TestFiles_EdgeCases(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for blob.bin multipart, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	h.SetStorage(nil)
 	req = httptest.NewRequest("POST", "/api/files/upload", strings.NewReader(`{"md5": "11112222333344445555666677778888"}`))
@@ -170,26 +143,20 @@ func TestFiles_EdgeCases(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("expected 500 when storage nil, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusInternalServerError)
 
 	req = httptest.NewRequest("POST", "/api/files/temp-token", strings.NewReader(fmt.Sprintf(`{"file_id": %d}`, f1.ID)))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("expected 500 when storage nil, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusInternalServerError)
 
 	req = httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d/download", f1.ID), nil)
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: token})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("expected 500 when storage nil, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusInternalServerError)
 }
 
 func TestFiles_DirectSafeguards(t *testing.T) {

@@ -47,24 +47,16 @@ func TestNotificationChannelsHTTPFlow(t *testing.T) {
 	memberCookies := sessionCookies(t, memberUser.ID, 1)
 
 	rec := do(srv, "GET", "/api/notification-channel-types", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth list types: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/notification-channel-types", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("auth list types: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "POST", "/api/notification-channels", adminCookies, `{"name":"","type":""}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("create channel empty fields: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "POST", "/api/notification-channels", memberCookies, `{"name":"Webhook","type":"webhook"}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member create channel: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "POST", "/api/notification-channels", adminCookies, `{
 		"name": "Dev Ops Slack",
@@ -76,21 +68,15 @@ func TestNotificationChannelsHTTPFlow(t *testing.T) {
 		t.Fatalf("admin create channel: got %d (%s)", rec.Code, rec.Body.String())
 	}
 	var created models.NotificationChannel
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatalf("unmarshal created channel: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &created))
 	if created.Name != "Dev Ops Slack" || created.Type != "webhook" {
 		t.Errorf("created channel mismatch: %+v", created)
 	}
 
 	rec = do(srv, "GET", "/api/notification-channels", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list channels: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var channels []models.NotificationChannel
-	if err := json.Unmarshal(rec.Body.Bytes(), &channels); err != nil {
-		t.Fatalf("unmarshal channels: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &channels))
 	if len(channels) != 1 {
 		t.Fatalf("got %d channels, want 1", len(channels))
 	}
@@ -102,9 +88,7 @@ func TestNotificationChannelsHTTPFlow(t *testing.T) {
 		"name": "Updated Slack",
 		"config": "{\"webhook_url\":\"https://hooks.slack.com/services/456\",\"token\":\"[REDACTED]\"}"
 	}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update channel with [REDACTED]: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var updated models.NotificationChannel
 	db.First(&updated, created.ID)
@@ -123,15 +107,11 @@ func TestNotificationChannelsHTTPFlow(t *testing.T) {
 		"type": "slack",
 		"config": "{\"channel\":\"#ops\",\"bot_token\":\"xoxb-rotated\"}"
 	}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update channel with new secret: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "PUT", fmt.Sprintf("/api/notification-channels/%d", created.ID), adminCookies, `{
 		"config": "{\"channel\":\"#ops-plain\"}"
 	}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update channel clearing secret: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	db.First(&updated, created.ID)
 	if updated.VaultItemID != 0 {
 		t.Fatalf("expected VaultItemID cleared when secret removed, got %d", updated.VaultItemID)
@@ -139,40 +119,26 @@ func TestNotificationChannelsHTTPFlow(t *testing.T) {
 	rec = do(srv, "PUT", fmt.Sprintf("/api/notification-channels/%d", created.ID), adminCookies, `{
 		"config": "{\"channel\":\"#ops-resecret\",\"bot_token\":\"xoxb-new\"}"
 	}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update channel re-adding secret: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "PUT", fmt.Sprintf("/api/notification-channels/%d", created.ID), adminCookies, `{
 		"config": "not-json"
 	}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("update channel invalid JSON: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "PUT", "/api/notification-channels/999999", adminCookies, `{"name":"test"}`)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("update nonexistent channel: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/notification-channels/%d", created.ID), nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth delete channel: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/notification-channels/%d", created.ID), memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member delete channel: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "DELETE", "/api/notification-channels/999999", adminCookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("delete nonexistent channel: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/notification-channels/%d", created.ID), adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("delete channel: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var count int64
 	db.Model(&models.NotificationChannel{}).Where("id = ?", created.ID).Count(&count)
 	if count != 0 {
@@ -180,19 +146,13 @@ func TestNotificationChannelsHTTPFlow(t *testing.T) {
 	}
 
 	rec = do(srv, "POST", "/api/notification-channels/999999/test", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth test channel: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "POST", "/api/notification-channels/999999/test", memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member test channel: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "POST", "/api/notification-channels/999999/test", adminCookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("test nonexistent channel: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	ctx := context.Background()
 	if _, err := h.listNotificationChannelTypes(ctx, &ListNotificationChannelTypesInput{Ctx: nil}); err == nil {

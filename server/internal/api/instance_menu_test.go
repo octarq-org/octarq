@@ -55,13 +55,9 @@ func TestInstanceMenusServedToInstanceAdmin(t *testing.T) {
 	})
 
 	rec := do(srv, "GET", "/api/instance/menus", loginCookies(t, srv), "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("instance admin: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var out []MenuItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &out))
 	var found bool
 	for _, m := range out {
 		if m.ID == "hello-instance" && m.Path == "/hello" {
@@ -84,13 +80,9 @@ func TestInstanceMenusScopeIsolation(t *testing.T) {
 	})
 
 	rec := do(srv, "GET", "/api/instance/menus", loginCookies(t, srv), "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("instance admin: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var instanceMenus []MenuItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &instanceMenus); err != nil {
-		t.Fatalf("decode instance menus: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &instanceMenus))
 	for _, m := range instanceMenus {
 		if m.Path == "/tenant-only" {
 			t.Errorf("instance menus leaked a tenant page: %+v", m)
@@ -100,13 +92,9 @@ func TestInstanceMenusScopeIsolation(t *testing.T) {
 	const org = uint(905)
 	ownerUID := seedOrgMember(t, db, org, "owner@x.com", "owner")
 	rec = do(srv, "GET", "/api/menus", sessionCookies(t, ownerUID, org), "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("org owner reading /api/menus: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var tenantMenus []MenuItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &tenantMenus); err != nil {
-		t.Fatalf("decode tenant menus: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &tenantMenus))
 	var sawTenant bool
 	for _, m := range tenantMenus {
 		if m.Path == "/instance-only" {
@@ -135,13 +123,9 @@ func TestInstanceMenusSortedOrder(t *testing.T) {
 	})
 
 	rec := do(srv, "GET", "/api/instance/menus", loginCookies(t, srv), "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("instance admin: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var out []MenuItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &out))
 	var ids []string
 	for _, m := range out {
 		ids = append(ids, m.ID)

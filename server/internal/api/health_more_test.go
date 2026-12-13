@@ -15,23 +15,18 @@ func TestHealthAndSubsystems(t *testing.T) {
 	h, srv, db := newTestHandlerRaw(t)
 
 	rec := do(srv, "GET", "/api/status", nil, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/status: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	db.Create(&testSMTPSender{Host: "smtp.example.com", Port: 587, OrgID: 1})
 	rec = do(srv, "GET", "/api/status", nil, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/status with smtp: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	h.statusLimiter = mustRateLimiter(t, "", "status", 2, time.Minute)
 	h.statusLimiter.recordFailure("192.0.2.1")
 	h.statusLimiter.recordFailure("192.0.2.1")
 	req := httptest.NewRequest("GET", "/api/status", nil)
 	req.RemoteAddr = "192.0.2.1:1234"
-	rec2 := httptest.NewRecorder()
-	srv.ServeHTTP(rec2, req)
+	rec2 := serve(srv, req)
 	if rec2.Code != http.StatusTooManyRequests {
 		t.Errorf("expected 429 for rate-limited status, got %d", rec2.Code)
 	}

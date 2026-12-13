@@ -36,12 +36,9 @@ func TestStatusEndpoint(t *testing.T) {
 	_, srv := newTestStatusHandler(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/status: got status %d want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var resp struct {
 		Overall    string `json:"overall"`
@@ -52,9 +49,7 @@ func TestStatusEndpoint(t *testing.T) {
 		Time string `json:"time"`
 	}
 
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("failed to decode status response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 
 	if resp.Overall == "" {
 		t.Errorf("expected overall status to be set")
@@ -95,18 +90,12 @@ func TestStatusEndpointRateLimiting(t *testing.T) {
 
 	for i := 0; i < 2; i++ {
 		req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("request %d: expected 200, got %d", i+1, rec.Code)
-		}
+		rec := serve(srv, req)
+		requireStatus(t, rec, http.StatusOK)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("expected status 429 on rate limit exceeded, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusTooManyRequests)
 }

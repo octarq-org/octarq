@@ -26,9 +26,7 @@ func newRealtimeStreamTestHandler(t *testing.T) (http.Handler, *gorm.DB) {
 
 	cfg := &config.Config{AdminUser: "admin", AdminPassword: "pw", SecretKey: "secret"}
 	cipher := crypto.New(cfg.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{db}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{db}))
 	authMgr := auth.New(cfg, cipher).WithDB(db)
 	g, _ := geo.Open("")
 	h := New(cfg, db, cipher, authMgr, g, testQueue())
@@ -39,40 +37,24 @@ func newRealtimeStreamTestHandler(t *testing.T) (http.Handler, *gorm.DB) {
 func TestRealtimeStream_AuthRequired(t *testing.T) {
 	srv, _ := newRealtimeStreamTestHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/realtime/stream", nil)
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 Unauthorized, got %d: %s", rec.Code, rec.Body.String())
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestRealtimeStream_InvalidMethod(t *testing.T) {
 	srv, _ := newRealtimeStreamTestHandler(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/realtime/stream", nil)
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("expected 405 Method Not Allowed, got %d", rec.Code)
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusMethodNotAllowed)
 }
 
 func TestRealtimeStream_RequireOrg(t *testing.T) {
 	srv, _ := newRealtimeStreamTestHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/realtime/stream", nil)
-	for _, c := range sessionCookies(t, 1, 0) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 Unauthorized for zero org, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 0))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestRealtimeStream_StreamingSuccessAndIsolation(t *testing.T) {
@@ -81,9 +63,7 @@ func TestRealtimeStream_StreamingSuccessAndIsolation(t *testing.T) {
 	defer cancel()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/realtime/stream", nil).WithContext(ctx)
-	for _, c := range sessionCookies(t, 1, 100) {
-		req.AddCookie(c)
-	}
+	addCookies(req, sessionCookies(t, 1, 100))
 
 	buf := newSafeBuffer()
 	rec := &safeTestRecorder{
@@ -97,12 +77,8 @@ func TestRealtimeStream_StreamingSuccessAndIsolation(t *testing.T) {
 		srv.ServeHTTP(rec, req)
 	}()
 
-	if err := buf.waitForString("event: connected", 3*time.Second); err != nil {
-		t.Fatalf("wait for connected: %v", err)
-	}
-	if err := buf.waitForString(`data: {"orgId":100}`, 3*time.Second); err != nil {
-		t.Fatalf("wait for orgId 100: %v", err)
-	}
+	must(t, buf.waitForString("event: connected", 3*time.Second))
+	must(t, buf.waitForString(`data: {"orgId":100}`, 3*time.Second))
 
 	eventbus.PublishEnvelope(eventbus.Envelope{
 		ID:    "other-org-event",
@@ -119,15 +95,9 @@ func TestRealtimeStream_StreamingSuccessAndIsolation(t *testing.T) {
 		Payload: rawJSON,
 	})
 
-	if err := buf.waitForString("id: matching-event-1", 3*time.Second); err != nil {
-		t.Fatalf("wait for matching event id: %v", err)
-	}
-	if err := buf.waitForString("event: member.invite", 3*time.Second); err != nil {
-		t.Fatalf("wait for event member.invite: %v", err)
-	}
-	if err := buf.waitForString(`"action":"invite"`, 3*time.Second); err != nil {
-		t.Fatalf("wait for payload: %v", err)
-	}
+	must(t, buf.waitForString("id: matching-event-1", 3*time.Second))
+	must(t, buf.waitForString("event: member.invite", 3*time.Second))
+	must(t, buf.waitForString(`"action":"invite"`, 3*time.Second))
 
 	output := buf.String()
 	if strings.Contains(output, "other-org-event") || strings.Contains(output, "secret.leak") {
@@ -148,9 +118,7 @@ func TestRealtimeStream_EventFilter(t *testing.T) {
 	defer cancel()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/realtime/stream?events=link.click,member.invite", nil).WithContext(ctx)
-	for _, c := range sessionCookies(t, 1, 200) {
-		req.AddCookie(c)
-	}
+	addCookies(req, sessionCookies(t, 1, 200))
 
 	buf := newSafeBuffer()
 	rec := &safeTestRecorder{
@@ -164,9 +132,7 @@ func TestRealtimeStream_EventFilter(t *testing.T) {
 		srv.ServeHTTP(rec, req)
 	}()
 
-	if err := buf.waitForString("event: connected", 3*time.Second); err != nil {
-		t.Fatalf("wait for connected: %v", err)
-	}
+	must(t, buf.waitForString("event: connected", 3*time.Second))
 
 	eventbus.PublishEnvelope(eventbus.Envelope{
 		ID:    "unfiltered-drop",
@@ -180,12 +146,8 @@ func TestRealtimeStream_EventFilter(t *testing.T) {
 		Key:   "link.click",
 	})
 
-	if err := buf.waitForString("id: filtered-hit", 3*time.Second); err != nil {
-		t.Fatalf("wait for filtered-hit: %v", err)
-	}
-	if err := buf.waitForString("event: link.click", 3*time.Second); err != nil {
-		t.Fatalf("wait for link.click: %v", err)
-	}
+	must(t, buf.waitForString("id: filtered-hit", 3*time.Second))
+	must(t, buf.waitForString("event: link.click", 3*time.Second))
 
 	output := buf.String()
 	if strings.Contains(output, "unfiltered-drop") || strings.Contains(output, "billing.invoice") {
@@ -210,9 +172,7 @@ func TestRealtimeStream_KeepAlivePing(t *testing.T) {
 	defer cancel()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/realtime/stream", nil).WithContext(ctx)
-	for _, c := range sessionCookies(t, 1, 300) {
-		req.AddCookie(c)
-	}
+	addCookies(req, sessionCookies(t, 1, 300))
 
 	buf := newSafeBuffer()
 	rec := &safeTestRecorder{
@@ -226,13 +186,9 @@ func TestRealtimeStream_KeepAlivePing(t *testing.T) {
 		srv.ServeHTTP(rec, req)
 	}()
 
-	if err := buf.waitForString("event: connected", 3*time.Second); err != nil {
-		t.Fatalf("wait for connected: %v", err)
-	}
+	must(t, buf.waitForString("event: connected", 3*time.Second))
 
-	if err := buf.waitForString(": ping", 3*time.Second); err != nil {
-		t.Fatalf("wait for ping: %v", err)
-	}
+	must(t, buf.waitForString(": ping", 3*time.Second))
 
 	cancel()
 	select {
@@ -266,9 +222,7 @@ func (w *nonFlusherWriter) WriteHeader(statusCode int) {
 func TestRealtimeStream_NonFlusher(t *testing.T) {
 	srv, _ := newRealtimeStreamTestHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/realtime/stream", nil)
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
 
 	w := newNonFlusherWriter()
 	srv.ServeHTTP(w, req)

@@ -23,41 +23,29 @@ func TestTwoFAMore(t *testing.T) {
 	db.Model(&user).Update("password_hash", string(hash))
 
 	rec := do(srv, "GET", "/api/auth/2fa/status", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth 2fa status: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/auth/2fa/status", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("auth 2fa status: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "POST", "/api/auth/2fa/setup", adminCookies, `{"password":"wrong"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("setup 2fa wrong password: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "POST", "/api/auth/2fa/setup", adminCookies, `{"password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("setup 2fa valid: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var setupResp map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &setupResp)
 	secret := setupResp["secret"].(string)
 
 	rec = do(srv, "POST", "/api/auth/2fa/enable", adminCookies, `{"code":"000000"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("enable 2fa invalid code: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	validCode, err := totp.GenerateCode(secret, time.Now())
 	if err != nil {
 		t.Fatalf("generate valid totp code: %v", err)
 	}
 	rec = do(srv, "POST", "/api/auth/2fa/enable", adminCookies, fmt.Sprintf(`{"code":%q}`, validCode))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("enable 2fa valid code: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var enableResp struct {
 		OK            bool     `json:"ok"`
 		RecoveryCodes []string `json:"recoveryCodes"`
@@ -69,9 +57,7 @@ func TestTwoFAMore(t *testing.T) {
 
 	recoveryCode := enableResp.RecoveryCodes[0]
 	rec = do(srv, "POST", "/api/auth/2fa/disable", adminCookies, fmt.Sprintf(`{"code":%q,"password":"pw"}`, recoveryCode))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("disable 2fa with recovery code: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	h, _, _ := newTestHandlerRaw(t)
 	plainCodes, hashedCodes, err := generateRecoveryCodes(8)
@@ -112,28 +98,20 @@ func TestTwoFAMore(t *testing.T) {
 	db.Create(&models.OrgMember{OrgID: 1, UserID: ssoUser.ID, Role: "member"})
 	ssoCookies := sessionCookies(t, ssoUser.ID, 1)
 	rec = do(srv, "POST", "/api/auth/2fa/setup", ssoCookies, `{}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("sso setup 2fa: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "POST", "/api/auth/2fa/setup", adminCookies, `{}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("local user empty password setup 2fa: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	noSecretUser := models.User{Email: "nosecret@example.com"}
 	db.Create(&noSecretUser)
 	db.Create(&models.OrgMember{OrgID: 1, UserID: noSecretUser.ID, Role: "member"})
 	noSecretCookies := sessionCookies(t, noSecretUser.ID, 1)
 	rec = do(srv, "POST", "/api/auth/2fa/enable", noSecretCookies, `{"code":"123456"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("enable 2fa without secret: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "POST", "/api/auth/2fa/disable", noSecretCookies, `{"code":"123456"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("disable 2fa when disabled: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	ctx := context.Background()
 	if _, err := h.twoFAStatus(ctx, &TwoFAStatusInput{Ctx: nil}); err == nil {

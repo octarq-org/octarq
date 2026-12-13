@@ -20,34 +20,22 @@ func TestWebhooksEventsAndCRUD(t *testing.T) {
 	memberCookies := sessionCookies(t, memberUser.ID, 1)
 
 	rec := do(srv, "GET", "/api/webhooks/events", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth webhook events: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/webhooks/events", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("auth webhook events: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "GET", "/api/webhooks", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth list webhooks: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/webhooks", memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member list webhooks: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "POST", "/api/webhooks", adminCookies, `{"name":"test","url":""}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("create webhook empty url: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "POST", "/api/webhooks", memberCookies, `{"name":"test","url":"https://example.com/wh"}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member create webhook: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "POST", "/api/webhooks", adminCookies, `{
 		"name": "Audit Webhook",
@@ -62,21 +50,15 @@ func TestWebhooksEventsAndCRUD(t *testing.T) {
 		Secret    string `json:"secret"`
 		SecretSet bool   `json:"secretSet"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatalf("unmarshal created webhook: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &created))
 	if created.Secret == "" || created.Name != "Audit Webhook" || !created.SecretSet {
 		t.Errorf("created webhook mismatch: %+v", created)
 	}
 
 	rec = do(srv, "GET", "/api/webhooks", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list webhooks: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var rawList []map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &rawList); err != nil {
-		t.Fatalf("unmarshal raw webhooks: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &rawList))
 	if len(rawList) != 1 {
 		t.Fatalf("expected 1 webhook, got %d", len(rawList))
 	}
@@ -88,19 +70,13 @@ func TestWebhooksEventsAndCRUD(t *testing.T) {
 	}
 
 	rec = do(srv, "PUT", fmt.Sprintf("/api/webhooks/%d", created.ID), nil, `{"name":"test","url":"https://example.com"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth update webhook: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "PUT", fmt.Sprintf("/api/webhooks/%d", created.ID), adminCookies, `{"name":"","url":""}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("empty name update webhook: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "PUT", "/api/webhooks/999999", adminCookies, `{"name":"test","url":"https://example.com"}`)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("update nonexistent webhook: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	rec = do(srv, "PUT", fmt.Sprintf("/api/webhooks/%d", created.ID), adminCookies, `{
 		"name": "Renamed Webhook",
@@ -108,13 +84,9 @@ func TestWebhooksEventsAndCRUD(t *testing.T) {
 		"secret": "new-custom-secret-hex",
 		"events": "*"
 	}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update webhook: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var updateRaw map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &updateRaw); err != nil {
-		t.Fatalf("unmarshal update webhook response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &updateRaw))
 	if sec, ok := updateRaw["secret"]; ok && sec != nil && sec != "" {
 		t.Errorf("update webhook must NOT return secret, got %v", sec)
 	}
@@ -133,24 +105,16 @@ func TestWebhooksEventsAndCRUD(t *testing.T) {
 	}
 
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/webhooks/%d", created.ID), nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth delete webhook: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/webhooks/%d", created.ID), memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member delete webhook: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "DELETE", "/api/webhooks/999999", adminCookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("delete nonexistent webhook: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/webhooks/%d", created.ID), adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("delete webhook: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var count int64
 	db.Model(&models.Webhook{}).Where("id = ?", created.ID).Count(&count)
 	if count != 0 {
@@ -160,9 +124,7 @@ func TestWebhooksEventsAndCRUD(t *testing.T) {
 	h, srv2, _ := newTestHandlerRaw(t)
 	adminCookies2 := loginCookies(t, srv2)
 	rec = do(srv2, "POST", "/api/webhooks", adminCookies2, `{"name":"Vault Hook","url":"https://example.com/vh","secret":"test-secret"}`)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create vault hook: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusCreated)
 	var vh WebhookCreateView
 	_ = json.Unmarshal(rec.Body.Bytes(), &vh)
 	var dbHook models.Webhook
@@ -175,14 +137,10 @@ func TestWebhooksEventsAndCRUD(t *testing.T) {
 	}
 	_ = h.vault().DeleteSecret(context.Background(), 1, dbHook.VaultItemID)
 	rec = do(srv2, "PUT", fmt.Sprintf("/api/webhooks/%d", vh.ID), adminCookies2, `{"name":"Vault Hook","url":"https://example.com/vh","secret":"recreated-sec"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update orphaned vault hook: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	h.db.Model(&models.Webhook{}).Where("id = ?", vh.ID).Update("vault_item_id", 0)
 	rec = do(srv2, "PUT", fmt.Sprintf("/api/webhooks/%d", vh.ID), adminCookies2, `{"name":"Vault Hook","url":"https://example.com/vh","secret":"fresh-sec","enabled":false}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update zero vault hook: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	ctx := context.Background()
 	if _, err := h.listWebhookEvents(ctx, &ListWebhookEventsInput{Ctx: nil}); err == nil {
