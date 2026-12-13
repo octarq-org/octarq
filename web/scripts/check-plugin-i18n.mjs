@@ -59,6 +59,20 @@ function coreDictionaries() {
   return { keys, namespaces };
 }
 
+function pluginSharedKeys(web) {
+  const file = path.join(web, "i18n.ts");
+  if (!fs.existsSync(file)) return [];
+  const keys = [];
+  for (const dictionary of Object.values(loadExports(file))) {
+    if (!dictionary || typeof dictionary !== "object") continue;
+    for (const locales of Object.values(dictionary)) {
+      if (!locales || typeof locales !== "object") continue;
+      keys.push(...nestedKeys(locales._shared));
+    }
+  }
+  return keys;
+}
+
 function sourceFiles(dir) {
   const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -77,12 +91,17 @@ function sourceFiles(dir) {
 
 function usedKeys(files) {
   const keys = new Set();
+  const dynamic = [];
   const call = /\bt\(\s*["'`]([A-Za-z0-9_.-]+)["'`]/g;
+  const computed = /\bt\(\s*`([^`$]*)\$\{/g;
   for (const file of files) {
     const source = fs.readFileSync(file, "utf8");
     for (const match of source.matchAll(call)) keys.add(match[1]);
+    for (const match of source.matchAll(computed)) {
+      if (match[1].includes(".")) dynamic.push(match[1].split(".")[0]);
+    }
   }
-  return keys;
+  return { keys, dynamic };
 }
 
 const pluginRoot = process.argv[2];
@@ -97,23 +116,54 @@ if (!fs.existsSync(pluginRoot)) {
 
 const { keys: known, namespaces: coreNamespaces } = coreDictionaries();
 const missing = [];
+const computedUnderCore = [];
+let scanned = 0;
+let checked = 0;
 for (const entry of fs.readdirSync(pluginRoot, { withFileTypes: true })) {
   if (!entry.isDirectory()) continue;
   const web = path.join(pluginRoot, entry.name, "web");
   if (!fs.existsSync(web)) continue;
-  for (const key of usedKeys(sourceFiles(web))) {
+  scanned += 1;
+  const allowed = new Set([...known, ...pluginSharedKeys(web)]);
+  const { keys, dynamic } = usedKeys(sourceFiles(web));
+  for (const key of keys) {
     const namespace = key.split(".")[0];
     if (!coreNamespaces.has(namespace)) continue;
-    if (!known.has(key)) missing.push(`${entry.name}: ${key}`);
+    checked += 1;
+    if (!allowed.has(key)) missing.push(`${entry.name}: ${key}`);
+  }
+  for (const namespace of dynamic) {
+    if (coreNamespaces.has(namespace)) {
+      computedUnderCore.push(`${entry.name}: t(\`${namespace}.…\`)`);
+    }
   }
 }
 
-if (missing.length > 0) {
-  console.error(
-    `Found ${missing.length} translation key(s) that are not in the core dictionaries:`,
-  );
-  for (const item of missing.sort()) console.error(`  ${item}`);
+if (scanned === 0) {
+  console.error(`No plugin web/ directories found under ${pluginRoot}.`);
+  process.exit(1);
+}
+if (checked === 0) {
+  console.error(`No plugin translation keys reference core namespaces under ${pluginRoot}.`);
   process.exit(1);
 }
 
-console.log("Plugin translation keys resolve against the core dictionaries.");
+if (missing.length > 0 || computedUnderCore.length > 0) {
+  if (missing.length > 0) {
+    console.error(
+      `Found ${missing.length} translation key(s) that are not in the core dictionaries:`,
+    );
+    for (const item of missing.sort()) console.error(`  ${item}`);
+  }
+  if (computedUnderCore.length > 0) {
+    console.error(
+      `Found ${computedUnderCore.length} computed key(s) under a core namespace; pass a literal key:`,
+    );
+    for (const item of computedUnderCore.sort()) console.error(`  ${item}`);
+  }
+  process.exit(1);
+}
+
+console.log(
+  `Plugin translation keys resolve against the core dictionaries (${scanned} plugins, ${checked} keys).`,
+);

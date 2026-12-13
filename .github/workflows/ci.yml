@@ -501,12 +501,12 @@ jobs:
   CI:
     name: CI
     if: always()
-    needs: [changes, lint, go, helpdocs, web, e2e, dist]
+    needs: [changes, lint, go, plugins, helpdocs, web, e2e, dist]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required jobs
         run: |
-          for result in "${{ needs.changes.result }}" "${{ needs.lint.result }}" "${{ needs.go.result }}" "${{ needs.helpdocs.result }}" "${{ needs.web.result }}" "${{ needs.e2e.result }}" "${{ needs.dist.result }}"; do
+          for result in "${{ needs.changes.result }}" "${{ needs.lint.result }}" "${{ needs.go.result }}" "${{ needs.plugins.result }}" "${{ needs.helpdocs.result }}" "${{ needs.web.result }}" "${{ needs.e2e.result }}" "${{ needs.dist.result }}"; do
             if [[ "$result" == "failure" || "$result" == "cancelled" ]]; then
               echo "Required job failed: $result"
               exit 1
