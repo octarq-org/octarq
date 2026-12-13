@@ -417,9 +417,8 @@ before you send it does not. See the package documentation for the details.
 A plugin is **one repo** with the two halves: the Go module is `go get`-able, and
 the `web/` package publishes to npm with `@octarq/plugin-sdk` and `react` as
 **peer** dependencies. The working reference is
-[`examples/plugin-hello`](https://github.com/octarq-org/octarq/tree/main/server/examples/plugin-hello);
-[`examples/plugin-notes`](https://github.com/octarq-org/octarq/tree/main/server/examples/plugin-notes)
-is the same shape for a plugin whose whole feature is a declared entity.
+[`examples/plugin-notes`](https://github.com/octarq-org/octarq/tree/main/server/examples/plugin-notes),
+for a plugin whose whole feature is a declared entity.
 For publishing the SDK itself, see [Publishing the SDK](/guides/publishing/).
 
 ---

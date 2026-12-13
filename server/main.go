@@ -12,7 +12,6 @@ import (
 	"github.com/octarq-org/octarq/server/app"
 	"github.com/octarq-org/octarq/server/cli"
 	"github.com/octarq-org/octarq/server/config"
-	hello "github.com/octarq-org/octarq/server/examples/plugin-hello"
 	"github.com/octarq-org/octarq/server/internal/buildinfo"
 	"github.com/octarq-org/octarq/server/internal/ipc"
 	"github.com/octarq-org/octarq/server/internal/mcp"
@@ -137,7 +136,6 @@ func bootServer(ctx context.Context) int {
 	for _, p := range builtin.Default() {
 		a.Use(p)
 	}
-	a.Use(hello.Plugin{})
 	for _, p := range customPlugins() {
 		a.Use(p)
 	}

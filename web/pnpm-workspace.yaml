@@ -4,9 +4,6 @@
 packages:
   - "."
   - "../packages/*"
-  # The example plugin, packaged so the OSS default build composes it by name
-  # through the plugin manifest (web/octarq.plugins.json).
-  - "../server/examples/plugin-hello/web"
 # Skip pnpm 11's pre-run dependency verification (mirrors octarq-pro).
 verifyDepsBeforeRun: false
 # pnpm 10+ treats an ignored build script as the fatal ERR_PNPM_IGNORED_BUILDS

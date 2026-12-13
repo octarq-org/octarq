@@ -7,7 +7,6 @@ const __dirname = path.dirname(__filename);
 
 const webSrc = path.resolve(__dirname, "../src");
 const sdkSrc = path.resolve(__dirname, "../../packages/plugin-sdk/src");
-const helloPluginDir = path.resolve(__dirname, "../../server/examples/plugin-hello/web");
 
 const OVERLAY_BLUR_ALLOWLIST = new Set([
   "packages/plugin-sdk/src/ui/base/dialog.tsx",
@@ -37,7 +36,7 @@ function walk(dir) {
 }
 
 const repoRoot = path.resolve(__dirname, "../..");
-const files = [...walk(webSrc), ...walk(sdkSrc), ...walk(helloPluginDir)];
+const files = [...walk(webSrc), ...walk(sdkSrc)];
 
 const RULES = [
   {
