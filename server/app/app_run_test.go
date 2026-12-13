@@ -15,28 +15,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func bootApp(t *testing.T) *App {
-	t.Helper()
-	tempDir := t.TempDir()
-	t.Setenv("OCTARQ_DB_DRIVER", "sqlite")
-	t.Setenv("OCTARQ_DB_DSN", filepath.Join(tempDir, "boot.db"))
-	t.Setenv("OCTARQ_SECRET_KEY", "app-boot-secret-key-32-bytes-long!!!")
-	t.Setenv("OCTARQ_ADMIN_PASSWORD", "app-boot-admin-pass")
-	t.Setenv("OCTARQ_LISTEN", "127.0.0.1:0")
-	a, err := New()
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	return a
-}
-
 func TestRunMCPWiring(t *testing.T) {
-	a := bootApp(t)
-	c := &wiringCapture{}
-	a.auth.WithCache(newMapCache())
-	for _, p := range appBootComposition(t, c, false) {
-		a.Use(p)
-	}
+	a, c := bootCompositionApp(t, false)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -60,12 +40,7 @@ func TestRunMCPWiring(t *testing.T) {
 }
 
 func TestRunBootsAndShutsDown(t *testing.T) {
-	a := bootApp(t)
-	c := &wiringCapture{}
-	a.auth.WithCache(newMapCache())
-	for _, p := range appBootComposition(t, c, true) {
-		a.Use(p)
-	}
+	a, c := bootCompositionApp(t, true)
 	a.Use(testDummyPlugin{name: "stub"})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -86,15 +61,7 @@ func TestRunBootsAndShutsDown(t *testing.T) {
 }
 
 func TestMCPRemountUsesMinimalContext(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:mcp-minimal-"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := db.DB(); err == nil {
-			sqlDB.Close()
-		}
-	})
+	db := openTestDB(t)
 
 	minimal := &plugin.Context{
 		DB:      db,
@@ -159,37 +126,41 @@ func TestRunRefusesANewDEKWhenCiphertextExists(t *testing.T) {
 	}
 }
 
+type preflightFailure struct {
+	name    string
+	add     func(*App)
+	wantSub string
+}
+
+var sharedPreflightFailures = []preflightFailure{
+	{
+		name:    "duplicate plugin names",
+		add:     func(a *App) { a.Use(testDummyPlugin{name: "dup"}); a.Use(testDummyPlugin{name: "dup"}) },
+		wantSub: "two mounted plugins are both named",
+	},
+	{
+		name:    "missing required plugin",
+		add:     func(a *App) { a.Use(requiringPlugin{name: "needy", requires: []string{"missing"}}) },
+		wantSub: "requires plugin",
+	},
+	{
+		name: "table collision", add: func(a *App) {
+			a.Use(testDummyPlugin{name: "pA", models: []any{customModelA{}}})
+			a.Use(testDummyPlugin{name: "pB", models: []any{customModelB{}}})
+		},
+		wantSub: "declared by two different model types",
+	},
+}
+
 func TestRunPreflightFailures(t *testing.T) {
-	cases := []struct {
-		name    string
-		add     func(*App)
-		wantSub string
-	}{
-		{
-			name:    "duplicate plugin names",
-			add:     func(a *App) { a.Use(testDummyPlugin{name: "dup"}); a.Use(testDummyPlugin{name: "dup"}) },
-			wantSub: "two mounted plugins are both named",
+	cases := append([]preflightFailure{}, sharedPreflightFailures...)
+	cases = append(cases, preflightFailure{
+		name: "service name collision", add: func(a *App) {
+			a.Use(providingPlugin{name: "one", provides: "svc.dup"})
+			a.Use(providingPlugin{name: "two", provides: "svc.dup"})
 		},
-		{
-			name:    "missing required plugin",
-			add:     func(a *App) { a.Use(requiringPlugin{name: "needy", requires: []string{"missing"}}) },
-			wantSub: "requires plugin",
-		},
-		{
-			name: "table collision", add: func(a *App) {
-				a.Use(testDummyPlugin{name: "pA", models: []any{customModelA{}}})
-				a.Use(testDummyPlugin{name: "pB", models: []any{customModelB{}}})
-			},
-			wantSub: "declared by two different model types",
-		},
-		{
-			name: "service name collision", add: func(a *App) {
-				a.Use(providingPlugin{name: "one", provides: "svc.dup"})
-				a.Use(providingPlugin{name: "two", provides: "svc.dup"})
-			},
-			wantSub: "provided twice",
-		},
-	}
+		wantSub: "provided twice",
+	})
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			a := bootApp(t)
@@ -208,30 +179,7 @@ func TestRunMCPPreflightFailures(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	cases := []struct {
-		name    string
-		add     func(*App)
-		wantSub string
-	}{
-		{
-			name:    "duplicate plugin names",
-			add:     func(a *App) { a.Use(testDummyPlugin{name: "dup"}); a.Use(testDummyPlugin{name: "dup"}) },
-			wantSub: "two mounted plugins are both named",
-		},
-		{
-			name:    "missing required plugin",
-			add:     func(a *App) { a.Use(requiringPlugin{name: "needy", requires: []string{"missing"}}) },
-			wantSub: "requires plugin",
-		},
-		{
-			name: "table collision", add: func(a *App) {
-				a.Use(testDummyPlugin{name: "pA", models: []any{customModelA{}}})
-				a.Use(testDummyPlugin{name: "pB", models: []any{customModelB{}}})
-			},
-			wantSub: "declared by two different model types",
-		},
-	}
-	for _, tc := range cases {
+	for _, tc := range sharedPreflightFailures {
 		t.Run(tc.name, func(t *testing.T) {
 			a := bootApp(t)
 			tc.add(a)

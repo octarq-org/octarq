@@ -10,7 +10,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/crypto"
@@ -21,27 +20,12 @@ import (
 	"gorm.io/gorm"
 )
 
-type pluginEnabledStub struct {
-	enabled func(orgID uint, key string) bool
-}
-
-func (s pluginEnabledStub) PluginEnabled(orgID uint, key string) bool {
-	return s.enabled(orgID, key)
-}
-
-func (s pluginEnabledStub) FeatureActive(_ context.Context, orgID uint, key string) bool {
-	return s.enabled(orgID, key)
-}
-
 func TestPluginGate(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
+	db := openTestDB(t)
 	cfg := &config.Config{SecretKey: "secret", AdminUser: "admin", AdminPassword: "pw"}
 	a := &App{auth: auth.New(cfg, crypto.New("secret")).WithDB(db)}
 
-	gate := a.pluginGate(pluginEnabledStub{enabled: func(orgID uint, key string) bool { return true }}, nil)
+	gate := a.pluginGate(&stubPluginEnabled{answer: true}, nil)
 
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	if allowed, scoped := gate(r, "x"); allowed || scoped {
@@ -53,7 +37,7 @@ func TestPluginGate(t *testing.T) {
 		t.Errorf("org-7 gate = (%v, %v), want (true, true)", allowed, scoped)
 	}
 
-	gateOff := a.pluginGate(pluginEnabledStub{enabled: func(orgID uint, key string) bool { return false }}, nil)
+	gateOff := a.pluginGate(&stubPluginEnabled{answer: false}, nil)
 	r = r.WithContext(plugin.WithOrgID(r.Context(), 9))
 	if allowed, scoped := gateOff(r, "x"); allowed || !scoped {
 		t.Errorf("org-9 disabled gate = (%v, %v), want (false, true)", allowed, scoped)
@@ -159,18 +143,7 @@ func TestGatedAdapterPanic(t *testing.T) {
 
 func appAuthDB(t *testing.T) (*App, *gorm.DB) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:appauth-"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := db.DB(); err == nil {
-			sqlDB.Close()
-		}
-	})
-	if err := db.AutoMigrate(models.AllModels()...); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	db := openTestDB(t, models.AllModels()...)
 	cfg := &config.Config{SecretKey: "secret", AdminUser: "admin", AdminPassword: "pw"}
 	c := crypto.New("secret")
 	m := auth.New(cfg, c).WithDB(db)

@@ -5,24 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/origin"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func openHostRegistryDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Discard})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := db.AutoMigrate(&models.Setting{}, &models.OrgHost{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	return db
+	return openTestDB(t, &models.Setting{}, &models.OrgHost{})
 }
 
 func TestHostRegistryBindOwnsAndServes(t *testing.T) {
@@ -129,13 +120,6 @@ func TestHostRegistryBindValidation(t *testing.T) {
 	}
 	if err := reg.Bind(ctx, 1, "tenant.app.example.com", true, "dns"); err != nil {
 		t.Errorf("Bind(tenant subdomain) error = %v, want nil", err)
-	}
-
-	if err := reg.Bind(ctx, 0, "acme.example", true, "dns"); !errors.Is(err, plugin.ErrHostOrgRequired) {
-		t.Errorf("Bind(org 0) error = %v, want ErrHostOrgRequired", err)
-	}
-	if err := reg.Bind(ctx, 1, "acme.example", true, " "); !errors.Is(err, plugin.ErrHostSourceRequired) {
-		t.Errorf("Bind(empty source) error = %v, want ErrHostSourceRequired", err)
 	}
 }
 
@@ -246,16 +230,6 @@ func TestHostRegistryReplaceOwnedIsTransactionalPerSource(t *testing.T) {
 	}
 	if org, ok := reg.OwnerOf("other.example"); !ok || org != 2 {
 		t.Errorf("a failed ReplaceOwned changed another org's host: (%d, %v)", org, ok)
-	}
-
-	if err := reg.ReplaceOwned(ctx, 0, "dns", nil, true); !errors.Is(err, plugin.ErrHostOrgRequired) {
-		t.Errorf("ReplaceOwned(org 0) error = %v, want ErrHostOrgRequired", err)
-	}
-	if err := reg.ReplaceOwned(ctx, 1, "", nil, true); !errors.Is(err, plugin.ErrHostSourceRequired) {
-		t.Errorf("ReplaceOwned(empty source) error = %v, want ErrHostSourceRequired", err)
-	}
-	if err := reg.ReplaceOwned(ctx, 1, "dns", []string{"ok.example", "bad host"}, true); !errors.Is(err, plugin.ErrHostInvalid) {
-		t.Errorf("ReplaceOwned(invalid host) error = %v, want ErrHostInvalid", err)
 	}
 }
 

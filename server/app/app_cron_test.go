@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,17 +11,7 @@ import (
 )
 
 func TestAppCronSetupAndExecution(t *testing.T) {
-	tempDir := t.TempDir()
-	dbPath := filepath.Join(tempDir, "cron_test.db")
-	t.Setenv("OCTARQ_DB_DRIVER", "sqlite")
-	t.Setenv("OCTARQ_DB_DSN", dbPath)
-	t.Setenv("OCTARQ_SECRET_KEY", "test-secret-key-16-bytes")
-	t.Setenv("OCTARQ_ADMIN_PASSWORD", "test-admin-pass")
-
-	a, err := New()
-	if err != nil {
-		t.Fatalf("app.New() failed: %v", err)
-	}
+	a := bootApp(t)
 
 	if err := a.gdb.AutoMigrate(&models.Session{}, &models.Token{}, &models.AuditLog{}); err != nil {
 		t.Fatalf("migration failed: %v", err)

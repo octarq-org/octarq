@@ -2,22 +2,13 @@ package app
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 )
 
 func TestAppLifecycleNew(t *testing.T) {
 	tempDir := t.TempDir()
-	dbPath := filepath.Join(tempDir, "app_lifecycle.db")
-	t.Setenv("OCTARQ_DB_DRIVER", "sqlite")
-	t.Setenv("OCTARQ_DB_DSN", dbPath)
-	t.Setenv("OCTARQ_SECRET_KEY", "test-secret-key-16-bytes")
-	t.Setenv("OCTARQ_ADMIN_PASSWORD", "test-admin-pass")
-
-	a, err := New()
-	if err != nil {
-		t.Fatalf("app.New() failed: %v", err)
-	}
+	a := bootApp(t)
+	dbPath := a.cfg.DBDSN
 
 	if _, err := os.Stat(dbPath); err != nil {
 		t.Fatalf("New() returned without opening the database: %v", err)

@@ -7,16 +7,7 @@ import (
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
-type fakePlugin struct {
-	name   string
-	models []any
-}
-
-func (f fakePlugin) Name() string                      { return f.name }
-func (f fakePlugin) Models() []any                     { return f.models }
-func (f fakePlugin) Mount(plugin.Mux, *plugin.Context) {}
-
-var _ plugin.Plugin = fakePlugin{}
+type fakePlugin = testDummyPlugin
 
 type mirrorSetting struct {
 	ID    uint `gorm:"primaryKey"`

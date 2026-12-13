@@ -5,56 +5,92 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
 func TestHostRegistryValidationErrors(t *testing.T) {
-	db := openHostRegistryDB(t)
-	reg := newHostRegistry(db)
 	ctx := context.Background()
-
-	if err := reg.Bind(ctx, 1, "localhost", true, "dns"); !errors.Is(err, plugin.ErrHostInvalid) {
-		t.Errorf("Bind(localhost) = %v, want ErrHostInvalid", err)
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, reg plugin.HostRegistry)
+		run   func(reg plugin.HostRegistry) error
+		want  error
+	}{
+		{
+			name: "bind rejects localhost",
+			run:  func(reg plugin.HostRegistry) error { return reg.Bind(ctx, 1, "localhost", true, "dns") },
+			want: plugin.ErrHostInvalid,
+		},
+		{
+			name: "bind requires an org",
+			run:  func(reg plugin.HostRegistry) error { return reg.Bind(ctx, 0, "acme.example", true, "dns") },
+			want: plugin.ErrHostOrgRequired,
+		},
+		{
+			name: "bind requires a source",
+			run:  func(reg plugin.HostRegistry) error { return reg.Bind(ctx, 1, "acme.example", true, " ") },
+			want: plugin.ErrHostSourceRequired,
+		},
+		{
+			name: "bind rejects a taken host",
+			setup: func(t *testing.T, reg plugin.HostRegistry) {
+				if err := reg.Bind(ctx, 1, "acme.example", true, "dns"); err != nil {
+					t.Fatalf("Bind org 1: %v", err)
+				}
+			},
+			run:  func(reg plugin.HostRegistry) error { return reg.Bind(ctx, 2, "acme.example", true, "dns") },
+			want: plugin.ErrHostTaken,
+		},
+		{
+			name: "unbind rejects an empty host",
+			run:  func(reg plugin.HostRegistry) error { return reg.Unbind(ctx, 1, "", "dns") },
+			want: plugin.ErrHostInvalid,
+		},
+		{
+			name: "unbind requires an org",
+			run:  func(reg plugin.HostRegistry) error { return reg.Unbind(ctx, 0, "acme.example", "dns") },
+			want: plugin.ErrHostOrgRequired,
+		},
+		{
+			name: "unbind requires a source",
+			run:  func(reg plugin.HostRegistry) error { return reg.Unbind(ctx, 1, "acme.example", "") },
+			want: plugin.ErrHostSourceRequired,
+		},
+		{
+			name: "replace requires an org",
+			run:  func(reg plugin.HostRegistry) error { return reg.ReplaceOwned(ctx, 0, "dns", nil, true) },
+			want: plugin.ErrHostOrgRequired,
+		},
+		{
+			name: "replace requires a source",
+			run:  func(reg plugin.HostRegistry) error { return reg.ReplaceOwned(ctx, 1, "", nil, true) },
+			want: plugin.ErrHostSourceRequired,
+		},
+		{
+			name: "replace rejects an invalid host",
+			run: func(reg plugin.HostRegistry) error {
+				return reg.ReplaceOwned(ctx, 1, "dns", []string{"bad host"}, true)
+			},
+			want: plugin.ErrHostInvalid,
+		},
 	}
-	if err := reg.Bind(ctx, 0, "acme.example", true, "dns"); !errors.Is(err, plugin.ErrHostOrgRequired) {
-		t.Errorf("Bind(org 0) = %v, want ErrHostOrgRequired", err)
-	}
-	if err := reg.Bind(ctx, 1, "acme.example", true, " "); !errors.Is(err, plugin.ErrHostSourceRequired) {
-		t.Errorf("Bind(empty source) = %v, want ErrHostSourceRequired", err)
-	}
-
-	if err := reg.Bind(ctx, 1, "acme.example", true, "dns"); err != nil {
-		t.Fatalf("Bind org 1: %v", err)
-	}
-	if err := reg.Bind(ctx, 2, "acme.example", true, "dns"); !errors.Is(err, plugin.ErrHostTaken) {
-		t.Errorf("Bind taken host = %v, want ErrHostTaken", err)
-	}
-
-	if err := reg.Unbind(ctx, 1, "", "dns"); !errors.Is(err, plugin.ErrHostInvalid) {
-		t.Errorf("Unbind(empty host) = %v, want ErrHostInvalid", err)
-	}
-	if err := reg.Unbind(ctx, 0, "acme.example", "dns"); !errors.Is(err, plugin.ErrHostOrgRequired) {
-		t.Errorf("Unbind(org 0) = %v, want ErrHostOrgRequired", err)
-	}
-	if err := reg.Unbind(ctx, 1, "acme.example", ""); !errors.Is(err, plugin.ErrHostSourceRequired) {
-		t.Errorf("Unbind(empty source) = %v, want ErrHostSourceRequired", err)
-	}
-
-	if err := reg.ReplaceOwned(ctx, 0, "dns", nil, true); !errors.Is(err, plugin.ErrHostOrgRequired) {
-		t.Errorf("ReplaceOwned(org 0) = %v, want ErrHostOrgRequired", err)
-	}
-	if err := reg.ReplaceOwned(ctx, 1, "", nil, true); !errors.Is(err, plugin.ErrHostSourceRequired) {
-		t.Errorf("ReplaceOwned(empty source) = %v, want ErrHostSourceRequired", err)
-	}
-	if err := reg.ReplaceOwned(ctx, 1, "dns", []string{"bad host"}, true); !errors.Is(err, plugin.ErrHostInvalid) {
-		t.Errorf("ReplaceOwned(invalid host) = %v, want ErrHostInvalid", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := newHostRegistry(openTestDB(t, &models.Setting{}, &models.OrgHost{}))
+			if tc.setup != nil {
+				tc.setup(t, reg)
+			}
+			if err := tc.run(reg); !errors.Is(err, tc.want) {
+				t.Errorf("%s = %v, want %v", tc.name, err, tc.want)
+			}
+		})
 	}
 }
 
 func TestHostRegistryReplaceOwnedDeduplicatesAndUpdates(t *testing.T) {
-	db := openHostRegistryDB(t)
-	reg := newHostRegistry(db)
 	ctx := context.Background()
+	reg := newHostRegistry(openTestDB(t, &models.Setting{}, &models.OrgHost{}))
 
 	if err := reg.Bind(ctx, 1, "one.example", false, "dns"); err != nil {
 		t.Fatalf("Bind one: %v", err)

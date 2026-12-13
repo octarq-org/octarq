@@ -3,26 +3,13 @@ package app
 import (
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/internal/crypto"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"gorm.io/gorm"
 )
 
 func hostCryptoTestStore(t *testing.T) settingsStore {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := db.DB(); err == nil {
-			sqlDB.Close()
-		}
-	})
-	if err := db.AutoMigrate(&models.Setting{}, &models.NotificationChannel{}, &models.Webhook{}, &models.User{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	db := openTestDB(t, &models.Setting{}, &models.NotificationChannel{}, &models.Webhook{}, &models.User{})
 	return settingsStore{db: db}
 }
 

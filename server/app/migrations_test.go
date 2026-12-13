@@ -31,12 +31,7 @@ func appNoopMigration(id string) plugin.Migration {
 }
 
 func TestRunAppliesPluginMigrations(t *testing.T) {
-	a := bootApp(t)
-	c := &wiringCapture{}
-	a.auth.WithCache(newMapCache())
-	for _, p := range appBootComposition(t, c, true) {
-		a.Use(p)
-	}
+	a, _ := bootCompositionApp(t, true)
 	var runs int
 	a.Use(&appMigratorPlugin{
 		name: "migrator",
@@ -131,12 +126,7 @@ func TestPendingPluginMigrationTriggersBackup(t *testing.T) {
 }
 
 func TestRunStopsWhenAPluginMigrationFails(t *testing.T) {
-	a := bootApp(t)
-	c := &wiringCapture{}
-	a.auth.WithCache(newMapCache())
-	for _, p := range appBootComposition(t, c, true) {
-		a.Use(p)
-	}
+	a, _ := bootCompositionApp(t, true)
 	a.Use(&appMigratorPlugin{
 		name: "broken",
 		core: true,

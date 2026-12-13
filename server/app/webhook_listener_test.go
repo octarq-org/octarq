@@ -5,7 +5,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 )
 
@@ -115,18 +114,8 @@ func TestWebhookListenerFailClosedOccupiedPort(t *testing.T) {
 
 	occupiedAddr := ln.Addr().String()
 
-	tempDir := t.TempDir()
-	t.Setenv("OCTARQ_DB_DRIVER", "sqlite")
-	t.Setenv("OCTARQ_DB_DSN", filepath.Join(tempDir, "occupied.db"))
-	t.Setenv("OCTARQ_SECRET_KEY", "app-boot-secret-key-32-bytes-long!!!")
-	t.Setenv("OCTARQ_ADMIN_PASSWORD", "app-boot-admin-pass")
-	t.Setenv("OCTARQ_LISTEN", "127.0.0.1:0")
 	t.Setenv("OCTARQ_WEBHOOK_LISTEN", occupiedAddr)
-
-	a, err := New()
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
+	a := bootApp(t)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

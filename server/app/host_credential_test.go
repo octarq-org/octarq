@@ -24,19 +24,17 @@ func (s *stubResolver) LookupCredential(_ context.Context, orgID uint, query plu
 }
 
 func TestHostRuntime_LookupCredentialReportsUnavailableWithoutAResolver(t *testing.T) {
-	var nilRuntime *hostRuntime
-	if _, err := nilRuntime.LookupCredential(context.Background(), 1, plugin.CredentialQuery{}); !errors.Is(err, plugin.ErrCredentialResolverUnavailable) {
-		t.Fatalf("nil runtime: expected ErrCredentialResolverUnavailable, got %v", err)
+	cases := map[string]*hostRuntime{
+		"nil runtime":    nil,
+		"no services":    {},
+		"empty registry": {services: plugin.NewRegistry()},
 	}
-
-	empty := &hostRuntime{}
-	if _, err := empty.LookupCredential(context.Background(), 1, plugin.CredentialQuery{}); !errors.Is(err, plugin.ErrCredentialResolverUnavailable) {
-		t.Fatalf("no services: expected ErrCredentialResolverUnavailable, got %v", err)
-	}
-
-	withoutResolver := &hostRuntime{services: plugin.NewRegistry()}
-	if _, err := withoutResolver.LookupCredential(context.Background(), 1, plugin.CredentialQuery{}); !errors.Is(err, plugin.ErrCredentialResolverUnavailable) {
-		t.Fatalf("empty registry: expected ErrCredentialResolverUnavailable, got %v", err)
+	for name, runtime := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := runtime.LookupCredential(context.Background(), 1, plugin.CredentialQuery{}); !errors.Is(err, plugin.ErrCredentialResolverUnavailable) {
+				t.Fatalf("expected ErrCredentialResolverUnavailable, got %v", err)
+			}
+		})
 	}
 }
 
