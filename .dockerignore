@@ -4,6 +4,8 @@
 .env
 octarq
 web/node_modules
+node_modules
+packages/*/node_modules
 web/.vite
 *.mmdb
 # …but allow the GeoLite2 City DB into the build context so deploy/Dockerfile.geoip

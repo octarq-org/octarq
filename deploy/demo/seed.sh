@@ -78,11 +78,13 @@ api POST /api/vault/items '{"name":"Demo API token","itemType":"kv_secret","envi
 expect_created "vault item Demo API token"
 
 printf '\nSeeded demo data on %s\n\n' "${BASE_URL}"
-api GET /api/domains
-printf 'domains:  %s\n' "$(cat "${BODY}")"
-api GET /api/mailboxes
-printf 'mailboxes: %s\n' "$(cat "${BODY}")"
-api GET /api/links
-printf 'links:    %s\n' "$(cat "${BODY}")"
-api GET /api/vault/items
-printf 'vault:    %s\n' "$(cat "${BODY}")"
+list() {
+  local path="$1" label="$2"
+  api GET "${path}"
+  [ "${STATUS}" = "200" ] || die "listing ${path} failed with ${STATUS}: $(cat "${BODY}")"
+  printf '%s %s\n' "${label}" "$(cat "${BODY}")"
+}
+list /api/domains 'domains:  '
+list /api/mailboxes 'mailboxes: '
+list /api/links 'links:    '
+list /api/vault/items 'vault:    '

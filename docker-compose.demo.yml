@@ -1,3 +1,5 @@
+name: octarq-demo
+
 services:
   octarq-demo:
     build:

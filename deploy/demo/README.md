@@ -37,7 +37,7 @@ The script needs `curl` and `python3`. It creates:
 
 The script uses the public HTTP API. It does not write to the database.
 
-Run the script more than once. It skips items that already exist.
+Run the script more than once. It skips the existing domain, mailbox and link. It updates the vault item and saves a new version.
 
 Point it at another address with `OCTARQ_DEMO_URL`.
 
