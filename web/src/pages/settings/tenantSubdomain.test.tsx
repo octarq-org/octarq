@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import { I18nProvider } from "../../i18n";
+import { screen, waitFor } from "@testing-library/react";
 import { GeneralSettings } from "./general";
 import { InstanceSettings } from "../instance/settings";
+import { renderWithProviders } from "../../test/render";
 
 vi.mock("../../api", () => {
   const api = {
@@ -46,11 +46,7 @@ describe("Tenant subdomain settings UI", () => {
   });
 
   it("renders the workspace's tenant address as copyable code", async () => {
-    render(
-      <I18nProvider>
-        <GeneralSettings />
-      </I18nProvider>,
-    );
+    renderWithProviders(<GeneralSettings />);
     await waitFor(() => {
       expect(screen.getByText("Workspace subdomain")).not.toBeNull();
     });
@@ -61,11 +57,7 @@ describe("Tenant subdomain settings UI", () => {
   });
 
   it("renders the instance-level base domain field pre-filled", async () => {
-    render(
-      <I18nProvider>
-        <InstanceSettings />
-      </I18nProvider>,
-    );
+    renderWithProviders(<InstanceSettings />);
     await waitFor(() => {
       expect(screen.getByDisplayValue("app.example.com")).not.toBeNull();
     });

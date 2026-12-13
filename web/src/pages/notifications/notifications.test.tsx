@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { z } from "zod";
 import { api } from "../../api";
-import { I18nProvider } from "../../i18n";
 import { parseWithFallback } from "../../lib/parseWithFallback";
+import { createTestQueryClient, renderWithProviders as renderShared } from "../../test/render";
 import { NotificationBell } from "./NotificationBell";
 import { InboxDrawer } from "./InboxDrawer";
 import { InboxPage } from "./InboxPage";
@@ -14,24 +12,8 @@ import { PreferencesPage } from "./PreferencesPage";
 import { useNotificationUIStore } from "./store";
 import { NotificationItem, RegisteredChannel } from "./schemas";
 
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  });
-}
-
-function renderWithProviders(ui: React.ReactElement, queryClient = createTestQueryClient()) {
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <I18nProvider>
-        <MemoryRouter>{ui}</MemoryRouter>
-      </I18nProvider>
-    </QueryClientProvider>,
-  );
+function renderWithProviders(ui: React.ReactElement) {
+  return renderShared(ui, { router: true, queryClient: createTestQueryClient() });
 }
 
 const mockNotifications: NotificationItem[] = [
@@ -121,11 +103,10 @@ describe("NotificationBell", () => {
 describe("InboxDrawer", () => {
   beforeEach(() => {
     useNotificationUIStore.setState({ isDrawerOpen: true, filter: "all" });
+    vi.spyOn(api, "notifications").mockResolvedValue(mockNotifications);
   });
 
   it("renders notification items and unread indicator inside drawer", async () => {
-    vi.spyOn(api, "notifications").mockResolvedValue(mockNotifications);
-
     renderWithProviders(<InboxDrawer />);
 
     expect(await screen.findByText("New sign-in from unusual IP")).toBeTruthy();
@@ -134,7 +115,6 @@ describe("InboxDrawer", () => {
   });
 
   it("triggers mark single as read mutation", async () => {
-    vi.spyOn(api, "notifications").mockResolvedValue(mockNotifications);
     const markSpy = vi.spyOn(api, "markNotificationRead").mockResolvedValue({ ok: true });
 
     renderWithProviders(<InboxDrawer />);
@@ -148,7 +128,6 @@ describe("InboxDrawer", () => {
   });
 
   it("triggers mark all as read mutation", async () => {
-    vi.spyOn(api, "notifications").mockResolvedValue(mockNotifications);
     const markAllSpy = vi.spyOn(api, "markAllNotificationsRead").mockResolvedValue({ ok: true });
 
     renderWithProviders(<InboxDrawer />);
@@ -163,7 +142,6 @@ describe("InboxDrawer", () => {
   });
 
   it("triggers delete notification", async () => {
-    vi.spyOn(api, "notifications").mockResolvedValue(mockNotifications);
     const deleteSpy = vi.spyOn(api, "deleteNotification").mockResolvedValue({ ok: true });
 
     renderWithProviders(<InboxDrawer />);
@@ -192,8 +170,6 @@ describe("InboxDrawer", () => {
   });
 
   it("renders gear link pointing to personal notification settings", async () => {
-    vi.spyOn(api, "notifications").mockResolvedValue(mockNotifications);
-
     renderWithProviders(<InboxDrawer />);
 
     const gearLink = await screen.findByTestId("inbox-preferences-link");
@@ -225,12 +201,15 @@ describe("InboxPage", () => {
 });
 
 describe("PreferencesPage", () => {
+  beforeEach(() => {
+    vi.spyOn(api, "registeredNotificationChannels").mockResolvedValue(mockChannels);
+  });
+
   it("renders event categories and dynamic channels in route matrix", async () => {
     vi.spyOn(api, "notificationPreferences").mockResolvedValue([
       { eventPattern: "system.*", channels: ["in_app", "email"] },
       { eventPattern: "security.*", channels: ["in_app", "email", "telegram"] },
     ]);
-    vi.spyOn(api, "registeredNotificationChannels").mockResolvedValue(mockChannels);
 
     renderWithProviders(<PreferencesPage />);
 
@@ -251,7 +230,6 @@ describe("PreferencesPage", () => {
     vi.spyOn(api, "notificationPreferences").mockResolvedValue([
       { eventPattern: "billing.*", channels: ["in_app"] },
     ]);
-    vi.spyOn(api, "registeredNotificationChannels").mockResolvedValue(mockChannels);
     const updateSpy = vi.spyOn(api, "updateNotificationPreferences").mockResolvedValue([]);
 
     renderWithProviders(<PreferencesPage />);
@@ -269,7 +247,6 @@ describe("PreferencesPage", () => {
 
   it("labels both fields of the add-rule dialog", async () => {
     vi.spyOn(api, "notificationPreferences").mockResolvedValue([]);
-    vi.spyOn(api, "registeredNotificationChannels").mockResolvedValue(mockChannels);
 
     renderWithProviders(<PreferencesPage />);
 
@@ -282,7 +259,6 @@ describe("PreferencesPage", () => {
 
   it("saves updated preferences to API", async () => {
     vi.spyOn(api, "notificationPreferences").mockResolvedValue([]);
-    vi.spyOn(api, "registeredNotificationChannels").mockResolvedValue(mockChannels);
     const updateSpy = vi.spyOn(api, "updateNotificationPreferences").mockResolvedValue([]);
 
     renderWithProviders(<PreferencesPage />);
@@ -301,7 +277,6 @@ describe("PreferencesPage", () => {
     vi.spyOn(api, "notificationPreferences").mockResolvedValue([
       { eventPattern: "system.*", channels: ["in_app"] },
     ]);
-    vi.spyOn(api, "registeredNotificationChannels").mockResolvedValue(mockChannels);
     const resetSpy = vi.spyOn(api, "resetNotificationPreferences").mockResolvedValue({ ok: true });
 
     renderWithProviders(<PreferencesPage />);

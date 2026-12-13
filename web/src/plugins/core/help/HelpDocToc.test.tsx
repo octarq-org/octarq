@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { I18nProvider } from "../../../i18n";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HelpDocToc, HelpDocTocMobile, type TocItem } from "./HelpDocToc";
+import { renderWithProviders } from "../../../test/render";
 
 const ITEMS: TocItem[] = [
   { id: "install", text: "Install", level: 2 },
@@ -38,11 +38,7 @@ afterEach(() => {
 
 describe("HelpDocToc", () => {
   it("renders the desktop table of contents with section links", () => {
-    render(
-      <I18nProvider>
-        <HelpDocToc items={ITEMS} />
-      </I18nProvider>,
-    );
+    renderWithProviders(<HelpDocToc items={ITEMS} />);
     expect(screen.getByText("On this page")).toBeTruthy();
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Install",
@@ -51,22 +47,14 @@ describe("HelpDocToc", () => {
   });
 
   it("renders nothing without headings", () => {
-    const { container } = render(
-      <I18nProvider>
-        <HelpDocToc items={[]} />
-      </I18nProvider>,
-    );
+    const { container } = renderWithProviders(<HelpDocToc items={[]} />);
     expect(container.firstChild).toBeNull();
   });
 });
 
 describe("HelpDocTocMobile", () => {
   it("opens the table of contents dialog from the sticky pill", async () => {
-    render(
-      <I18nProvider>
-        <HelpDocTocMobile items={ITEMS} />
-      </I18nProvider>,
-    );
+    renderWithProviders(<HelpDocTocMobile items={ITEMS} />);
 
     const pill = screen.getByRole("button", { name: "On this page" });
     expect(pill.getAttribute("aria-haspopup")).toBe("dialog");
@@ -78,11 +66,7 @@ describe("HelpDocTocMobile", () => {
   });
 
   it("closes the dialog and scrolls to the selected section", async () => {
-    render(
-      <I18nProvider>
-        <HelpDocTocMobile items={ITEMS} />
-      </I18nProvider>,
-    );
+    renderWithProviders(<HelpDocTocMobile items={ITEMS} />);
 
     fireEvent.click(screen.getByRole("button", { name: "On this page" }));
     const dialog = await screen.findByRole("dialog");

@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, waitFor, cleanup } from "@testing-library/react";
+import { screen, waitFor, cleanup } from "@testing-library/react";
 import { PluginGate, PluginGateContext, usePluginGate } from "./PluginGate";
-import { I18nProvider } from "../i18n";
-import { MemoryRouter } from "react-router-dom";
 import type { UIPlugin, UIRoute } from "@octarq/plugin-sdk";
 import { useEffect, lazy } from "react";
+import { renderWithProviders } from "../test/render";
 
 function Trigger404() {
   const gate = usePluginGate();
@@ -26,46 +25,31 @@ const dummyRoute: UIRoute = {
   Component: lazy(async () => ({ default: () => <div>Test Route</div> })),
 };
 
+function renderGate(loaded: boolean, disabledPlugins: Set<string>, children: React.ReactNode) {
+  return renderWithProviders(
+    <PluginGateContext.Provider value={{ loaded, disabledPlugins, disabledPaths: new Set<string>() } as any}>
+      <PluginGate plugin={dummyPlugin} route={dummyRoute}>
+        {children}
+      </PluginGate>
+    </PluginGateContext.Provider>,
+    { router: true },
+  );
+}
+
 afterEach(() => {
   cleanup();
 });
 
 describe("PluginGate", () => {
   it("(a) renders PluginDisabled when disabledPlugins matches", () => {
-    const disabledPlugins = new Set<string>(["test-plugin"]);
-    const disabledPaths = new Set<string>();
-
-    render(
-      <MemoryRouter>
-        <I18nProvider>
-          <PluginGateContext.Provider value={{ loaded: true, disabledPlugins, disabledPaths } as any}>
-            <PluginGate plugin={dummyPlugin} route={dummyRoute}>
-              <div>Content</div>
-            </PluginGate>
-          </PluginGateContext.Provider>
-        </I18nProvider>
-      </MemoryRouter>
-    );
+    renderGate(true, new Set<string>(["test-plugin"]), <div>Content</div>);
 
     expect(screen.getByText("Plugin disabled")).not.toBeNull();
     expect(screen.queryByText("Not part of this build")).toBeNull();
   });
 
   it("(b) renders PluginUnavailable for 404 degrade", async () => {
-    const disabledPlugins = new Set<string>();
-    const disabledPaths = new Set<string>();
-
-    render(
-      <MemoryRouter>
-        <I18nProvider>
-          <PluginGateContext.Provider value={{ loaded: true, disabledPlugins, disabledPaths } as any}>
-            <PluginGate plugin={dummyPlugin} route={dummyRoute}>
-              <Trigger404 />
-            </PluginGate>
-          </PluginGateContext.Provider>
-        </I18nProvider>
-      </MemoryRouter>
-    );
+    renderGate(true, new Set<string>(), <Trigger404 />);
 
     await waitFor(() => {
       expect(screen.getByText("Not part of this build")).not.toBeNull();
@@ -74,20 +58,7 @@ describe("PluginGate", () => {
   });
 
   it("(c) renders PluginDisabled for a 404 degrade on a disabled plugin", async () => {
-    const disabledPlugins = new Set<string>(["test-plugin"]);
-    const disabledPaths = new Set<string>();
-
-    render(
-      <MemoryRouter>
-        <I18nProvider>
-          <PluginGateContext.Provider value={{ loaded: false, disabledPlugins, disabledPaths } as any}>
-            <PluginGate plugin={dummyPlugin} route={dummyRoute}>
-              <Trigger404 />
-            </PluginGate>
-          </PluginGateContext.Provider>
-        </I18nProvider>
-      </MemoryRouter>
-    );
+    renderGate(false, new Set<string>(["test-plugin"]), <Trigger404 />);
 
     await waitFor(() => {
       expect(screen.getByText("Plugin disabled")).not.toBeNull();

@@ -1,20 +1,16 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
-import { I18nProvider } from "../../i18n";
+import { screen, cleanup } from "@testing-library/react";
 import { A2UIRenderer } from "./A2UIRenderer";
 import { ChartCard } from "./ChartCard";
 import { DiffCard } from "./DiffCard";
 import { ChartWidget, DiffWidget, ApprovalWidget, UnknownWidget } from "./types";
+import { renderWithProviders as renderWithI18n } from "../../test/render";
 
 describe("A2UI Components", () => {
   afterEach(() => {
     cleanup();
   });
-
-  const renderWithI18n = (ui: React.ReactElement) => {
-    return render(<I18nProvider>{ui}</I18nProvider>);
-  };
 
   describe("ChartCard", () => {
     it("renders chart with title, labels, and series data", () => {

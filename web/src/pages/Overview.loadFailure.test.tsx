@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { I18nProvider } from "../i18n";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import OverviewPage from "./Overview";
 import { fetchOverview, api } from "../api";
+import { renderWithProviders } from "../test/render";
 
 vi.mock("./dashboard/components/HealthOverview", () => ({ HealthOverview: () => null }));
 vi.mock("./dashboard/components/ActivityFeed", () => ({ ActivityFeed: () => null }));
@@ -24,13 +23,7 @@ vi.mock("../api", async (importOriginal) => {
 });
 
 function renderPage() {
-  return render(
-    <I18nProvider>
-      <MemoryRouter>
-        <OverviewPage />
-      </MemoryRouter>
-    </I18nProvider>
-  );
+  return renderWithProviders(<OverviewPage />, { router: true });
 }
 
 const emptyOverview = {

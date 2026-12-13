@@ -43,11 +43,14 @@ describe("parseFieldValue", () => {
     });
   });
 
-  it("refuses text in a number field", () => {
-    expect(parseFieldValue(field({ type: "number", widget: "number" }), "many")).toEqual({
-      ok: false,
-      reason: "number",
-    });
+  const invalidInputs: Array<[string, Partial<EntityField>, string, string]> = [
+    ["refuses text in a number field", { type: "number", widget: "number" }, "many", "number"],
+    ["refuses an unparsable date", { type: "timestamp", widget: "datetime" }, "yesterday", "date"],
+    ["refuses malformed JSON", { type: "json", widget: "json" }, "{nope", "json"],
+  ];
+
+  it.each(invalidInputs)("%s", (_, overrides, input, reason) => {
+    expect(parseFieldValue(field(overrides), input)).toEqual({ ok: false, reason });
   });
 
   it("sends a timestamp as RFC 3339", () => {
@@ -59,20 +62,6 @@ describe("parseFieldValue", () => {
     if (result.ok) {
       expect(String(result.value)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     }
-  });
-
-  it("refuses an unparsable date", () => {
-    expect(parseFieldValue(field({ type: "timestamp", widget: "datetime" }), "yesterday")).toEqual({
-      ok: false,
-      reason: "date",
-    });
-  });
-
-  it("refuses malformed JSON", () => {
-    expect(parseFieldValue(field({ type: "json", widget: "json" }), "{nope")).toEqual({
-      ok: false,
-      reason: "json",
-    });
   });
 
   it("sends JSON as an object, not a string", () => {

@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { I18nProvider } from "../../i18n";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { InboxPage } from "./InboxPage";
+import { renderWithProviders } from "../../test/render";
 
 const { useNotificationsQuery, refetch } = vi.hoisted(() => ({
   useNotificationsQuery: vi.fn(),
@@ -18,13 +17,7 @@ vi.mock("./api", () => ({
 }));
 
 function renderPage() {
-  return render(
-    <I18nProvider>
-      <MemoryRouter>
-        <InboxPage />
-      </MemoryRouter>
-    </I18nProvider>
-  );
+  return renderWithProviders(<InboxPage />, { router: true });
 }
 
 describe("InboxPage — failed load", () => {

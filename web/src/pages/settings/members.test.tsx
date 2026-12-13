@@ -1,31 +1,28 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { api, ApiError } from "../../api";
-import { I18nProvider } from "../../i18n";
-import { RoleProvider } from "../../shell/role";
 import * as ui from "@octarq/plugin-sdk";
 import { OrgMembersManager } from "./members";
-
-function renderMembersManager(role = "admin", isInstanceAdmin = false) {
-  return render(
-    <I18nProvider>
-      <RoleProvider value={{ role, isInstanceAdmin }}>
-        <OrgMembersManager />
-      </RoleProvider>
-    </I18nProvider>,
-  );
-}
+import { renderWithProviders } from "../../test/render";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
+function mockMembers(me: string, members: Awaited<ReturnType<typeof api.orgMembers>>) {
+  vi.spyOn(api, "me").mockResolvedValue({ email: me, orgId: 1 });
+  vi.spyOn(api, "orgMembers").mockResolvedValue(members);
+}
+
+function renderMembersManager(role = "admin", isInstanceAdmin = false) {
+  return renderWithProviders(<OrgMembersManager />, { role: { role, isInstanceAdmin } });
+}
+
 describe("OrgMembersManager suite", () => {
   it("renders member list with pending and joined statuses", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({ email: "admin@acme.com", orgId: 1 });
-    vi.spyOn(api, "orgMembers").mockResolvedValue([
+    mockMembers("admin@acme.com", [
       { userId: 1, email: "admin@acme.com", role: "owner", joinedAt: "2026-01-01T00:00:00Z" },
       { userId: 2, email: "colleague@acme.com", role: "member", pending: true },
     ]);
@@ -38,8 +35,7 @@ describe("OrgMembersManager suite", () => {
   });
 
   it("invites new member and handles success toast", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({ email: "admin@acme.com", orgId: 1 });
-    vi.spyOn(api, "orgMembers").mockResolvedValue([
+    mockMembers("admin@acme.com", [
       { userId: 1, email: "admin@acme.com", role: "owner" },
     ]);
     const addMemberSpy = vi.spyOn(api, "addOrgMember").mockResolvedValue({ ok: true, emailSent: true });
@@ -58,8 +54,7 @@ describe("OrgMembersManager suite", () => {
   });
 
   it("shows warning toast when email service is unconfigured on invite", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({ email: "admin@acme.com", orgId: 1 });
-    vi.spyOn(api, "orgMembers").mockResolvedValue([
+    mockMembers("admin@acme.com", [
       { userId: 1, email: "admin@acme.com", role: "owner" },
     ]);
     vi.spyOn(api, "addOrgMember").mockResolvedValue({ ok: true, emailSent: false });
@@ -77,8 +72,7 @@ describe("OrgMembersManager suite", () => {
   });
 
   it("removes a member after confirmation", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({ email: "admin@acme.com", orgId: 1 });
-    vi.spyOn(api, "orgMembers").mockResolvedValue([
+    mockMembers("admin@acme.com", [
       { userId: 1, email: "admin@acme.com", role: "owner" },
       { userId: 2, email: "toremove@acme.com", role: "member" },
     ]);
@@ -100,8 +94,7 @@ describe("OrgMembersManager suite", () => {
   });
 
   it("restricts member management for standard member role", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({ email: "plain@acme.com", orgId: 1 });
-    vi.spyOn(api, "orgMembers").mockResolvedValue([
+    mockMembers("plain@acme.com", [
       { userId: 1, email: "admin@acme.com", role: "admin" },
       { userId: 2, email: "plain@acme.com", role: "member" },
     ]);

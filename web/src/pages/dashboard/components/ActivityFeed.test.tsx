@@ -1,32 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, waitFor, cleanup } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { screen, waitFor, cleanup } from "@testing-library/react";
 import { ActivityFeed, ACTIVITY_QUERY_KEY, fetchActivityFeed } from "./ActivityFeed";
 import { api } from "../../../api";
-import { I18nProvider } from "../../../i18n";
-
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        refetchOnWindowFocus: false,
-      },
-    },
-  });
-}
-
-function renderWithProviders(ui: React.ReactElement, client = createTestQueryClient()) {
-  return render(
-    <MemoryRouter>
-      <QueryClientProvider client={client}>
-        <I18nProvider>{ui}</I18nProvider>
-      </QueryClientProvider>
-    </MemoryRouter>
-  );
-}
+import { createTestQueryClient, renderWithProviders } from "../../../test/render";
 
 afterEach(() => {
   cleanup();
@@ -63,7 +40,7 @@ describe("ActivityFeed", () => {
     ]);
     vi.spyOn(api, "auditLogs").mockResolvedValue([]);
     const client = createTestQueryClient();
-    renderWithProviders(<ActivityFeed />, client);
+    renderWithProviders(<ActivityFeed />, { router: true, queryClient: client });
     await waitFor(() => expect(screen.getByText("New mail")).toBeTruthy());
     expect(screen.getByText("OTP inside")).toBeTruthy();
   });
@@ -71,7 +48,7 @@ describe("ActivityFeed", () => {
   it("renders the empty state when there is no activity", async () => {
     vi.spyOn(api, "notifications").mockResolvedValue([]);
     vi.spyOn(api, "auditLogs").mockResolvedValue([]);
-    renderWithProviders(<ActivityFeed />);
+    renderWithProviders(<ActivityFeed />, { router: true, queryClient: createTestQueryClient() });
     await waitFor(() => expect(screen.getByText("No recent activity")).toBeTruthy());
   });
 });
