@@ -18,7 +18,7 @@ func TestMessagesRefusesAnUnreadableTurn(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			f := messagesFixture(t, &upstream{chatBody: `{}`})
+			f := memberFixture(t, &upstream{chatBody: `{}`}, "")
 			if status, _ := f.do(t, http.MethodPost, "/v1/messages", c.body); status != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400", status)
 			}
@@ -29,7 +29,7 @@ func TestMessagesRefusesAnUnreadableTurn(t *testing.T) {
 func TestMessagesDefaultsWhatMayBeOmitted(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c","model":"m","choices":[{"message":{"content":"",
 		"tool_calls":[{"id":"call_1","type":"function","function":{"name":"read"}}]},"finish_reason":"tool_calls"}]}`}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 
 	body := `{"model":"m","max_tokens":8,
 		"tools":[{"name":"read"}],
@@ -69,7 +69,7 @@ func TestMessagesDefaultsWhatMayBeOmitted(t *testing.T) {
 }
 
 func TestMessagesAnswersAProviderWithNoChoices(t *testing.T) {
-	f := messagesFixture(t, &upstream{chatBody: `{"id":"c","model":"m","choices":[]}`})
+	f := memberFixture(t, &upstream{chatBody: `{"id":"c","model":"m","choices":[]}`}, "")
 	status, body := f.do(t, http.MethodPost, "/v1/messages",
 		`{"model":"m","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`)
 	if status != http.StatusOK {
@@ -135,7 +135,7 @@ func TestMessagesStreamReportsFailures(t *testing.T) {
 	})
 	t.Run("refused", func(t *testing.T) {
 		u := &upstream{chatCode: http.StatusPaymentRequired, chatBody: `{"error":"pay up"}`}
-		f := messagesFixture(t, u)
+		f := memberFixture(t, u, "")
 		status, body := f.do(t, http.MethodPost, "/v1/messages",
 			`{"model":"m","max_tokens":8,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 		if status != http.StatusBadGateway {
@@ -157,28 +157,12 @@ func TestMessagesStreamSkipsNoise(t *testing.T) {
 		`data: [DONE]`,
 		``,
 	}, "\n\n")}
-	f := messagesFixture(t, u)
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+"/v1/messages",
-		strings.NewReader(`{"model":"m","max_tokens":8,"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
-	if err != nil {
-		t.Fatalf("build: %v", err)
+	f := memberFixture(t, u, "")
+	status, _, text := postStream(t, f, "/v1/messages",
+		`{"model":"m","max_tokens":8,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d", status)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("post: %v", err)
-	}
-	defer resp.Body.Close()
-	var raw strings.Builder
-	buf := make([]byte, 4096)
-	for {
-		n, err := resp.Body.Read(buf)
-		raw.Write(buf[:n])
-		if err != nil {
-			break
-		}
-	}
-	text := raw.String()
 	if !strings.Contains(text, "still here") {
 		t.Fatalf("the stream ended early:\n%s", text)
 	}
@@ -192,7 +176,7 @@ func TestMessagesStreamSkipsNoise(t *testing.T) {
 
 func TestCountTokensNeedsAWorkspaceAndANumber(t *testing.T) {
 	u := &upstream{chatBody: `{}`}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 	if status, _ := f.do(t, http.MethodPost, "/v1/messages/count_tokens", `{`); status != http.StatusBadRequest {
 		t.Fatalf("bad body = %d, want 400", status)
 	}

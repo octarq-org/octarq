@@ -2,43 +2,84 @@ package llmgateway
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
 	"testing"
 )
 
-func TestGeminiRefusesARoleItCannotTranslate(t *testing.T) {
-	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`}
-	f := geminiFixture(t, u)
+const geminiGeneratePath = "/v1beta/models/gemini-2.5-pro:generateContent"
 
-	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
-		`{"contents":[{"role":"tool","parts":[{"text":"hi"}]}]}`)
-	if status != http.StatusBadRequest {
-		t.Fatalf("status = %d %v", status, body)
+func TestGeminiRefusals(t *testing.T) {
+	cases := []struct {
+		name, method, path, body string
+		want                     int
+		noCall                   bool
+	}{
+		{"TestGeminiRefusesARoleItCannotTranslate", http.MethodPost, geminiGeneratePath,
+			`{"contents":[{"role":"tool","parts":[{"text":"hi"}]}]}`, http.StatusBadRequest, true},
+		{"TestGeminiRefusesAFilePart", http.MethodPost, geminiGeneratePath,
+			`{"contents":[{"role":"user","parts":[{"fileData":{"fileUri":"gs://bucket/a.pdf"}}]}]}`, http.StatusBadRequest, false},
+		{"TestGeminiRefusesAToolWithoutAName", http.MethodPost, geminiGeneratePath,
+			`{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"tools":[{"functionDeclarations":[{"description":"no name"}]}]}`, http.StatusBadRequest, false},
+		{"TestGeminiRefusesAPathWithoutAModel", http.MethodPost, "/v1beta/models/:generateContent", `{}`, http.StatusNotFound, false},
+		{"TestGeminiModelLookupRefuses", http.MethodGet, "/v1beta/models/m-one:generateContent", "", http.StatusNotFound, false},
 	}
-	if len(u.requests) != 0 {
-		t.Fatal("the provider was called for a request that cannot be translated")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`,
+				listBody: `{"data":[{"id":"m-one"}]}`}
+			f := memberFixture(t, u, "stub-model")
+			status, body := f.do(t, c.method, c.path, c.body)
+			if status != c.want {
+				t.Fatalf("status = %d %v, want %d", status, body, c.want)
+			}
+			if c.noCall && len(u.requests) != 0 {
+				t.Fatal("the provider was called for a request that cannot be translated")
+			}
+			if c.name == "TestGeminiRefusesAFilePart" {
+				errBody, _ := body["error"].(map[string]any)
+				if !strings.Contains(errBody["message"].(string), "inlineData") {
+					t.Fatalf("message = %v", errBody["message"])
+				}
+			}
+		})
 	}
 }
 
-func TestGeminiRefusesAFilePart(t *testing.T) {
-	f := geminiFixture(t, &upstream{})
-
-	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
-		`{"contents":[{"role":"user","parts":[{"fileData":{"fileUri":"gs://bucket/a.pdf"}}]}]}`)
-	if status != http.StatusBadRequest {
-		t.Fatalf("status = %d %v", status, body)
+func TestGeminiUpstreamFailures(t *testing.T) {
+	const contents = `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
+	cases := []struct {
+		name, chatBody, listBody, method, path, body, msg string
+		chatCode, listCode                                int
+	}{
+		{"TestGeminiReportsAProviderRefusal", `{"error":"slow down"}`, "", http.MethodPost, geminiGeneratePath, contents, "slow down", http.StatusTooManyRequests, 0},
+		{"TestGeminiRefusesAnAnswerThatIsNotACompletion", `not json`, "", http.MethodPost, geminiGeneratePath, contents, "", 0, 0},
+		{"TestGeminiRefusesToolArgumentsThatAreNotJSON", `{"id":"c1","model":"m","choices":[{"message":{"content":"",
+			"tool_calls":[{"id":"call_0","type":"function","function":{"name":"read","arguments":"{"}}]},
+			"finish_reason":"tool_calls"}]}`, "", http.MethodPost, geminiGeneratePath, contents, "", 0, 0},
+		{"TestGeminiModelLookupReportsAProviderRefusal", "", `{"error":"nope"}`, http.MethodGet, "/v1beta/models/m-one", "", "", 0, http.StatusInternalServerError},
 	}
-	errBody, _ := body["error"].(map[string]any)
-	if !strings.Contains(errBody["message"].(string), "inlineData") {
-		t.Fatalf("message = %v", errBody["message"])
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			u := &upstream{chatBody: c.chatBody, listBody: c.listBody, chatCode: c.chatCode, listCode: c.listCode}
+			f := memberFixture(t, u, "stub-model")
+			status, body := f.do(t, c.method, c.path, c.body)
+			if status != http.StatusBadGateway {
+				t.Fatalf("status = %d %v", status, body)
+			}
+			if c.msg != "" {
+				errBody, _ := body["error"].(map[string]any)
+				if !strings.Contains(errBody["message"].(string), c.msg) {
+					t.Fatalf("message = %v", errBody["message"])
+				}
+			}
+		})
 	}
 }
 
 func TestGeminiSendsImagesAndDropsThoughts(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
 		`{"contents":[{"role":"user","parts":[{"text":"look"},{"thought":true,"text":"thinking"},
@@ -123,20 +164,9 @@ func mustJSON(t *testing.T, v any) string {
 	return string(raw)
 }
 
-func TestGeminiRefusesAToolWithoutAName(t *testing.T) {
-	f := geminiFixture(t, &upstream{})
-
-	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
-		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}],
-		  "tools":[{"functionDeclarations":[{"description":"no name"}]}]}`)
-	if status != http.StatusBadRequest {
-		t.Fatalf("status = %d %v", status, body)
-	}
-}
-
 func TestGeminiAnswersAModelLookup(t *testing.T) {
 	u := &upstream{listBody: `{"data":[{"id":"m-one"}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodGet, "/v1beta/models/m-one", "")
 	if status != http.StatusOK {
@@ -158,48 +188,9 @@ func TestGeminiListFailsClosed(t *testing.T) {
 	}
 
 	u := &upstream{listBody: `{"error":"nope"}`, listCode: http.StatusInternalServerError}
-	g := geminiFixture(t, u)
+	g := memberFixture(t, u, "stub-model")
 	if status, body := g.do(t, http.MethodGet, "/v1beta/models", ""); status != http.StatusBadGateway {
 		t.Fatalf("refusing provider = %d %v", status, body)
-	}
-}
-
-func TestGeminiReportsAProviderRefusal(t *testing.T) {
-	u := &upstream{chatBody: `{"error":"slow down"}`, chatCode: http.StatusTooManyRequests}
-	f := geminiFixture(t, u)
-
-	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
-		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
-	if status != http.StatusBadGateway {
-		t.Fatalf("status = %d %v", status, body)
-	}
-	errBody, _ := body["error"].(map[string]any)
-	if !strings.Contains(errBody["message"].(string), "slow down") {
-		t.Fatalf("message = %v", errBody["message"])
-	}
-}
-
-func TestGeminiRefusesAnAnswerThatIsNotACompletion(t *testing.T) {
-	u := &upstream{chatBody: `not json`}
-	f := geminiFixture(t, u)
-
-	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
-		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
-	if status != http.StatusBadGateway {
-		t.Fatalf("status = %d %v", status, body)
-	}
-}
-
-func TestGeminiRefusesToolArgumentsThatAreNotJSON(t *testing.T) {
-	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"",
-		"tool_calls":[{"id":"call_0","type":"function","function":{"name":"read","arguments":"{"}}]},
-		"finish_reason":"tool_calls"}]}`}
-	f := geminiFixture(t, u)
-
-	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
-		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
-	if status != http.StatusBadGateway {
-		t.Fatalf("status = %d %v", status, body)
 	}
 }
 
@@ -209,7 +200,7 @@ func TestGeminiStreamsTheToolArgumentFailure(t *testing.T) {
 		`data: [DONE]`,
 		``,
 	}, "\n\n")}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := doRaw(t, f, "/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse")
 	if status != http.StatusOK {
@@ -222,19 +213,13 @@ func TestGeminiStreamsTheToolArgumentFailure(t *testing.T) {
 
 func doRaw(t *testing.T, f *httpFixture, path string) (int, string) {
 	t.Helper()
-	resp, err := http.Post(f.server.URL+path, "application/json",
-		strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`))
-	if err != nil {
-		t.Fatalf("post: %v", err)
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, string(raw)
+	status, _, body := postStream(t, f, path, `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
+	return status, body
 }
 
 func TestGeminiStreamReportsAProviderRefusal(t *testing.T) {
 	u := &upstream{chatBody: `{"error":"down"}`, chatCode: http.StatusServiceUnavailable}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := doRaw(t, f, "/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse")
 	if status != http.StatusBadGateway {
@@ -247,7 +232,7 @@ func TestGeminiStreamReportsAProviderRefusal(t *testing.T) {
 
 func TestGeminiStreamWithoutSSEAnswersAnArray(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"hi"},"finish_reason":"length"}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:streamGenerateContent",
 		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
@@ -261,7 +246,7 @@ func TestGeminiStreamWithoutSSEAnswersAnArray(t *testing.T) {
 
 func TestGeminiMapsEmptyAndFilteredAnswers(t *testing.T) {
 	u := &upstream{chatBody: `{"choices":[]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
 		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
 	if status != http.StatusOK {
@@ -286,7 +271,7 @@ func TestGeminiMapsEmptyAndFilteredAnswers(t *testing.T) {
 
 func TestGeminiAnswersAnOrphanFunctionResponse(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
 		`{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"read","response":{}}}]}]}`)
@@ -301,7 +286,7 @@ func TestGeminiAnswersAnOrphanFunctionResponse(t *testing.T) {
 }
 
 func TestGeminiCountsAWholeTurn(t *testing.T) {
-	f := geminiFixture(t, &upstream{})
+	f := memberFixture(t, &upstream{}, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:countTokens", `{
 		"systemInstruction":{"parts":[{"text":"Be brief."}]},
@@ -322,17 +307,8 @@ func TestGeminiCountsAWholeTurn(t *testing.T) {
 	}
 }
 
-func TestGeminiRefusesAPathWithoutAModel(t *testing.T) {
-	f := geminiFixture(t, &upstream{})
-
-	status, body := f.do(t, http.MethodPost, "/v1beta/models/:generateContent", `{}`)
-	if status != http.StatusNotFound {
-		t.Fatalf("status = %d %v", status, body)
-	}
-}
-
 func TestGeminiRefusesAnUnattributedRequest(t *testing.T) {
-	f := geminiFixture(t, &upstream{})
+	f := memberFixture(t, &upstream{}, "stub-model")
 	f.plugin.pctx = nil
 
 	if status, _ := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:countTokens", `{}`); status != http.StatusInternalServerError {
@@ -341,7 +317,7 @@ func TestGeminiRefusesAnUnattributedRequest(t *testing.T) {
 }
 
 func TestGeminiRefusesAnInvalidProviderSelector(t *testing.T) {
-	f := geminiFixture(t, &upstream{})
+	f := memberFixture(t, &upstream{}, "stub-model")
 
 	if status, body := f.do(t, http.MethodGet, "/v1beta/models?provider=12abc", ""); status != http.StatusBadRequest {
 		t.Fatalf("list = %d %v", status, body)
@@ -364,18 +340,9 @@ func TestGeminiActionRefusesWithoutAProvider(t *testing.T) {
 	}
 }
 
-func TestGeminiModelLookupReportsAProviderRefusal(t *testing.T) {
-	u := &upstream{listBody: `{"error":"nope"}`, listCode: http.StatusInternalServerError}
-	f := geminiFixture(t, u)
-
-	if status, body := f.do(t, http.MethodGet, "/v1beta/models/m-one", ""); status != http.StatusBadGateway {
-		t.Fatalf("status = %d %v", status, body)
-	}
-}
-
 func TestGeminiAnswersAFunctionResponseWithoutAnObject(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
 		`{"contents":[{"role":"model","parts":[{"functionCall":{"name":"read"}}]},
@@ -392,7 +359,7 @@ func TestGeminiAnswersAFunctionResponseWithoutAnObject(t *testing.T) {
 
 func TestGeminiDefaultsAnEmptySchemaAndEmptyArguments(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
 		`{"contents":[{"role":"user","parts":[{"text":"hi"}]},
@@ -420,7 +387,7 @@ func TestGeminiDefaultsAnEmptySchemaAndEmptyArguments(t *testing.T) {
 
 func TestGeminiSendNoTextFromAThoughtOnlyTurn(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
 		`{"systemInstruction":{"parts":[{"thought":true,"text":"plan"}]},
@@ -450,13 +417,6 @@ func TestGeminiReportsAnUnreachableProvider(t *testing.T) {
 	}
 }
 
-func TestGeminiModelLookupRefuses(t *testing.T) {
-	f := geminiFixture(t, &upstream{listBody: `{"data":[{"id":"m-one"}]}`})
-	if status, body := f.do(t, http.MethodGet, "/v1beta/models/m-one:generateContent", ""); status != http.StatusNotFound {
-		t.Fatalf("action in a model path = %d %v", status, body)
-	}
-}
-
 func TestGeminiModelLookupNeedsAProvider(t *testing.T) {
 	f := newHTTPFixture(t, 1, 1, "member")
 	if status, body := f.do(t, http.MethodGet, "/v1beta/models/m-one", ""); status != http.StatusServiceUnavailable {
@@ -471,7 +431,7 @@ func TestGeminiStreamsACallWithoutArguments(t *testing.T) {
 		`data: [DONE]`,
 		``,
 	}, "\n\n")}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := doRaw(t, f, "/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse")
 	if status != http.StatusOK {
@@ -486,7 +446,7 @@ func TestGeminiAnswersACallWithoutArguments(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"",
 		"tool_calls":[{"id":"call_0","type":"function","function":{"name":"ping","arguments":""}}]},
 		"finish_reason":"tool_calls"}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
 		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)

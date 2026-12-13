@@ -13,37 +13,45 @@ import (
 	"time"
 )
 
-func TestFreshHTTP500PreservesCatalog(t *testing.T) {
-	initialJSON := `{
+func TestFreshRefreshFailuresKeepTheCatalog(t *testing.T) {
+	oldCat, err := ParseBundleGz(makeGzBundle(t, `{
 		"generated_at": "2026-11-22T00:00:00Z",
 		"source": "https://models.dev/api.json",
-		"models": [["old-model", "anthropic", 1, 2, 0, 0, 0,""]]
-	}`
-	oldCat, err := ParseBundleGz(makeGzBundle(t, initialJSON))
+		"models": [["old-model", "anthropic", 1, 2, 0, 0, 0, "Old"]]
+	}`))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	setCatalogForTest(t, oldCat)
 
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer ts.Close()
-
-	setRefresherForTest(t, nil, nil, t.TempDir(), ts.URL)
-
-	err = defaultRefresher.refresh(context.Background())
-	if err == nil {
-		t.Fatal("expected refresh error, got nil")
+	cases := []struct {
+		name    string
+		handler func(http.ResponseWriter, *http.Request)
+		closed  bool
+	}{
+		{"TestFreshHTTP500PreservesCatalog", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+		}, false},
+		{"TestFreshBadBodyKeepsCatalog", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("not json"))
+		}, false},
+		{"TestFreshConnectionErrorKeepsCatalog", func(http.ResponseWriter, *http.Request) {}, true},
 	}
-
-	current := loadCatalog()
-	if current == nil {
-		t.Fatal("current catalog is nil")
-	}
-	p, err := current.PriceFor("anthropic", "old-model")
-	if err != nil || p.Input != 1 {
-		t.Fatalf("expected old catalog preserved, got price=%+v err=%v", p, err)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			setCatalogForTest(t, oldCat)
+			ts := httptest.NewServer(http.HandlerFunc(c.handler))
+			if c.closed {
+				ts.Close()
+			}
+			defer ts.Close()
+			setRefresherForTest(t, nil, nil, t.TempDir(), ts.URL)
+			if err := defaultRefresher.refresh(context.Background()); err == nil {
+				t.Fatal("expected a refresh error")
+			}
+			if _, err := loadCatalog().PriceFor("anthropic", "old-model"); err != nil {
+				t.Fatalf("old catalog was lost: %v", err)
+			}
+		})
 	}
 }
 
@@ -224,32 +232,6 @@ func TestBundleFromModelsDevRefusesEmptyInputs(t *testing.T) {
 	}
 }
 
-func TestFreshBadBodyKeepsCatalog(t *testing.T) {
-	initialJSON := `{
-		"generated_at": "2026-11-22T00:00:00Z",
-		"source": "https://models.dev/api.json",
-		"models": [["old-model", "anthropic", 1, 2, 0, 0, 0, "Old"]]
-	}`
-	oldCat, err := ParseBundleGz(makeGzBundle(t, initialJSON))
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	setCatalogForTest(t, oldCat)
-
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("not json"))
-	}))
-	defer ts.Close()
-
-	setRefresherForTest(t, nil, nil, t.TempDir(), ts.URL)
-	if err := defaultRefresher.refresh(context.Background()); err == nil {
-		t.Fatal("expected a parse error")
-	}
-	if _, err := loadCatalog().PriceFor("anthropic", "old-model"); err != nil {
-		t.Fatalf("old catalog was lost: %v", err)
-	}
-}
-
 func TestDiskCachePathUsesTheOverride(t *testing.T) {
 	dir := t.TempDir()
 	setRefresherForTest(t, nil, nil, dir, "")
@@ -350,16 +332,5 @@ func TestBundleFromModelsDevTreatsNegativeOptionalCostsAsZero(t *testing.T) {
 	}
 	if price.CacheRead != 0 || price.CacheWrite != 0 || price.Reasoning != 0 {
 		t.Fatalf("price = %+v, want zero optional rates", price)
-	}
-}
-
-func TestFreshConnectionErrorKeepsCatalog(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	url := ts.URL
-	ts.Close()
-
-	setRefresherForTest(t, nil, nil, t.TempDir(), url)
-	if err := defaultRefresher.refresh(context.Background()); err == nil {
-		t.Fatal("expected a connection error")
 	}
 }
