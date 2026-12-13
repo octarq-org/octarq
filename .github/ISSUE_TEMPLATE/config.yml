@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/octarq-org/octarq/security/advisories/new
+    about: Use a private advisory. Do not open a public issue.
+  - name: Documentation
+    url: https://docs.octarq.org
+    about: Read the guides and the API reference.
+  - name: Questions and ideas
+    url: https://github.com/octarq-org/octarq/discussions
+    about: Ask a question or discuss a design.
