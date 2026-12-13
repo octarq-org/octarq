@@ -129,6 +129,7 @@ export const en = {
     before: "Before",
     after: "After",
     unsupported: "Unsupported widget",
+    approval: "Action approval",
     empty: "No chart data",
   },
   areas: {
@@ -191,6 +192,7 @@ export const en = {
     downloading: "Packaging ZIP…",
   },
   footer: {
+    help: "About Octarq",
     docs: "Developer docs",
     about: "Website",
     github: "GitHub",
