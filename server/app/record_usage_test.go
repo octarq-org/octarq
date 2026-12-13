@@ -104,8 +104,31 @@ func verifyAppGoUsesUnifiedConstructor(t *testing.T) {
 		}
 		return true
 	})
-	if buildPluginContextCalls < 2 {
-		t.Fatalf("expected at least 2 buildPluginContext calls in app.go (Run and RunMCP), found %d", buildPluginContextCalls)
+	if buildPluginContextCalls < 1 {
+		t.Fatal("expected the shared bootstrap in app.go to call buildPluginContext, found none")
+	}
+
+	bootstrapCallers := map[string]bool{}
+	for _, fn := range node.Decls {
+		decl, ok := fn.(*ast.FuncDecl)
+		if !ok || (decl.Name.Name != "Run" && decl.Name.Name != "RunMCP") {
+			continue
+		}
+		ast.Inspect(decl.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "bootstrap" {
+				bootstrapCallers[decl.Name.Name] = true
+			}
+			return true
+		})
+	}
+	for _, name := range []string{"Run", "RunMCP"} {
+		if !bootstrapCallers[name] {
+			t.Fatalf("expected %s in app.go to use the shared bootstrap, found no bootstrap call", name)
+		}
 	}
 }
 

@@ -46,141 +46,74 @@ type App struct {
 	mcpTierGate     plugin.TierGate
 }
 
+type bootstrap struct {
+	apiHandler     *api.Handler
+	services       *plugin.Registry
+	cronEngine     *cron.Engine
+	endpointEngine *endpoint.Engine
+	notifRouter    *notification.Router
+	pctx           *plugin.Context
+	routes         *routeRegistry
+	enabled        func(*http.Request, string) (bool, bool)
+	mux            *http.ServeMux
+	eventMu        sync.Mutex
+	deferredEvents []func(string, json.RawMessage)
+}
+
+type bootstrapMode struct {
+	label               string
+	httpMode            bool
+	handleRoot          func(http.Handler)
+	handleStatic        func(string, fs.FS)
+	afterEndpointSource func(*bootstrap)
+	afterMount          func(*bootstrap)
+	flushEventsFirst    bool
+}
+
 func (a *App) HealthCollector() *monitor.Collector {
 	return a.healthCollector.Load()
 }
 
-func (a *App) RunMCP(ctx context.Context) error {
-	if err := a.prepareMigrationAndCipher(); err != nil {
-		return err
+func (b *bootstrap) flushDeferredEvents() {
+	dispatcher, ok := plugin.LookupServiceAs[plugin.EventDispatcher](b.services.Lookup, plugin.ServiceEventsDispatch)
+	if !ok {
+		return
 	}
-
-	taskQueue, err := queue.New(a.cfg.RedisURL)
-	if err != nil {
-		return fmt.Errorf("task queue: %w", err)
+	b.eventMu.Lock()
+	handlers := b.deferredEvents
+	b.deferredEvents = nil
+	b.eventMu.Unlock()
+	for _, handler := range handlers {
+		dispatcher(handler)
 	}
-	go taskQueue.Start(ctx)
-	apiHandler := api.New(a.cfg, a.gdb, a.cipher, a.auth, a.geo, taskQueue)
-	if err := apiHandler.InitErr(); err != nil {
-		return fmt.Errorf("rate limiting is unavailable: %w", err)
-	}
-	apiHandler.SetPlugins(a.plugins)
-	throwaway := apiHandler.Routes()
-	services := plugin.NewRegistry()
-	a.services = services
-	apiHandler.SetServiceLookup(services.Lookup)
-	if apiHandler.Storage() != nil {
-		services.Provide(plugin.ServiceStorage, plugin.StorageService(apiHandler.Storage()))
-	}
-	services.Provide(plugin.ServiceExportSignedURL, plugin.ExportSignedURLFunc(apiHandler.GenerateExportSignedURL))
-	cronEngine := cron.New(a.cfg.RedisURL)
-	cronEngine.SetStore(cronSettingsStore{db: a.gdb})
-	apiHandler.SetCronService(cronEngine)
-	services.Provide(plugin.ServiceCron, plugin.CronService(cronEngine))
-	var eventMu sync.Mutex
-	var deferredEvents []func(string, json.RawMessage)
-	endpointEngine := endpoint.NewEngine()
-	notifRouter := notification.NewRouter(a.gdb)
-	if err := notifRouter.RegisterChannel(notification.NewEmailChannel(a.gdb, func(ctx context.Context, orgID uint, to, subject, htmlBody, textBody string) error {
-		return a.sendMail(orgID, to, subject, htmlBody, textBody)
-	})); err != nil {
-		slog.Warn("app: failed to register email notification channel in MCP mode", "error", err)
-	}
-	notification.SetDefaultRouter(notifRouter)
-	pctx := a.buildPluginContext(pluginContextParams{
-		apiHandler:      apiHandler,
-		gdb:             a.gdb,
-		cipher:          a.cipher,
-		auth:            a.auth,
-		notifRouter:     notifRouter,
-		services:        services,
-		trustProxy:      a.cfg.TrustProxy,
-		geo:             a.geo,
-		endpointEngine:  endpointEngine,
-		taskQueue:       taskQueue,
-		cronEngine:      cronEngine,
-		loginByEmail:    a.loginByEmail,
-		loginByIdentity: a.loginByIdentity,
-		onEventMu:       &eventMu,
-		deferredEvents:  &deferredEvents,
-		handleRoot:      func(h http.Handler) {},
-		handleStatic:    func(prefix string, fsys fs.FS) {},
-		httpMode:        false,
-		plugins:         a.plugins,
-	})
-	apiHandler.SetEndpointSource(endpointEngine)
-	services.Provide(idempotency.ServiceName, idempotency.New(a.gdb).Middleware(func(r *http.Request) uint {
-		return a.auth.OrgID(r)
-	}))
-	services.Provide(plugin.ServiceNotificationRouter, notifRouter)
-	unscoped, err := newUnscopedMatcher(a.plugins)
-	if err != nil {
-		return err
-	}
-	enabled := a.pluginGate(apiHandler, unscoped)
-	routes := newRouteRegistry()
-	a.mountPlugins(pctx, apiHandler, notifRouter, throwaway, routes, enabled, false)
-	if err := preflightUnscopedClaims(a.plugins, routes); err != nil {
-		return err
-	}
-	if err := routes.Err(); err != nil {
-		return err
-	}
-	if err := services.Err(); err != nil {
-		return err
-	}
-	if vs, ok := plugin.LookupServiceAs[plugin.VaultService](services.Lookup, plugin.ServiceVault); ok {
-		eventbus.SetVaultService(vs)
-		notifRouter.SetVaultService(vs)
-		apiHandler.SetVaultService(vs)
-	}
-	if err := a.verifyNoOrphanedPluginData(); err != nil {
-		return err
-	}
-	valCtx, valCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	err = plugin.ValidateAll(valCtx, a.plugins, mcp.NewStdioPluginHost(nil, pctx.Host))
-	valCancel()
-	if err != nil {
-		return err
-	}
-	if eventsService, ok := plugin.LookupServiceAs[plugin.EventDispatcher](services.Lookup, plugin.ServiceEventsDispatch); ok {
-		eventMu.Lock()
-		handlers := deferredEvents
-		deferredEvents = nil
-		eventMu.Unlock()
-		for _, handler := range handlers {
-			eventsService(handler)
-		}
-	}
-
-	return mcp.RunStdio(ctx, a.gdb, a.plugins, pctx.Host, a.mcpTierGate)
 }
 
-func (a *App) Run(ctx context.Context) error {
-	defer a.geo.Close()
-
+func (a *App) bootstrap(ctx context.Context, mode bootstrapMode) (*bootstrap, error) {
 	if err := a.prepareMigrationAndCipher(); err != nil {
-		return err
+		return nil, err
 	}
 
-	auth.InitGothStore(a.cfg.SecretKey)
+	if mode.httpMode {
+		auth.InitGothStore(a.cfg.SecretKey)
+	}
 	taskQueue, err := queue.New(a.cfg.RedisURL)
 	if err != nil {
-		return fmt.Errorf("task queue: %w", err)
+		return nil, fmt.Errorf("task queue: %w", err)
 	}
 	go func() {
-		if err := taskQueue.Start(ctx); err != nil {
+		if err := taskQueue.Start(ctx); err != nil && mode.httpMode {
 			slog.Error("queue start failed", "err", err)
 		}
 	}()
 	apiHandler := api.New(a.cfg, a.gdb, a.cipher, a.auth, a.geo, taskQueue)
 	if err := apiHandler.InitErr(); err != nil {
-		return fmt.Errorf("rate limiting is unavailable: %w", err)
+		return nil, fmt.Errorf("rate limiting is unavailable: %w", err)
 	}
 	apiHandler.SetPlugins(a.plugins)
-	mux := apiHandler.Routes()
+	b := &bootstrap{apiHandler: apiHandler, mux: apiHandler.Routes()}
 	services := plugin.NewRegistry()
 	a.services = services
+	b.services = services
 	apiHandler.SetServiceLookup(services.Lookup)
 	if apiHandler.Storage() != nil {
 		services.Provide(plugin.ServiceStorage, plugin.StorageService(apiHandler.Storage()))
@@ -190,19 +123,17 @@ func (a *App) Run(ctx context.Context) error {
 	cronEngine.SetStore(cronSettingsStore{db: a.gdb})
 	apiHandler.SetCronService(cronEngine)
 	services.Provide(plugin.ServiceCron, plugin.CronService(cronEngine))
-	var rootHandler http.Handler
-	var staticMounts []server.StaticMount
-	var runEventMu sync.Mutex
-	var runDeferredEvents []func(string, json.RawMessage)
-	endpointEngine := endpoint.NewEngine()
+	b.cronEngine = cronEngine
+	b.endpointEngine = endpoint.NewEngine()
 	notifRouter := notification.NewRouter(a.gdb)
+	b.notifRouter = notifRouter
 	if err := notifRouter.RegisterChannel(notification.NewEmailChannel(a.gdb, func(ctx context.Context, orgID uint, to, subject, htmlBody, textBody string) error {
 		return a.sendMail(orgID, to, subject, htmlBody, textBody)
 	})); err != nil {
-		slog.Warn("app: failed to register email notification channel in Run mode", "error", err)
+		slog.Warn("app: failed to register email notification channel in "+mode.label+" mode", "error", err)
 	}
 	notification.SetDefaultRouter(notifRouter)
-	pctx := a.buildPluginContext(pluginContextParams{
+	b.pctx = a.buildPluginContext(pluginContextParams{
 		apiHandler:      apiHandler,
 		gdb:             a.gdb,
 		cipher:          a.cipher,
@@ -211,54 +142,44 @@ func (a *App) Run(ctx context.Context) error {
 		services:        services,
 		trustProxy:      a.cfg.TrustProxy,
 		geo:             a.geo,
-		endpointEngine:  endpointEngine,
+		endpointEngine:  b.endpointEngine,
 		taskQueue:       taskQueue,
 		cronEngine:      cronEngine,
 		loginByEmail:    a.loginByEmail,
 		loginByIdentity: a.loginByIdentity,
-		onEventMu:       &runEventMu,
-		deferredEvents:  &runDeferredEvents,
-		handleRoot:      func(h http.Handler) { rootHandler = h },
-		handleStatic: func(prefix string, fsys fs.FS) {
-			staticMounts = append(staticMounts, server.StaticMount{Prefix: prefix, FS: fsys})
-		},
-		httpMode: true,
-		plugins:  a.plugins,
+		onEventMu:       &b.eventMu,
+		deferredEvents:  &b.deferredEvents,
+		handleRoot:      mode.handleRoot,
+		handleStatic:    mode.handleStatic,
+		httpMode:        mode.httpMode,
+		plugins:         a.plugins,
 	})
-	apiHandler.SetEndpointSource(endpointEngine)
-	apiHandler.SetHost(pctx.Host)
-	a.Setup(pctx, apiHandler)
-	healthCollector := monitor.NewCollector(30*time.Second,
-		monitor.NewRuntimeProvider(),
-		monitor.NewDBProvider(a.gdb),
-		monitor.NewDiskProvider(""),
-	)
-	healthCollector.SetProviderSource(func() []plugin.HealthProvider {
-		return services.HealthProviders()
-	})
-	a.healthCollector.Store(healthCollector)
-	monitor.RegisterRoutes(apiHandler.Huma(), healthCollector)
+	apiHandler.SetEndpointSource(b.endpointEngine)
+	if mode.afterEndpointSource != nil {
+		mode.afterEndpointSource(b)
+	}
 	services.Provide(idempotency.ServiceName, idempotency.New(a.gdb).Middleware(func(r *http.Request) uint {
 		return a.auth.OrgID(r)
 	}))
 	services.Provide(plugin.ServiceNotificationRouter, notifRouter)
-
 	unscoped, err := newUnscopedMatcher(a.plugins)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	enabled := a.pluginGate(apiHandler, unscoped)
-	routes := newRouteRegistry()
-	a.mountPlugins(pctx, apiHandler, notifRouter, mux, routes, enabled, true)
-	mountEndpointHTTP(apiHandler, endpointEngine)
-	if err := preflightUnscopedClaims(a.plugins, routes); err != nil {
-		return err
+	b.enabled = a.pluginGate(apiHandler, unscoped)
+	b.routes = newRouteRegistry()
+	a.mountPlugins(b.pctx, apiHandler, notifRouter, b.mux, b.routes, b.enabled, mode.httpMode)
+	if mode.afterMount != nil {
+		mode.afterMount(b)
 	}
-	if err := routes.Err(); err != nil {
-		return err
+	if err := preflightUnscopedClaims(a.plugins, b.routes); err != nil {
+		return nil, err
+	}
+	if err := b.routes.Err(); err != nil {
+		return nil, err
 	}
 	if err := services.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	if vs, ok := plugin.LookupServiceAs[plugin.VaultService](services.Lookup, plugin.ServiceVault); ok {
 		eventbus.SetVaultService(vs)
@@ -266,21 +187,71 @@ func (a *App) Run(ctx context.Context) error {
 		apiHandler.SetVaultService(vs)
 	}
 	if err := a.verifyNoOrphanedPluginData(); err != nil {
+		return nil, err
+	}
+	if mode.flushEventsFirst {
+		b.flushDeferredEvents()
+	}
+	valCtx, valCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	err = plugin.ValidateAll(valCtx, a.plugins, mcp.NewStdioPluginHost(nil, b.pctx.Host))
+	valCancel()
+	if err != nil {
+		return nil, err
+	}
+	if !mode.flushEventsFirst {
+		b.flushDeferredEvents()
+	}
+	return b, nil
+}
+
+func (a *App) RunMCP(ctx context.Context) error {
+	b, err := a.bootstrap(ctx, bootstrapMode{
+		label:        "MCP",
+		httpMode:     false,
+		handleRoot:   func(http.Handler) {},
+		handleStatic: func(string, fs.FS) {},
+	})
+	if err != nil {
 		return err
 	}
-	if eventsService, ok := plugin.LookupServiceAs[plugin.EventDispatcher](services.Lookup, plugin.ServiceEventsDispatch); ok {
-		runEventMu.Lock()
-		handlers := runDeferredEvents
-		runDeferredEvents = nil
-		runEventMu.Unlock()
-		for _, handler := range handlers {
-			eventsService(handler)
-		}
-	}
 
-	valCtx, valCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	err = plugin.ValidateAll(valCtx, a.plugins, mcp.NewStdioPluginHost(nil, pctx.Host))
-	valCancel()
+	return mcp.RunStdio(ctx, a.gdb, a.plugins, b.pctx.Host, a.mcpTierGate)
+}
+
+func (a *App) Run(ctx context.Context) error {
+	defer a.geo.Close()
+
+	var rootHandler http.Handler
+	var staticMounts []server.StaticMount
+	var healthCollector *monitor.Collector
+	b, err := a.bootstrap(ctx, bootstrapMode{
+		label:    "Run",
+		httpMode: true,
+		handleRoot: func(h http.Handler) {
+			rootHandler = h
+		},
+		handleStatic: func(prefix string, fsys fs.FS) {
+			staticMounts = append(staticMounts, server.StaticMount{Prefix: prefix, FS: fsys})
+		},
+		afterEndpointSource: func(b *bootstrap) {
+			b.apiHandler.SetHost(b.pctx.Host)
+			a.Setup(b.pctx, b.apiHandler)
+			healthCollector = monitor.NewCollector(30*time.Second,
+				monitor.NewRuntimeProvider(),
+				monitor.NewDBProvider(a.gdb),
+				monitor.NewDiskProvider(""),
+			)
+			healthCollector.SetProviderSource(func() []plugin.HealthProvider {
+				return b.services.HealthProviders()
+			})
+			a.healthCollector.Store(healthCollector)
+			monitor.RegisterRoutes(b.apiHandler.Huma(), healthCollector)
+		},
+		afterMount: func(b *bootstrap) {
+			mountEndpointHTTP(b.apiHandler, b.endpointEngine)
+		},
+		flushEventsFirst: true,
+	})
 	if err != nil {
 		return err
 	}
@@ -294,21 +265,21 @@ func (a *App) Run(ctx context.Context) error {
 		}
 	}
 	eventbus.StartReactors(pluginCtx, 0)
-	if err := cron.RegisterBackupJob(cronEngine, a.cfg); err != nil {
+	if err := cron.RegisterBackupJob(b.cronEngine, a.cfg); err != nil {
 		slog.Error("cron backup registration failed", "err", err)
 	}
 	go func() {
-		if err := cronEngine.Start(ctx); err != nil {
+		if err := b.cronEngine.Start(ctx); err != nil {
 			slog.Error("cron start failed", "err", err)
 		}
 	}()
 
-	domainsRegistered := pctx.Host.Hosts().Any() || origin.HasSharedHosts(a.gdb)
+	domainsRegistered := b.pctx.Host.Hosts().Any() || origin.HasSharedHosts(a.gdb)
 	mailReady := false
-	if fn, ok := plugin.LookupServiceAs[plugin.MessagingReady](services.Lookup, plugin.ServiceMessagingReady); ok {
+	if fn, ok := plugin.LookupServiceAs[plugin.MessagingReady](b.services.Lookup, plugin.ServiceMessagingReady); ok {
 		mailReady = fn()
 	}
-	for _, line := range readinessReport(a.cfg, mailReady, domainsRegistered, apiHandler.RequireEmailVerification()) {
+	for _, line := range readinessReport(a.cfg, mailReady, domainsRegistered, b.apiHandler.RequireEmailVerification()) {
 		slog.Info("readiness", "status", string(line.Status), "check", line.Subject, "detail", line.Detail)
 	}
 	if err := enforceSecretKeyFloor(a.cfg, domainsRegistered); err != nil {
@@ -330,13 +301,13 @@ func (a *App) Run(ctx context.Context) error {
 		slog.Info("dev web proxy enabled", "target", a.cfg.DevWebProxy)
 	}
 	return a.serve(ctx, serverRunParams{
-		mux:               mux,
+		mux:               b.mux,
 		rootHandler:       rootHandler,
 		webFS:             webFS,
 		staticMounts:      staticMounts,
-		apiHandler:        apiHandler,
-		services:          services,
-		cronEngine:        cronEngine,
+		apiHandler:        b.apiHandler,
+		services:          b.services,
+		cronEngine:        b.cronEngine,
 		healthCollector:   healthCollector,
 		stopPluginContext: stopPluginContext,
 	})
