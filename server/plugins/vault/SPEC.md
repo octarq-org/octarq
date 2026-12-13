@@ -25,7 +25,7 @@
 - **Cryptographic Shredding**: Deleting an item (`DeleteSecret`, `DeleteInstanceSecret`) or purging a workspace (`purge`) hard-deletes `vault_item_versions` and `vault_items` rows inside a transaction, then calls `ShredSubjectKey`.
 - **Startup Guards**:
   - Implements `plugin.EncryptedDataReporter` (`HasEncryptedData`) to halt boot if a fresh envelope DEK would orphan existing `vault_item_versions` ciphertext.
-  - Implements `plugin.Validator` (`Validate`) to verify `host.Crypto() != nil` and `HasSubjectKey` for every active encrypted item (`current_version > 0`), then executes `MigrateLegacyCoreSecrets`.
+  - Implements `plugin.Validator` (`Validate`) to verify `host.Crypto() != nil` and `HasSubjectKey` for every active encrypted item (`current_version > 0`).
 - **Workspace Metadata Export (`vault.export`)**: Returns `VaultItemMeta` only; plaintext secrets and ciphertexts are never included in workspace metadata exports.
 
 ## 4. Scope & Tenant Isolation
@@ -99,14 +99,3 @@ Implemented via `plugin.MCPProvider` (`MCPTier() == ""`, Core):
 - `octarq_vault__set_secret`: Creates or rotates a `VaultScopeOrg` item. Requires `RoleFromContext(ctx)` to be `"owner"` or `"admin"`.
 - `octarq_vault__test_integration`: Decrypts in memory and tests connectivity/integrity for a `VaultScopeOrg` item, returning `{ "ok": bool, "message": string }` without secret values.
 - `octarq_vault__get_totp`: Computes the live 6-digit RFC-6238 code and remaining seconds for a `VaultScopeOrg` item (`ErrSecretNotFound` for `VaultScopeUser`).
-
-## 9. Legacy Migration (`MigrateLegacyCoreSecrets`)
-
-Runs at boot inside `Validate` to deterministically migrate pre-Vault encrypted rows into `vault_items` + `vault_item_versions` under per-item `SubjectVault` DEKs:
-
-1. `llm_gateway_providers` (`api_key_encr` -> `VaultScopeOrg`, `integrations` collection, `provider_type = "llm"`, links `vault_item_id`, clears `api_key_encr`).
-2. `webhooks` (`secret` -> `VaultScopeOrg`, `item_type = "webhook"`, links `vault_item_id`, clears `secret`).
-3. `notification_channels` (`config` ciphertext -> splits secret-like keys into `VaultScopeOrg`, keeps non-secret JSON metadata in `config`, links `vault_item_id`).
-4. `settings` (`google_client_secret`, `github_client_secret`, `metrics_token` -> `PutInstanceSecret` under `instance.oauth.google`, `instance.oauth.github`, `instance.metrics_token`, clears legacy `settings.value`).
-
-Migration is idempotent and fail-closed: any decryption or storage error aborts migration before clearing legacy columns.
