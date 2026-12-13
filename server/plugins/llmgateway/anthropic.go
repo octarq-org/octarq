@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const (
@@ -558,8 +557,7 @@ func (p *Plugin) postProvider(ctx context.Context, ap agentProvider, path string
 }
 
 type streamer struct {
-	w         http.ResponseWriter
-	flusher   http.Flusher
+	sink      *sseSink
 	model     string
 	nextIndex int
 	openIndex int
@@ -567,28 +565,14 @@ type streamer struct {
 	tools     map[int]int
 	stop      string
 	outTokens int
-	wrote     bool
 }
 
 func newStreamer(w http.ResponseWriter, model string) *streamer {
-	flusher, _ := w.(http.Flusher)
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	w.WriteHeader(http.StatusOK)
-	return &streamer{w: w, flusher: flusher, model: model, openIndex: -1, tools: map[int]int{}}
+	return &streamer{sink: newSSESink(w, true, false), model: model, openIndex: -1, tools: map[int]int{}}
 }
 
 func (s *streamer) event(name string, payload any) {
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return
-	}
-	fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", name, raw)
-	if s.flusher != nil {
-		s.flusher.Flush()
-	}
-	s.wrote = true
+	s.sink.send(name, payload)
 }
 
 func (s *streamer) start(inputTokens int) {
@@ -721,7 +705,7 @@ func (p *Plugin) streamMessages(w http.ResponseWriter, r *http.Request, ap agent
 				st.textDelta(choice.Delta.Content)
 			}
 			for _, call := range choice.Delta.ToolCalls {
-				if !seenTool(st, call) && call.Function.Name == "" && call.ID == "" {
+				if !seenTool(st.tools, call.Index) && call.Function.Name == "" && call.ID == "" {
 					continue
 				}
 				st.toolDelta(call)
@@ -753,11 +737,6 @@ func (p *Plugin) streamMessages(w http.ResponseWriter, r *http.Request, ap agent
 	}
 }
 
-func seenTool(s *streamer, call oaiToolCall) bool {
-	_, ok := s.tools[call.Index]
-	return ok
-}
-
 type countTokensAnswer struct {
 	InputTokens int `json:"input_tokens"`
 }
@@ -785,45 +764,6 @@ func (p *Plugin) handleAgentCountTokens(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, countTokensAnswer{InputTokens: estimateRequestTokens(&in)})
 }
 
-func estimateTokens(text string) int {
-	n := utf8.RuneCountInString(text)
-	if n == 0 {
-		return 0
-	}
-	return (n + 3) / 4
-}
-
-func estimateRequestTokens(in *anthRequest) int {
-	total := 4
-	if system, err := systemText(in.System); err == nil {
-		total += estimateTokens(system) + 4
-	}
-	for _, m := range in.Messages {
-		total += 4
-		blocks, err := parseBlocks(m.Content)
-		if err != nil {
-			continue
-		}
-		for _, b := range blocks {
-			switch b.Type {
-			case "text":
-				total += estimateTokens(b.Text)
-			case "tool_use":
-				total += estimateTokens(string(b.Input)) + estimateTokens(b.Name) + 8
-			case "tool_result":
-				text, _ := toolResultText(b.Content)
-				total += estimateTokens(text) + 4
-			case "image":
-				total += 1600
-			}
-		}
-	}
-	for _, t := range in.Tools {
-		total += estimateTokens(t.Name) + estimateTokens(t.Description) + estimateTokens(string(t.InputSchema)) + 8
-	}
-	return total
-}
-
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -848,8 +788,5 @@ func anthErrorType(status int) string {
 }
 
 func writeAnthError(w http.ResponseWriter, status int, kind, message string) {
-	writeJSON(w, status, map[string]any{
-		"type":  "error",
-		"error": map[string]string{"type": kind, "message": message},
-	})
+	writeProtocolError(w, status, anthErrorBody(kind, message))
 }

@@ -504,8 +504,7 @@ func (p *Plugin) completeResponses(w http.ResponseWriter, r *http.Request, ap ag
 }
 
 type respStreamer struct {
-	w         http.ResponseWriter
-	flusher   http.Flusher
+	sink      *sseSink
 	response  *respResponse
 	seq       int
 	nextIndex int
@@ -527,14 +526,8 @@ type respToolStream struct {
 }
 
 func newRespStreamer(w http.ResponseWriter, model string) *respStreamer {
-	flusher, _ := w.(http.Flusher)
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	w.WriteHeader(http.StatusOK)
 	return &respStreamer{
-		w:       w,
-		flusher: flusher,
+		sink: newSSESink(w, true, false),
 		response: &respResponse{
 			ID:        responseID(""),
 			Object:    "response",
@@ -551,14 +544,7 @@ func (s *respStreamer) event(name string, payload map[string]any) {
 	payload["type"] = name
 	payload["sequence_number"] = s.seq
 	s.seq++
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return
-	}
-	fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", name, raw)
-	if s.flusher != nil {
-		s.flusher.Flush()
-	}
+	s.sink.send(name, payload)
 }
 
 func (s *respStreamer) start() {
@@ -801,31 +787,4 @@ func (p *Plugin) streamResponses(w http.ResponseWriter, r *http.Request, ap agen
 		}
 		p.recordSpend(r.Context(), acct.OrgID, buildTurnSpend(acct, model, turnID, normalized))
 	}
-}
-
-func estimateResponsesTokens(body *oaiRequest) int {
-	total := 4
-	for _, msg := range body.Messages {
-		total += 4
-		switch content := msg.Content.(type) {
-		case string:
-			total += estimateTokens(content)
-		case []oaiContentPart:
-			for _, part := range content {
-				if part.Type == "image_url" {
-					total += 1600
-					continue
-				}
-				total += estimateTokens(part.Text)
-			}
-		}
-		for _, call := range msg.ToolCalls {
-			total += estimateTokens(call.Function.Name) + estimateTokens(call.Function.Arguments) + 8
-		}
-	}
-	for _, tool := range body.Tools {
-		total += estimateTokens(tool.Function.Name) + estimateTokens(tool.Function.Description) +
-			estimateTokens(string(tool.Function.Parameters)) + 8
-	}
-	return total
 }
