@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { lazy } from "react";
 import { registerUIPlugin, resetRegistry } from "@octarq/plugin-sdk";
 import InstanceConsole from "./console";
-import { I18nProvider } from "../../i18n";
 import { api } from "../../api";
+import { renderWithProviders } from "../../test/render";
 
 vi.mock("../../api", () => ({
   ApiError: class ApiError extends Error {},
@@ -20,13 +19,7 @@ vi.mock("../../api", () => ({
 }));
 
 function renderConsole(entry = "/") {
-  return render(
-    <MemoryRouter initialEntries={[entry]}>
-      <I18nProvider>
-        <InstanceConsole />
-      </I18nProvider>
-    </MemoryRouter>,
-  );
+  return renderWithProviders(<InstanceConsole />, { route: entry, router: true });
 }
 
 const FIXABLE_READINESS = [
@@ -93,11 +86,7 @@ describe("InstanceConsole gate", () => {
 
 describe("Console home overview", () => {
   it("renders all readiness checks including unfixable ones when fixable issues exist", async () => {
-    (api.me as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
-      email: "admin@example.com",
-      orgId: 1,
-      isInstanceAdmin: true,
-    });
+    adminSession();
     (api.instanceReadiness as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(FIXABLE_READINESS);
 
     renderConsole("/");
@@ -122,11 +111,7 @@ describe("Console home overview", () => {
   });
 
   it("redirects legacy /wizard route to /", async () => {
-    (api.me as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
-      email: "admin@example.com",
-      orgId: 1,
-      isInstanceAdmin: true,
-    });
+    adminSession();
     (api.instanceReadiness as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(FIXABLE_READINESS);
 
     renderConsole("/wizard");
@@ -139,11 +124,7 @@ describe("Console home overview", () => {
   });
 
   it("redirects legacy /console route to /", async () => {
-    (api.me as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
-      email: "admin@example.com",
-      orgId: 1,
-      isInstanceAdmin: true,
-    });
+    adminSession();
     (api.instanceReadiness as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(FIXABLE_READINESS);
 
     renderConsole("/console");

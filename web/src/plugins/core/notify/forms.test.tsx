@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { I18nProvider } from "../../../i18n";
+import { cleanup, screen, waitFor, fireEvent } from "@testing-library/react";
 import { ConfirmBridge } from "../../../ConfirmBridge";
-import { RoleProvider } from "../../../shell/role";
+import { renderWithProviders as renderShared } from "../../../test/render";
 import { registerUIPlugin, resetRegistry, NotificationChannelFormContext } from "@octarq/plugin-sdk";
 import notifyPlugin from "./index";
 import TelegramForm from "./TelegramForm";
@@ -63,15 +61,10 @@ const mockIntegrations = [
 ];
 
 function renderWithProviders(ui: React.ReactElement) {
-  return render(
-    <MemoryRouter>
-      <I18nProvider>
-        <RoleProvider value={{ role: "admin", isInstanceAdmin: true }}>
-          <ConfirmBridge>{ui}</ConfirmBridge>
-        </RoleProvider>
-      </I18nProvider>
-    </MemoryRouter>
-  );
+  return renderShared(<ConfirmBridge>{ui}</ConfirmBridge>, {
+    router: true,
+    role: { role: "admin", isInstanceAdmin: true },
+  });
 }
 
 describe("Notify & Alerts Forms", () => {

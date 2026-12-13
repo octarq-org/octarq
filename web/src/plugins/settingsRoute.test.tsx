@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi } from "vitest";
 import { lazy } from "react";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { screen } from "@testing-library/react";
+import { Routes, Route } from "react-router-dom";
 import { pluginRouteElements } from "./PluginRoutes";
 import type { UIPlugin } from "@octarq/plugin-sdk";
 import { PluginGateContext } from "./PluginGate";
-import { I18nProvider } from "../i18n";
+import { renderWithProviders } from "../test/render";
 
 function DummySettingsPage() {
   return <div data-testid="settings-page">Settings Page Catch-All</div>;
@@ -40,17 +40,14 @@ describe("Settings Route Namespace", () => {
     const disabledPlugins = new Set<string>();
     const disabledPaths = new Set<string>();
 
-    render(
-      <MemoryRouter initialEntries={["/settings/demo"]}>
-        <I18nProvider>
-          <PluginGateContext.Provider value={{ loaded: true, disabledPlugins, disabledPaths } as any}>
-            <Routes>
-              <Route path="/settings/*" element={<DummySettingsPage />} />
-              {pluginRouteElements()}
-            </Routes>
-          </PluginGateContext.Provider>
-        </I18nProvider>
-      </MemoryRouter>
+    renderWithProviders(
+      <PluginGateContext.Provider value={{ loaded: true, disabledPlugins, disabledPaths } as any}>
+        <Routes>
+          <Route path="/settings/*" element={<DummySettingsPage />} />
+          {pluginRouteElements()}
+        </Routes>
+      </PluginGateContext.Provider>,
+      { route: "/settings/demo", router: true },
     );
 
     expect(await screen.findByTestId("plugin-page")).not.toBeNull();

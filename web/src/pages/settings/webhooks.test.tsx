@@ -1,26 +1,44 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { api } from "../../api";
-import { I18nProvider } from "../../i18n";
-import { RoleProvider } from "../../shell/role";
 import * as ui from "@octarq/plugin-sdk";
 import { WebhooksSettings } from "./webhooks";
-
-function renderWebhooksSettings(role = "admin", isInstanceAdmin = false) {
-  return render(
-    <I18nProvider>
-      <RoleProvider value={{ role, isInstanceAdmin }}>
-        <WebhooksSettings />
-      </RoleProvider>
-    </I18nProvider>,
-  );
-}
+import { renderWithProviders } from "../../test/render";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+
+function renderWebhooksSettings(role = "admin", isInstanceAdmin = false) {
+  return renderWithProviders(<WebhooksSettings />, { role: { role, isInstanceAdmin } });
+}
+
+beforeEach(() => {
+  vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
+});
+
+const discordHook = {
+  id: 1,
+  name: "Discord hook",
+  url: "https://discord.com/api/webhooks/1",
+  events: "*",
+  enabled: true,
+  createdAt: "2026-08-31T00:00:00Z",
+  updatedAt: "2026-08-31T00:00:00Z",
+};
+
+const deadLetter = {
+  id: 101,
+  deliveryId: "del_01jf8b2c4e9a1k7m",
+  event: "mail.receive",
+  url: "https://ops-relay.internal.net/events/inbound",
+  attempts: 5,
+  responseCode: 504,
+  lastError: "Gateway Timeout: upstream host failed to respond within 15 seconds.",
+  createdAt: "18m ago",
+};
 
 describe("WebhooksSettings suite", () => {
   it("renders loading skeleton while webhooks request is pending and hides empty state", () => {
@@ -36,7 +54,6 @@ describe("WebhooksSettings suite", () => {
 
   it("renders error alert and retry button on 500 failure and does not render empty state", async () => {
     vi.spyOn(api, "webhooks").mockRejectedValue(new Error("Request failed with status 500"));
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
 
     renderWebhooksSettings("admin", false);
 
@@ -60,7 +77,6 @@ describe("WebhooksSettings suite", () => {
           updatedAt: "2026-08-31T00:00:00Z",
         },
       ]);
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
 
     renderWebhooksSettings("admin", false);
 
@@ -77,7 +93,6 @@ describe("WebhooksSettings suite", () => {
 
   it("renders webhook list and handles empty state", async () => {
     vi.spyOn(api, "webhooks").mockResolvedValue([]);
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
 
     renderWebhooksSettings("admin", false);
 
@@ -87,7 +102,6 @@ describe("WebhooksSettings suite", () => {
 
   it("creates a new webhook with all events (*)", async () => {
     vi.spyOn(api, "webhooks").mockResolvedValue([]);
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
     const createSpy = vi.spyOn(api, "createWebhook").mockResolvedValue({
       id: 10,
       name: "Slack notifier",
@@ -130,27 +144,8 @@ describe("WebhooksSettings suite", () => {
   });
 
   it("toggles webhook enabled status", async () => {
-    vi.spyOn(api, "webhooks").mockResolvedValue([
-      {
-        id: 1,
-        name: "Discord hook",
-        url: "https://discord.com/api/webhooks/1",
-        events: "*",
-        enabled: true,
-        createdAt: "2026-08-31T00:00:00Z",
-        updatedAt: "2026-08-31T00:00:00Z",
-      },
-    ]);
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
-    const updateSpy = vi.spyOn(api, "updateWebhook").mockResolvedValue({
-      id: 1,
-      name: "Discord hook",
-      url: "https://discord.com/api/webhooks/1",
-      events: "*",
-      enabled: false,
-      createdAt: "2026-08-31T00:00:00Z",
-      updatedAt: "2026-08-31T00:00:00Z",
-    });
+    vi.spyOn(api, "webhooks").mockResolvedValue([discordHook]);
+    const updateSpy = vi.spyOn(api, "updateWebhook").mockResolvedValue({ ...discordHook, enabled: false });
 
     renderWebhooksSettings("admin", false);
 
@@ -164,18 +159,7 @@ describe("WebhooksSettings suite", () => {
   });
 
   it("tests a webhook endpoint", async () => {
-    vi.spyOn(api, "webhooks").mockResolvedValue([
-      {
-        id: 1,
-        name: "Discord hook",
-        url: "https://discord.com/api/webhooks/1",
-        events: "*",
-        enabled: true,
-        createdAt: "2026-08-31T00:00:00Z",
-        updatedAt: "2026-08-31T00:00:00Z",
-      },
-    ]);
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
+    vi.spyOn(api, "webhooks").mockResolvedValue([discordHook]);
     const testSpy = vi.spyOn(api, "testWebhook").mockResolvedValue({ ok: true });
     const toastSpy = vi.spyOn(ui.toast, "success");
 
@@ -191,18 +175,7 @@ describe("WebhooksSettings suite", () => {
   });
 
   it("deletes a webhook after confirmation dialog", async () => {
-    vi.spyOn(api, "webhooks").mockResolvedValue([
-      {
-        id: 1,
-        name: "Discord hook",
-        url: "https://discord.com/api/webhooks/1",
-        events: "*",
-        enabled: true,
-        createdAt: "2026-08-31T00:00:00Z",
-        updatedAt: "2026-08-31T00:00:00Z",
-      },
-    ]);
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
+    vi.spyOn(api, "webhooks").mockResolvedValue([discordHook]);
     const confirmSpy = vi.spyOn(ui, "confirmDialog").mockResolvedValue(true);
     const deleteSpy = vi.spyOn(api, "deleteWebhook").mockResolvedValue(undefined as any);
 
@@ -219,7 +192,6 @@ describe("WebhooksSettings suite", () => {
 
   it("switches to Inbound Relays tab and displays relays and dead-letter queue", async () => {
     vi.spyOn(api, "webhooks").mockResolvedValue([]);
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
     vi.spyOn(api, "webhookRelayEndpoints").mockResolvedValue([
       {
         id: "relay-stripe",
@@ -238,18 +210,7 @@ describe("WebhooksSettings suite", () => {
         description: "Receives release events, commit pushes, and repository alerts.",
       },
     ]);
-    vi.spyOn(api, "webhookRelayDeadLetters").mockResolvedValue([
-      {
-        id: 101,
-        deliveryId: "del_01jf8b2c4e9a1k7m",
-        event: "mail.receive",
-        url: "https://ops-relay.internal.net/events/inbound",
-        attempts: 5,
-        responseCode: 504,
-        lastError: "Gateway Timeout: upstream host failed to respond within 15 seconds.",
-        createdAt: "18m ago",
-      },
-    ]);
+    vi.spyOn(api, "webhookRelayDeadLetters").mockResolvedValue([deadLetter]);
 
     renderWebhooksSettings("admin", false);
 
@@ -266,20 +227,8 @@ describe("WebhooksSettings suite", () => {
 
   it("replays a dead-letter queue entry and displays success toast", async () => {
     vi.spyOn(api, "webhooks").mockResolvedValue([]);
-    vi.spyOn(api, "webhookEvents").mockResolvedValue([]);
     vi.spyOn(api, "webhookRelayEndpoints").mockResolvedValue([]);
-    vi.spyOn(api, "webhookRelayDeadLetters").mockResolvedValue([
-      {
-        id: 101,
-        deliveryId: "del_01jf8b2c4e9a1k7m",
-        event: "mail.receive",
-        url: "https://ops-relay.internal.net/events/inbound",
-        attempts: 5,
-        responseCode: 504,
-        lastError: "Gateway Timeout: upstream host failed to respond within 15 seconds.",
-        createdAt: "18m ago",
-      },
-    ]);
+    vi.spyOn(api, "webhookRelayDeadLetters").mockResolvedValue([deadLetter]);
     vi.spyOn(api, "replayWebhookDeadLetter").mockResolvedValue({ ok: true });
     const toastSpy = vi.spyOn(ui.toast, "success");
 

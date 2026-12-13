@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import App from "./App";
-import { I18nProvider } from "./i18n";
+import { renderWithProviders } from "./test/render";
 import { api } from "./api";
 
 vi.mock("./api", () => {
@@ -63,13 +62,7 @@ describe("App Routing", () => {
       writable: true,
     });
 
-    render(
-      <MemoryRouter initialEntries={["/link-settings"]}>
-        <I18nProvider>
-          <App />
-        </I18nProvider>
-      </MemoryRouter>
-    );
+    renderWithProviders(<App />, { route: "/link-settings", router: true });
 
     await waitFor(() => {
       expect(replace).toHaveBeenCalledWith("/instance/settings");
@@ -85,13 +78,7 @@ describe("App Routing", () => {
       writable: true,
     });
 
-    render(
-      <MemoryRouter initialEntries={["/?next=%2Fsettings"]}>
-        <I18nProvider>
-          <App />
-        </I18nProvider>
-      </MemoryRouter>
-    );
+    renderWithProviders(<App />, { route: "/?next=%2Fsettings", router: true });
 
     const emailInput = await screen.findByLabelText(/email/i);
     const passInput = screen.getByLabelText(/password/i);
@@ -116,13 +103,7 @@ describe("App Routing", () => {
       writable: true,
     });
 
-    render(
-      <MemoryRouter initialEntries={["/"]}>
-        <I18nProvider>
-          <App />
-        </I18nProvider>
-      </MemoryRouter>
-    );
+    renderWithProviders(<App />, { route: "/", router: true });
 
     const emailInput = await screen.findByLabelText(/email/i);
     const passInput = screen.getByLabelText(/password/i);

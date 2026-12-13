@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { ToastProvider } from "@octarq/plugin-sdk";
 import { api, type CronJobInfo } from "../../api";
-import { I18nProvider } from "../../i18n";
 import { ScheduledJobsSettings } from "./jobs";
+import { renderWithProviders } from "../../test/render";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const jobs: CronJobInfo[] = [
   {
@@ -30,12 +35,10 @@ const jobs: CronJobInfo[] = [
 ];
 
 function renderPage() {
-  return render(
-    <I18nProvider>
-      <ToastProvider>
-        <ScheduledJobsSettings />
-      </ToastProvider>
-    </I18nProvider>,
+  return renderWithProviders(
+    <ToastProvider>
+      <ScheduledJobsSettings />
+    </ToastProvider>,
   );
 }
 
@@ -48,11 +51,6 @@ beforeEach(() => {
     defaultSpec: "*/5 * * * *",
     enabled: true,
   });
-});
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
 });
 
 describe("ScheduledJobsSettings", () => {

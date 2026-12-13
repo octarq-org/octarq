@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { api } from "../../api";
-import { I18nProvider } from "../../i18n";
 import { GatewaySettings } from "./gateway";
+import { renderWithProviders } from "../../test/render";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const provider = {
   id: 1,
@@ -18,18 +23,15 @@ const provider = {
   updatedAt: "",
 };
 
-function renderGateway() {
-  return render(
-    <I18nProvider>
-      <GatewaySettings />
-    </I18nProvider>,
-  );
-}
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
+beforeEach(() => {
+  vi.spyOn(api, "llmProviders").mockResolvedValue([]);
+  vi.spyOn(api, "modelPrices").mockResolvedValue([]);
+  vi.spyOn(api, "llmBackends").mockResolvedValue(["openai"]);
 });
+
+function renderGateway() {
+  return renderWithProviders(<GatewaySettings />);
+}
 
 describe("GatewaySettings", () => {
   it("offers the agent endpoint and the workspace models", async () => {
@@ -51,11 +53,9 @@ describe("GatewaySettings", () => {
   });
 
   it("lists the bundled prices and offers no editor", async () => {
-    vi.spyOn(api, "llmProviders").mockResolvedValue([]);
     vi.spyOn(api, "modelPrices").mockResolvedValue([
       { model: "qwen-flash", displayName: "Qwen Flash", providerId: "alibaba-qwen", input: 0.05, output: 0.4, reasoning: 0.4, cacheRead: 0.01, cacheWrite: 0.02 },
     ]);
-    vi.spyOn(api, "llmBackends").mockResolvedValue(["openai"]);
 
     renderGateway();
 
@@ -71,7 +71,6 @@ describe("GatewaySettings", () => {
   });
 
   it("shows the cache read and cache write prices when the catalog carries them", async () => {
-    vi.spyOn(api, "llmProviders").mockResolvedValue([]);
     vi.spyOn(api, "modelPrices").mockResolvedValue([
       {
         model: "qwen-flash",
@@ -84,7 +83,6 @@ describe("GatewaySettings", () => {
         cacheWrite: 6.25,
       },
     ]);
-    vi.spyOn(api, "llmBackends").mockResolvedValue(["openai"]);
 
     renderGateway();
 
@@ -94,12 +92,10 @@ describe("GatewaySettings", () => {
   });
 
   it("filters the price list by free text", async () => {
-    vi.spyOn(api, "llmProviders").mockResolvedValue([]);
     vi.spyOn(api, "modelPrices").mockResolvedValue([
       { model: "qwen-flash", displayName: "Qwen Flash", providerId: "alibaba-qwen", input: 0.05, output: 0.4, reasoning: 0.4, cacheRead: 0.01, cacheWrite: 0.02 },
       { model: "gpt-4o", displayName: "GPT-4o", providerId: "openai", input: 2.5, output: 10, reasoning: 10, cacheRead: 1.25, cacheWrite: 5 },
     ]);
-    vi.spyOn(api, "llmBackends").mockResolvedValue(["openai"]);
 
     renderGateway();
 
@@ -127,9 +123,7 @@ describe("GatewaySettings", () => {
       cacheRead: 0.5,
       cacheWrite: 1,
     }));
-    vi.spyOn(api, "llmProviders").mockResolvedValue([]);
     vi.spyOn(api, "modelPrices").mockResolvedValue(rows);
-    vi.spyOn(api, "llmBackends").mockResolvedValue(["openai"]);
 
     renderGateway();
 
@@ -143,7 +137,6 @@ describe("GatewaySettings", () => {
 
   it("reads the model list from the provider when the form opens", async () => {
     vi.spyOn(api, "llmProviders").mockResolvedValue([provider]);
-    vi.spyOn(api, "modelPrices").mockResolvedValue([]);
     vi.spyOn(api, "llmBackends").mockResolvedValue(["openai", "ollama"]);
     const discover = vi
       .spyOn(api, "discoverModels")
@@ -163,8 +156,6 @@ describe("GatewaySettings", () => {
 
   it("states the failure when the provider lists nothing", async () => {
     vi.spyOn(api, "llmProviders").mockResolvedValue([provider]);
-    vi.spyOn(api, "modelPrices").mockResolvedValue([]);
-    vi.spyOn(api, "llmBackends").mockResolvedValue(["openai"]);
     vi.spyOn(api, "discoverModels").mockRejectedValue(new Error("upstream"));
 
     renderGateway();
@@ -178,9 +169,6 @@ describe("GatewaySettings", () => {
   });
 
   it("cannot load models before a backend is chosen", async () => {
-    vi.spyOn(api, "llmProviders").mockResolvedValue([]);
-    vi.spyOn(api, "modelPrices").mockResolvedValue([]);
-    vi.spyOn(api, "llmBackends").mockResolvedValue(["openai"]);
 
     renderGateway();
     fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));

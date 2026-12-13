@@ -1,49 +1,30 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
-import { api, InstanceSettings as IInstanceSettings } from "../../api";
-import { I18nProvider } from "../../i18n";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { api } from "../../api";
 import { ConfirmBridge } from "../../ConfirmBridge";
 import * as ui from "@octarq/plugin-sdk";
 import { InstanceSettings } from "./settings";
+import { makeInstanceSettings as makeSettings } from "../../test/fixtures";
+import { renderWithProviders } from "../../test/render";
 
-function makeSettings(overrides: Partial<IInstanceSettings> = {}): IInstanceSettings {
-  return {
-    googleClientId: "",
-    googleClientSecretSet: false,
-    githubClientId: "",
-    githubClientSecretSet: false,
-    dataRetentionDays: 90,
-    allowRegistration: true,
-    requireEmailVerification: false,
-    appName: "Octarq Core",
-    baseDomain: "octarq.io",
-    sharedHosts: "go.octarq.io",
-    metricsTokenSet: false,
-    ratelimitAuthRpm: 60,
-    ratelimitApiRpm: 600,
-    publicCorsOrigins: "https://example.com",
-    ...overrides,
-  };
-}
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function renderInstanceSettings() {
-  return render(
-    <I18nProvider>
-      <ConfirmBridge>
-        <InstanceSettings />
-      </ConfirmBridge>
-    </I18nProvider>,
+  return renderWithProviders(
+    <ConfirmBridge>
+      <InstanceSettings />
+    </ConfirmBridge>,
   );
 }
 
 beforeEach(() => {
   vi.spyOn(api, "instanceVaultItems").mockResolvedValue([]);
-});
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
+  vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings());
+  vi.spyOn(api, "instanceBuild").mockResolvedValue({ version: "dev", commit: "", builtAt: "" });
 });
 
 describe("InstanceSettings suite", () => {
@@ -66,8 +47,6 @@ describe("InstanceSettings suite", () => {
   });
 
   it("does not render removed business settings fields", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings());
-    vi.spyOn(api, "instanceBuild").mockResolvedValue({ version: "dev", commit: "", builtAt: "" });
 
     renderInstanceSettings();
 
@@ -78,8 +57,6 @@ describe("InstanceSettings suite", () => {
   });
 
   it("updates general instance settings and saves payload", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings());
-    vi.spyOn(api, "instanceBuild").mockResolvedValue({ version: "dev", commit: "", builtAt: "" });
     const updateSpy = vi.spyOn(api, "updateInstanceSettings").mockResolvedValue(
       makeSettings({ appName: "Octarq Pro", baseDomain: "app.octarq.io" }),
     );
@@ -129,8 +106,6 @@ describe("InstanceSettings suite", () => {
   });
 
   it("triggers database backup download", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings());
-    vi.spyOn(api, "instanceBuild").mockResolvedValue({ version: "dev", commit: "", builtAt: "" });
     const backupSpy = vi.spyOn(api, "downloadBackup").mockResolvedValue({
       blob: new Blob(["backup content"], { type: "application/octet-stream" }),
       filename: "octarq-backup-2026.db",
@@ -147,8 +122,6 @@ describe("InstanceSettings suite", () => {
   });
 
   it("updates rate limiting configuration", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings());
-    vi.spyOn(api, "instanceBuild").mockResolvedValue({ version: "dev", commit: "", builtAt: "" });
     const updateSpy = vi.spyOn(api, "updateInstanceSettings").mockResolvedValue(
       makeSettings({ ratelimitAuthRpm: 120, ratelimitApiRpm: 1200 }),
     );
@@ -173,8 +146,6 @@ describe("InstanceSettings suite", () => {
   });
 
   it("opens test mail modal, sends test email successfully, and closes modal", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings());
-    vi.spyOn(api, "instanceBuild").mockResolvedValue({ version: "dev", commit: "", builtAt: "" });
     const testMailSpy = vi.spyOn(api, "testInstanceMail").mockResolvedValue({ ok: true });
     const toastSpy = vi.spyOn(ui.toast, "success");
 
@@ -198,8 +169,6 @@ describe("InstanceSettings suite", () => {
   });
 
   it("shows error toast when test mail delivery fails", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings());
-    vi.spyOn(api, "instanceBuild").mockResolvedValue({ version: "dev", commit: "", builtAt: "" });
     vi.spyOn(api, "testInstanceMail").mockRejectedValue(new Error("SMTP connection timeout"));
     const errorSpy = vi.spyOn(ui.toast, "error");
 
@@ -220,8 +189,6 @@ describe("InstanceSettings suite", () => {
   });
 
   it("lists, creates, reveals, and deletes Instance Vault secrets", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings());
-    vi.spyOn(api, "instanceBuild").mockResolvedValue({ version: "dev", commit: "", builtAt: "" });
     const vaultItem = {
       id: 77,
       secretId: "sec-inst-1",

@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { I18nProvider } from "../../../i18n";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { HelpArticle } from "./HelpArticle";
+import { renderWithProviders } from "../../../test/render";
 
 // @ts-ignore
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,19 +30,16 @@ Save the token.</p>
 `;
 
 function renderArticle(onNavigate = vi.fn()) {
-  const result = render(
-    <I18nProvider>
-      <MemoryRouter initialEntries={["/help/services/current"]}>
-        <HelpArticle
-          title="Getting started"
-          html={HTML}
-          slug="current"
-          lang="en"
-          onNavigate={onNavigate}
-          resolveDocPath={(slug) => (slug === "other-slug" ? "/help/guides/other-slug" : null)}
-        />
-      </MemoryRouter>
-    </I18nProvider>,
+  const result = renderWithProviders(
+    <HelpArticle
+      title="Getting started"
+      html={HTML}
+      slug="current"
+      lang="en"
+      onNavigate={onNavigate}
+      resolveDocPath={(slug) => (slug === "other-slug" ? "/help/guides/other-slug" : null)}
+    />,
+    { route: "/help/services/current", router: true },
   );
   return { ...result, onNavigate };
 }
@@ -120,12 +116,9 @@ describe("HelpArticle server-side highlighting", () => {
   it("keeps chroma token spans and copies the plain text", () => {
     vi.useFakeTimers();
     const html = `<pre class="chroma"><code><span class="line"><span class="cl"><span class="k">go</span> build ./...</span></span></code></pre>`;
-    const { container } = render(
-      <I18nProvider>
-        <MemoryRouter>
-          <HelpArticle title="Build" html={html} slug="build" lang="en" />
-        </MemoryRouter>
-      </I18nProvider>,
+    const { container } = renderWithProviders(
+      <HelpArticle title="Build" html={html} slug="build" lang="en" />,
+      { router: true },
     );
 
     const keyword = container.querySelector(".chroma .k");

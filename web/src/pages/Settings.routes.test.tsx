@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import SettingsPage from "./Settings";
+import { renderWithProviders } from "../test/render";
 
 vi.mock("./settings/members", () => ({ OrgMembersManager: () => <div data-testid="members-panel" /> }));
 vi.mock("./settings/plugins", () => ({ PluginsSettings: () => <div /> }));
@@ -19,13 +19,7 @@ vi.mock("./notifications", () => ({ PreferencesPage: () => <div data-testid="pre
 vi.mock("./PersonalSettings", () => ({ ProfileSettings: () => <div />, ApiTokens: () => <div /> }));
 
 function renderAt(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/settings/*" element={<SettingsPage />} />
-      </Routes>
-    </MemoryRouter>,
-  );
+  return renderWithProviders(<SettingsPage />, { route: path, routePath: "/settings/*" });
 }
 
 afterEach(cleanup);

@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { I18nProvider } from "../../i18n";
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { cleanup, screen } from "@testing-library/react";
 import { req } from "../../api";
 import DataPage from "./index";
 import type { Catalog, DataList } from "./types";
+import { createTestQueryClient, renderWithProviders } from "../../test/render";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 vi.mock("../../api", () => ({ req: vi.fn() }));
 
@@ -50,26 +53,12 @@ const rows: DataList = {
 };
 
 function renderPage(slug: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 0 } },
+  return renderWithProviders(<DataPage />, {
+    route: `/data/${slug}`,
+    routePath: "/data/:slug",
+    queryClient: createTestQueryClient(),
   });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <I18nProvider>
-        <MemoryRouter initialEntries={[`/data/${slug}`]}>
-          <Routes>
-            <Route path="/data/:slug" element={<DataPage />} />
-          </Routes>
-        </MemoryRouter>
-      </I18nProvider>
-    </QueryClientProvider>,
-  );
 }
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
 
 describe("DataPage", () => {
   it("renders the declared columns and the stored rows", async () => {

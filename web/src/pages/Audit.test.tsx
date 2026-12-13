@@ -1,33 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
+import { screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
 import AuditLogPage from "./Audit";
 import { api, AuditLog } from "../api";
-import { I18nProvider } from "../i18n";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderWithProviders } from "../test/render";
 
 vi.mock("../api", () => ({
   api: {
     auditLogs: vi.fn(),
   },
 }));
-
-function renderWithProviders(ui: React.ReactElement) {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        staleTime: 0,
-      },
-    },
-  });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <I18nProvider>{ui}</I18nProvider>
-    </QueryClientProvider>
-  );
-}
 
 afterEach(() => {
   cleanup();
@@ -66,7 +48,7 @@ describe("AuditLogPage with ProTable", () => {
   it("renders audit logs table with formatted columns", async () => {
     vi.mocked(api.auditLogs).mockResolvedValue(mockLogs);
 
-    renderWithProviders(<AuditLogPage />);
+    renderWithProviders(<AuditLogPage />, { queryClient: createTestQueryClient() });
 
     expect(screen.getByRole("heading", { level: 1 })).toBeDefined();
 
@@ -85,7 +67,7 @@ describe("AuditLogPage with ProTable", () => {
   it("filters audit logs by action through ProTable search", async () => {
     vi.mocked(api.auditLogs).mockResolvedValue(mockLogs);
 
-    renderWithProviders(<AuditLogPage />);
+    renderWithProviders(<AuditLogPage />, { queryClient: createTestQueryClient() });
 
     await waitFor(() => {
       expect(screen.getByText("domain.create")).toBeDefined();

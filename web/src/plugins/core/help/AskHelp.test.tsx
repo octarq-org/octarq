@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { I18nProvider } from "../../../i18n";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { api } from "../../../api";
 import { useAICopilotStore } from "../../../shell/AICopilotDrawer";
 import {
@@ -10,6 +9,7 @@ import {
   buildHelpPrompt,
   helpExcerpt,
 } from "./AskHelp";
+import { renderWithProviders } from "../../../test/render";
 
 // @ts-ignore
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,11 +17,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const HTML = "<h1>Start</h1><p>Create your first workspace.</p>";
 
 function renderAsk() {
-  return render(
-    <I18nProvider>
-      <AskHelp slug="quickstart" lang="en" html={HTML} />
-    </I18nProvider>,
-  );
+  return renderWithProviders(<AskHelp slug="quickstart" lang="en" html={HTML} />);
 }
 
 beforeEach(() => {

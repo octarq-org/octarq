@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import * as ui from "@octarq/plugin-sdk";
 import { api } from "../../../api";
 import type {
@@ -11,9 +10,13 @@ import type {
   VaultServiceToken,
 } from "../../../api/types";
 import { ConfirmBridge } from "../../../ConfirmBridge";
-import { I18nProvider } from "../../../i18n";
-import { RoleProvider } from "../../../shell/role";
 import { IntegrationsVaultPage } from "./IntegrationsVaultPage";
+import { renderWithProviders } from "../../../test/render";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const mockSchemas: VaultCategorySchema[] = [
   {
@@ -197,30 +200,22 @@ function renderVaultPage(
     isInstanceAdmin: true,
   },
 ) {
-  return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <I18nProvider>
-        <RoleProvider value={roleValue}>
-          <ConfirmBridge>
-            <IntegrationsVaultPage />
-          </ConfirmBridge>
-        </RoleProvider>
-      </I18nProvider>
-    </MemoryRouter>,
+  return renderWithProviders(
+    <ConfirmBridge>
+      <IntegrationsVaultPage />
+    </ConfirmBridge>,
+    { route: initialEntry, router: true, role: roleValue },
   );
 }
 
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
-
 describe("IntegrationsVaultPage", () => {
-  it("supports ?category=communication query param and filters items", async () => {
+  beforeEach(() => {
     vi.spyOn(api, "vaultSchemas").mockResolvedValue(mockSchemas);
     vi.spyOn(api, "vaultCollections").mockResolvedValue(mockCollections);
     vi.spyOn(api, "vaultItems").mockResolvedValue(mockItems);
+  });
 
+  it("supports ?category=communication query param and filters items", async () => {
     renderVaultPage("/settings/integrations?category=communication");
 
     expect(await screen.findByText("Ops Telegram")).toBeTruthy();
@@ -229,9 +224,6 @@ describe("IntegrationsVaultPage", () => {
   });
 
   it("renders all items, reveals secret, shows TOTP code, tests, sets default, and rolls back version", async () => {
-    vi.spyOn(api, "vaultSchemas").mockResolvedValue(mockSchemas);
-    vi.spyOn(api, "vaultCollections").mockResolvedValue(mockCollections);
-    vi.spyOn(api, "vaultItems").mockResolvedValue(mockItems);
     const revealSpy = vi.spyOn(api, "revealVaultItem").mockResolvedValue({
       meta: mockItems[0],
       version: 2,
@@ -309,8 +301,6 @@ describe("IntegrationsVaultPage", () => {
   });
 
   it("creates a vault item with dynamic schema fields and custom KV fields", async () => {
-    vi.spyOn(api, "vaultSchemas").mockResolvedValue(mockSchemas);
-    vi.spyOn(api, "vaultCollections").mockResolvedValue(mockCollections);
     vi.spyOn(api, "vaultItems").mockResolvedValue([]);
     const createSpy = vi.spyOn(api, "createVaultItem").mockResolvedValue(mockItems[0]);
 
@@ -349,9 +339,6 @@ describe("IntegrationsVaultPage", () => {
   });
 
   it("imports .env secrets, exports secrets, and manages service tokens", async () => {
-    vi.spyOn(api, "vaultSchemas").mockResolvedValue(mockSchemas);
-    vi.spyOn(api, "vaultCollections").mockResolvedValue(mockCollections);
-    vi.spyOn(api, "vaultItems").mockResolvedValue(mockItems);
     const importSpy = vi.spyOn(api, "importVaultSecrets").mockResolvedValue({ imported: 2 });
     const exportSpy = vi.spyOn(api, "exportVaultSecrets").mockResolvedValue({
       format: "env",
@@ -406,9 +393,6 @@ describe("IntegrationsVaultPage", () => {
   });
 
   it("enforces member, admin, and owner RBAC controls", async () => {
-    vi.spyOn(api, "vaultSchemas").mockResolvedValue(mockSchemas);
-    vi.spyOn(api, "vaultCollections").mockResolvedValue(mockCollections);
-    vi.spyOn(api, "vaultItems").mockResolvedValue(mockItems);
     vi.spyOn(api, "vaultItemVersions").mockResolvedValue([
       { version: 2, changeNote: "Rotated key", createdAt: "2026-01-02T00:00:00Z" },
       { version: 1, changeNote: "Initial", createdAt: "2026-01-01T00:00:00Z" },

@@ -1,32 +1,25 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { api, ApiError } from "../api";
-import { I18nProvider } from "../i18n";
-import { RoleProvider } from "../shell/role";
 import * as ui from "@octarq/plugin-sdk";
 import { ProfileSettings, ApiTokens } from "./PersonalSettings";
+import { renderWithProviders } from "../test/render";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
+function mockMe(email: string) {
+  return vi.spyOn(api, "me").mockResolvedValue({ email, orgId: 1 });
+}
+
 describe("ProfileSettings suite", () => {
   it("loads and displays user profile email", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({
-      email: "operator@octarq.local",
-      orgId: 1,
-    });
+    mockMe("operator@octarq.local");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <ProfileSettings />
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ProfileSettings />, { router: true });
 
     expect(await screen.findByText("operator@octarq.local")).toBeTruthy();
     expect(screen.getByText("My Profile")).toBeTruthy();
@@ -34,10 +27,7 @@ describe("ProfileSettings suite", () => {
   });
 
   it("handles changing email flow with password confirmation and success toast", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({
-      email: "old@octarq.local",
-      orgId: 1,
-    });
+    mockMe("old@octarq.local");
     const confirmPassSpy = vi.spyOn(ui, "confirmPassword").mockResolvedValue("secret123");
     const changeEmailSpy = vi.spyOn(api, "changeEmail").mockResolvedValue({
       ok: true,
@@ -46,13 +36,7 @@ describe("ProfileSettings suite", () => {
     const toastSpy = vi.spyOn(ui.toast, "success");
     const dispatchSpy = vi.spyOn(window, "dispatchEvent");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <ProfileSettings />
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ProfileSettings />, { router: true });
 
     await screen.findByText("old@octarq.local");
     fireEvent.click(screen.getByRole("button", { name: /change email/i }));
@@ -70,21 +54,12 @@ describe("ProfileSettings suite", () => {
   });
 
   it("handles email update errors (409 conflict and 400 SSO)", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({
-      email: "old@octarq.local",
-      orgId: 1,
-    });
+    mockMe("old@octarq.local");
     vi.spyOn(ui, "confirmPassword").mockResolvedValue("secret123");
     vi.spyOn(api, "changeEmail").mockRejectedValue(new ApiError(409, "Email already exists"));
     const toastErrorSpy = vi.spyOn(ui.toast, "error");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <ProfileSettings />
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ProfileSettings />, { router: true });
 
     await screen.findByText("old@octarq.local");
     fireEvent.click(screen.getByRole("button", { name: /change email/i }));
@@ -99,20 +74,11 @@ describe("ProfileSettings suite", () => {
   });
 
   it("validates and submits password change form", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({
-      email: "user@octarq.local",
-      orgId: 1,
-    });
+    mockMe("user@octarq.local");
     const changePassSpy = vi.spyOn(api, "changePassword").mockResolvedValue({ ok: true });
     const toastSuccessSpy = vi.spyOn(ui.toast, "success");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <ProfileSettings />
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ProfileSettings />, { router: true });
 
     const inputs = await screen.findAllByPlaceholderText("••••••••");
     expect(inputs).toHaveLength(3);
@@ -130,19 +96,10 @@ describe("ProfileSettings suite", () => {
   });
 
   it("validates password length and mismatch on password change form", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({
-      email: "user@octarq.local",
-      orgId: 1,
-    });
+    mockMe("user@octarq.local");
     const toastErrorSpy = vi.spyOn(ui.toast, "error");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <ProfileSettings />
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ProfileSettings />, { router: true });
 
     const inputs = await screen.findAllByPlaceholderText("••••••••");
 
@@ -159,18 +116,9 @@ describe("ProfileSettings suite", () => {
   });
 
   it("renders danger zone delete account button and opens confirmation modal", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({
-      email: "user@octarq.local",
-      orgId: 1,
-    });
+    mockMe("user@octarq.local");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <ProfileSettings />
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ProfileSettings />, { router: true });
 
     const deleteBtn = await screen.findByRole("button", { name: /delete my account/i });
     expect(deleteBtn).toBeTruthy();
@@ -181,20 +129,11 @@ describe("ProfileSettings suite", () => {
   });
 
   it("handles account deletion on valid confirmation text", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({
-      email: "user@octarq.local",
-      orgId: 1,
-    });
+    mockMe("user@octarq.local");
     const deleteAccountSpy = vi.spyOn(api, "deleteUserAccount").mockResolvedValue({ ok: true });
     const toastSuccessSpy = vi.spyOn(ui.toast, "success");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <ProfileSettings />
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ProfileSettings />, { router: true });
 
     fireEvent.click(await screen.findByRole("button", { name: /delete my account/i }));
 
@@ -211,20 +150,11 @@ describe("ProfileSettings suite", () => {
   });
 
   it("handles account deletion error (e.g. 409 conflict)", async () => {
-    vi.spyOn(api, "me").mockResolvedValue({
-      email: "user@octarq.local",
-      orgId: 1,
-    });
+    mockMe("user@octarq.local");
     vi.spyOn(api, "deleteUserAccount").mockRejectedValue(new ApiError(409, "leave all organizations before deleting your account"));
     const toastErrorSpy = vi.spyOn(ui.toast, "error");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <ProfileSettings />
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ProfileSettings />, { router: true });
 
     fireEvent.click(await screen.findByRole("button", { name: /delete my account/i }));
 
@@ -244,15 +174,7 @@ describe("ApiTokens suite", () => {
   it("renders token list and empty state", async () => {
     vi.spyOn(api, "tokens").mockResolvedValue([]);
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <RoleProvider value={{ role: "admin", isInstanceAdmin: false }}>
-            <ApiTokens />
-          </RoleProvider>
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ApiTokens />, { router: true, role: { role: "admin", isInstanceAdmin: false } });
 
     expect(await screen.findByText(/no api tokens configured yet/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /new token/i })).toBeTruthy();
@@ -275,15 +197,7 @@ describe("ApiTokens suite", () => {
     const confirmSpy = vi.spyOn(ui, "confirmDialog").mockResolvedValue(true);
     const deleteSpy = vi.spyOn(api, "deleteToken").mockResolvedValue(undefined as any);
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <RoleProvider value={{ role: "admin", isInstanceAdmin: false }}>
-            <ApiTokens />
-          </RoleProvider>
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ApiTokens />, { router: true, role: { role: "admin", isInstanceAdmin: false } });
 
     expect(await screen.findByText("ci-pipeline")).toBeTruthy();
     expect(screen.getByText("Github Actions runner")).toBeTruthy();
@@ -316,15 +230,7 @@ describe("ApiTokens suite", () => {
     vi.spyOn(api, "deleteToken").mockRejectedValue(new Error("Network failed"));
     const toastErrorSpy = vi.spyOn(ui.toast, "error");
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <RoleProvider value={{ role: "admin", isInstanceAdmin: false }}>
-            <ApiTokens />
-          </RoleProvider>
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ApiTokens />, { router: true, role: { role: "admin", isInstanceAdmin: false } });
 
     const revokeBtn = await screen.findByRole("button", { name: /revoke/i });
     fireEvent.click(revokeBtn);
@@ -349,15 +255,7 @@ describe("ApiTokens suite", () => {
       token: "oct_live_raw_super_secret_token_12345",
     });
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <RoleProvider value={{ role: "owner", isInstanceAdmin: true }}>
-            <ApiTokens />
-          </RoleProvider>
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ApiTokens />, { router: true, role: { role: "owner", isInstanceAdmin: true } });
 
     fireEvent.click(await screen.findByRole("button", { name: /new token/i }));
     expect(screen.getByText("Generate API Token")).toBeTruthy();
@@ -409,15 +307,7 @@ describe("ApiTokens suite", () => {
       createdAt: "2026-08-01T00:00:00Z",
     });
 
-    render(
-      <I18nProvider>
-        <MemoryRouter>
-          <RoleProvider value={{ role: "admin", isInstanceAdmin: false }}>
-            <ApiTokens />
-          </RoleProvider>
-        </MemoryRouter>
-      </I18nProvider>,
-    );
+    renderWithProviders(<ApiTokens />, { router: true, role: { role: "admin", isInstanceAdmin: false } });
 
     expect(await screen.findByText("my-token")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /edit/i }));

@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 type Cfg = { appName: string; logoUrl: string; brandColor: string; brandColor2: string };
 
@@ -50,11 +55,6 @@ beforeEach(() => {
     "beforeend",
     '<link rel="icon" href="/favicon.svg" type="image/svg+xml" />',
   );
-});
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
 });
 
 describe("refreshBrand re-reads the brand for the new workspace", () => {

@@ -1,27 +1,21 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { api, ApiError } from "../api";
-import { I18nProvider } from "../i18n";
 import ResetPasswordPage from "./ResetPassword";
-
-function renderResetPassword(path = "/reset-password") {
-  return render(
-    <I18nProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-        </Routes>
-      </MemoryRouter>
-    </I18nProvider>,
-  );
-}
+import { renderWithProviders } from "../test/render";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+
+function renderResetPassword(path = "/reset-password") {
+  return renderWithProviders(<ResetPasswordPage />, {
+    route: path,
+    routePath: "/reset-password",
+  });
+}
 
 describe("ResetPasswordPage suite", () => {
   it("renders warning and disables submit button when token is missing", async () => {

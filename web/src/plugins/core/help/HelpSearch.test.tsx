@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { I18nProvider } from "../../../i18n";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
 import { api } from "../../../api";
 import type { HelpCategory, HelpSearchHit, HelpSearchResponse } from "../../../api";
 import HelpSearch from "./HelpSearch";
+import { renderWithProviders } from "../../../test/render";
 
 vi.mock("../../../api", () => ({
   api: {
@@ -47,15 +47,12 @@ function deferred<T>() {
 }
 
 function renderSearch() {
-  return render(
-    <MemoryRouter initialEntries={["/help"]}>
-      <I18nProvider>
-        <Routes>
-          <Route path="/help" element={<HelpSearch categories={categories} />} />
-          <Route path="/help/*" element={<div data-testid="doc-target" />} />
-        </Routes>
-      </I18nProvider>
-    </MemoryRouter>,
+  return renderWithProviders(
+    <Routes>
+      <Route path="/help" element={<HelpSearch categories={categories} />} />
+      <Route path="/help/*" element={<div data-testid="doc-target" />} />
+    </Routes>,
+    { route: "/help", router: true },
   );
 }
 

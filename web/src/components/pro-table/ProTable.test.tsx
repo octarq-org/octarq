@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
+import { screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
 import { z } from "zod";
 import { ProTable } from "./ProTable";
 import { ProColumn, ProTableActionRef } from "./types";
 import { cleanParams, parseWithFallback, parseArrayWithFallback } from "./utils";
-import { I18nProvider } from "../../i18n";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRef } from "react";
+import { createTestQueryClient, renderWithProviders as renderShared } from "../../test/render";
 
 interface TestRow {
   id: number;
@@ -24,21 +23,7 @@ const testSchema = z.object({
 });
 
 function renderWithProviders(ui: React.ReactElement) {
-  const testClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        staleTime: 0,
-        gcTime: 0,
-      },
-    },
-  });
-
-  return render(
-    <QueryClientProvider client={testClient}>
-      <I18nProvider>{ui}</I18nProvider>
-    </QueryClientProvider>
-  );
+  return renderShared(ui, { queryClient: createTestQueryClient() });
 }
 
 afterEach(() => {

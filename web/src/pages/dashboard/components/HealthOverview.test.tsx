@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { HealthOverview } from "./HealthOverview";
 import { HEALTH_QUERY_KEY } from "../api";
 import {
@@ -10,27 +9,12 @@ import {
   normalizeHealthStatus,
   HealthReport,
 } from "../types";
-import { I18nProvider } from "../../../i18n";
 import { parseWithFallback } from "../../../lib/parseWithFallback";
 import { z } from "zod";
-
-function createTestQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        refetchOnWindowFocus: false,
-      },
-    },
-  });
-}
+import { createTestQueryClient, renderWithProviders } from "../../../test/render";
 
 function renderWithClient(ui: React.ReactElement, client = createTestQueryClient()) {
-  return render(
-    <QueryClientProvider client={client}>
-      <I18nProvider>{ui}</I18nProvider>
-    </QueryClientProvider>
-  );
+  return renderWithProviders(ui, { queryClient: client });
 }
 
 const mockHealthyReport: HealthReport = {

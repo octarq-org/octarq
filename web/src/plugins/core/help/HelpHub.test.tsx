@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { I18nProvider } from "../../../i18n";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { api } from "../../../api";
 import type { HelpCategory, HelpDocMeta } from "../../../api";
 import HelpHub from "./HelpHub";
+import { renderWithProviders } from "../../../test/render";
 
 vi.mock("../../../api", () => ({
   api: {
@@ -33,13 +32,7 @@ const docs: HelpDocMeta[] = [
 ];
 
 function renderHub() {
-  return render(
-    <MemoryRouter>
-      <I18nProvider>
-        <HelpHub />
-      </I18nProvider>
-    </MemoryRouter>,
-  );
+  return renderWithProviders(<HelpHub />, { router: true });
 }
 
 function linkIds(container: HTMLElement) {

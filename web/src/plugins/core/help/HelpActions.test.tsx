@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import * as ui from "@octarq/plugin-sdk";
 import type { Action } from "../../../api";
 import { api } from "../../../api";
-import { I18nProvider } from "../../../i18n";
-import { RoleProvider } from "../../../shell/role";
 import { HelpActions } from "./HelpActions";
+import { renderWithProviders } from "../../../test/render";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 // @ts-ignore
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,23 +46,14 @@ const ACTIONS: Action[] = [
 const onNavigate = vi.fn();
 
 function renderActions(role: string, isInstanceAdmin = false, ids = ["settings.open", "admin.panel", "missing.action"]) {
-  return render(
-    <I18nProvider>
-      <RoleProvider value={{ role, isInstanceAdmin }}>
-        <HelpActions ids={ids} onNavigate={onNavigate} />
-      </RoleProvider>
-    </I18nProvider>,
-  );
+  return renderWithProviders(<HelpActions ids={ids} onNavigate={onNavigate} />, {
+    role: { role, isInstanceAdmin },
+  });
 }
 
 beforeEach(() => {
   vi.spyOn(api, "actions").mockResolvedValue(ACTIONS);
   onNavigate.mockReset();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
 });
 
 describe("HelpActions", () => {

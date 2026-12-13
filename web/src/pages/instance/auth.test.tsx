@@ -1,41 +1,23 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
-import { api, InstanceSettings } from "../../api";
-import { I18nProvider } from "../../i18n";
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { api } from "../../api";
 import * as ui from "@octarq/plugin-sdk";
 import { AuthenticationSettings } from "./auth";
-
-function makeSettings(overrides: Partial<InstanceSettings> = {}): InstanceSettings {
-  return {
-    googleClientId: "",
-    googleClientSecretSet: false,
-    githubClientId: "",
-    githubClientSecretSet: false,
-    dataRetentionDays: 90,
-    allowRegistration: true,
-    requireEmailVerification: false,
-    appName: "Octarq",
-    baseDomain: "",
-    metricsTokenSet: false,
-    ratelimitAuthRpm: 60,
-    ratelimitApiRpm: 600,
-    ...overrides,
-  };
-}
-
-function renderAuthSettings() {
-  return render(
-    <I18nProvider>
-      <AuthenticationSettings />
-    </I18nProvider>,
-  );
-}
+import { makeInstanceSettings } from "../../test/fixtures";
+import { renderWithProviders } from "../../test/render";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+
+const makeSettings = (overrides: Parameters<typeof makeInstanceSettings>[0] = {}) =>
+  makeInstanceSettings({ appName: "Octarq", baseDomain: "", ...overrides });
+
+function renderAuthSettings() {
+  return renderWithProviders(<AuthenticationSettings />);
+}
 
 describe("AuthenticationSettings suite", () => {
   it("renders authentication settings with toggles and provider accordions", async () => {
@@ -57,34 +39,21 @@ describe("AuthenticationSettings suite", () => {
     expect(screen.getByText("GitHub")).toBeTruthy();
   });
 
-  it("toggles public sign-up setting", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings({ allowRegistration: true }));
-    const updateSpy = vi.spyOn(api, "updateInstanceSettings").mockResolvedValue(makeSettings({ allowRegistration: false }));
+  it.each([
+    ["toggles public sign-up setting", 0, { allowRegistration: true }, { allowRegistration: false }],
+    ["toggles require email verification setting", 1, { requireEmailVerification: false }, { requireEmailVerification: true }],
+  ])("%s", async (_, index, initial, expected) => {
+    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings(initial));
+    const updateSpy = vi.spyOn(api, "updateInstanceSettings").mockResolvedValue(makeSettings(expected));
     const toastSpy = vi.spyOn(ui.toast, "success");
 
     renderAuthSettings();
 
     const switches = await screen.findAllByRole("switch");
-    fireEvent.click(switches[0]);
+    fireEvent.click(switches[index]);
 
     await waitFor(() => {
-      expect(updateSpy).toHaveBeenCalledWith({ allowRegistration: false });
-      expect(toastSpy).toHaveBeenCalled();
-    });
-  });
-
-  it("toggles require email verification setting", async () => {
-    vi.spyOn(api, "instanceSettings").mockResolvedValue(makeSettings({ requireEmailVerification: false }));
-    const updateSpy = vi.spyOn(api, "updateInstanceSettings").mockResolvedValue(makeSettings({ requireEmailVerification: true }));
-    const toastSpy = vi.spyOn(ui.toast, "success");
-
-    renderAuthSettings();
-
-    const switches = await screen.findAllByRole("switch");
-    fireEvent.click(switches[1]);
-
-    await waitFor(() => {
-      expect(updateSpy).toHaveBeenCalledWith({ requireEmailVerification: true });
+      expect(updateSpy).toHaveBeenCalledWith(expected);
       expect(toastSpy).toHaveBeenCalled();
     });
   });
