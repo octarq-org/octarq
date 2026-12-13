@@ -2,35 +2,16 @@ package llmgateway
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
 	"testing"
 )
 
-func responsesFixture(t *testing.T, u *upstream) *httpFixture {
-	t.Helper()
-	f := newHTTPFixture(t, 1, 1, "member")
-	id := createProvider(t, f, ProviderInput{Name: "stub", Backend: "openai", APIKey: "k-test",
-		BaseURL: "http://placeholder.invalid"})
-	withUpstream(t, f, u, id)
-	return f
-}
-
-func responsesSent(t *testing.T, u *upstream) map[string]any {
-	t.Helper()
-	var body map[string]any
-	if err := json.Unmarshal([]byte(u.last(t).body), &body); err != nil {
-		t.Fatalf("the upstream body is not JSON: %v", err)
-	}
-	return body
-}
-
 func TestResponsesAnswersWithAnOutputText(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"chatcmpl-1","model":"stub-model",
 		"choices":[{"message":{"content":"pong"},"finish_reason":"stop"}],
 		"usage":{"prompt_tokens":11,"completion_tokens":2}}`}
-	f := responsesFixture(t, u)
+	f := memberFixture(t, u, "")
 
 	status, body := f.do(t, http.MethodPost, "/v1/responses", `{
 		"model":"stub-model",
@@ -63,7 +44,7 @@ func TestResponsesAnswersWithAnOutputText(t *testing.T) {
 		t.Fatalf("usage = %v", usage)
 	}
 
-	sent := responsesSent(t, u)
+	sent := sentBody(t, u)
 	messages, _ := sent["messages"].([]any)
 	if len(messages) != 2 {
 		t.Fatalf("messages = %v", sent["messages"])
@@ -78,7 +59,7 @@ func TestResponsesKeepsTheToolConversation(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c2","model":"m","choices":[{"message":{"content":"",
 		"tool_calls":[{"id":"call_9","type":"function","function":{"name":"read","arguments":"{\"path\":\"a.go\"}"}}]},
 		"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":3,"completion_tokens":4}}`}
-	f := responsesFixture(t, u)
+	f := memberFixture(t, u, "")
 
 	status, body := f.do(t, http.MethodPost, "/v1/responses", `{
 		"model":"stub-model",
@@ -91,7 +72,7 @@ func TestResponsesKeepsTheToolConversation(t *testing.T) {
 		t.Fatalf("status = %d %v", status, body)
 	}
 
-	sent := responsesSent(t, u)
+	sent := sentBody(t, u)
 	messages, _ := sent["messages"].([]any)
 	if len(messages) != 3 {
 		t.Fatalf("messages = %v", sent["messages"])
@@ -125,7 +106,7 @@ func TestResponsesKeepsTheToolConversation(t *testing.T) {
 
 func TestResponsesFlattensToolLists(t *testing.T) {
 	u := &upstream{chatBody: `{"choices":[{"message":{"content":""},"finish_reason":"stop"}]}`}
-	f := responsesFixture(t, u)
+	f := memberFixture(t, u, "")
 
 	status, body := f.do(t, http.MethodPost, "/v1/responses", `{
 		"model":"stub-model",
@@ -140,7 +121,7 @@ func TestResponsesFlattensToolLists(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d %v", status, body)
 	}
-	sent := responsesSent(t, u)
+	sent := sentBody(t, u)
 	tools, _ := sent["tools"].([]any)
 	names := make([]string, 0, len(tools))
 	for _, raw := range tools {
@@ -154,7 +135,7 @@ func TestResponsesFlattensToolLists(t *testing.T) {
 }
 
 func TestResponsesRefusesStateItCannotKeep(t *testing.T) {
-	f := responsesFixture(t, &upstream{chatBody: `{}`})
+	f := memberFixture(t, &upstream{chatBody: `{}`}, "")
 	status, body := f.do(t, http.MethodPost, "/v1/responses",
 		`{"model":"m","input":"hi","previous_response_id":"resp_1"}`)
 	if status != http.StatusBadRequest {
@@ -168,7 +149,7 @@ func TestResponsesRefusesStateItCannotKeep(t *testing.T) {
 }
 
 func TestResponsesRefusesAnUnknownItem(t *testing.T) {
-	f := responsesFixture(t, &upstream{chatBody: `{}`})
+	f := memberFixture(t, &upstream{chatBody: `{}`}, "")
 	status, body := f.do(t, http.MethodPost, "/v1/responses",
 		`{"model":"m","input":[{"type":"item_reference","id":"msg_1"}]}`)
 	if status != http.StatusBadRequest {
@@ -189,27 +170,15 @@ func TestResponsesStreamsTheEventSequence(t *testing.T) {
 		`data: [DONE]`,
 		``,
 	}, "\n\n")}
-	f := responsesFixture(t, u)
+	f := memberFixture(t, u, "")
 
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+"/v1/responses",
-		strings.NewReader(`{"model":"stub-model","stream":true,"input":"ping"}`))
-	if err != nil {
-		t.Fatalf("build: %v", err)
+	status, header, text := postStream(t, f, "/v1/responses", `{"model":"stub-model","stream":true,"input":"ping"}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d %s", status, text)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("post: %v", err)
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d %s", resp.StatusCode, raw)
-	}
-	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+	if ct := header.Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("content type = %q", ct)
 	}
-	text := string(raw)
 	for _, want := range []string{
 		"event: response.created",
 		"event: response.output_item.added",
@@ -229,7 +198,7 @@ func TestResponsesStreamsTheEventSequence(t *testing.T) {
 	if !strings.Contains(completed, `"text":"pong"`) || !strings.Contains(completed, `"status":"completed"`) {
 		t.Fatalf("completed event = %s", completed)
 	}
-	sent := responsesSent(t, u)
+	sent := sentBody(t, u)
 	opts, _ := sent["stream_options"].(map[string]any)
 	if sent["stream"] != true || opts["include_usage"] != true {
 		t.Fatalf("stream request = %v", sent)
@@ -245,21 +214,9 @@ func TestResponsesStreamsAToolCall(t *testing.T) {
 		`data: [DONE]`,
 		``,
 	}, "\n\n")}
-	f := responsesFixture(t, u)
+	f := memberFixture(t, u, "")
 
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+"/v1/responses",
-		strings.NewReader(`{"model":"stub-model","stream":true,"input":"read a.go"}`))
-	if err != nil {
-		t.Fatalf("build: %v", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("post: %v", err)
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	text := string(raw)
+	_, _, text := postStream(t, f, "/v1/responses", `{"model":"stub-model","stream":true,"input":"read a.go"}`)
 	for _, want := range []string{
 		`"type":"function_call"`,
 		`"call_id":"call_3"`,
@@ -276,7 +233,7 @@ func TestResponsesStreamsAToolCall(t *testing.T) {
 
 func TestResponsesKeepsCodexDeveloperMessages(t *testing.T) {
 	u := &upstream{chatBody: `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`}
-	f := responsesFixture(t, u)
+	f := memberFixture(t, u, "")
 
 	status, body := f.do(t, http.MethodPost, "/v1/responses", `{
 		"model":"stub-model",
@@ -288,7 +245,7 @@ func TestResponsesKeepsCodexDeveloperMessages(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d %v", status, body)
 	}
-	sent := responsesSent(t, u)
+	sent := sentBody(t, u)
 	messages, _ := sent["messages"].([]any)
 	if len(messages) != 3 {
 		t.Fatalf("messages = %v", sent["messages"])
@@ -406,7 +363,7 @@ func TestResponsesInputAndToolHelpers(t *testing.T) {
 		t.Fatalf("toolAns = %+v", toolAns)
 	}
 
-	f := responsesFixture(t, &upstream{chatBody: `{}`})
+	f := memberFixture(t, &upstream{chatBody: `{}`}, "")
 	for _, body := range []string{`{bad`, `{"model":""}`, `{"model":"m"}`} {
 		st, _ := f.do(t, http.MethodPost, "/v1/responses", body)
 		if st != http.StatusBadRequest {

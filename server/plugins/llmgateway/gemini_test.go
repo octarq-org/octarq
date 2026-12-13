@@ -2,24 +2,14 @@ package llmgateway
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
 	"testing"
 )
 
-func geminiFixture(t *testing.T, u *upstream) *httpFixture {
-	t.Helper()
-	f := newHTTPFixture(t, 1, 1, "member")
-	id := createProvider(t, f, ProviderInput{Name: "stub", Backend: "openai", APIKey: "k-test",
-		BaseURL: "http://placeholder.invalid", Model: "stub-model"})
-	withUpstream(t, f, u, id)
-	return f
-}
-
 func TestGeminiModelsComesFromTheProvider(t *testing.T) {
 	u := &upstream{listBody: `{"data":[{"id":"m-one"},{"id":"m-two"}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodGet, "/v1beta/models", "")
 	if status != http.StatusOK {
@@ -42,7 +32,7 @@ func TestGeminiModelsComesFromTheProvider(t *testing.T) {
 func TestGeminiGeneratesContentTranslatesTheTurn(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"hello"},
 		"finish_reason":"stop"}],"usage":{"prompt_tokens":11,"completion_tokens":3}}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	req := `{
 		"systemInstruction":{"parts":[{"text":"You are terse."}]},
@@ -109,7 +99,7 @@ func TestGeminiGeneratesContentTranslatesTheTurn(t *testing.T) {
 func TestGeminiPairsFunctionCallsWithTheirResponses(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":""},
 		"finish_reason":"stop"}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	req := `{
 		"contents":[
@@ -164,22 +154,16 @@ func TestGeminiStreamsFrames(t *testing.T) {
 		`data: [DONE]`,
 		``,
 	}, "\n\n")}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
-	resp, err := http.Post(f.server.URL+"/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse",
-		"application/json", strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`))
-	if err != nil {
-		t.Fatalf("post: %v", err)
+	status, header, text := postStream(t, f, "/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse",
+		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d %s", status, text)
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d %s", resp.StatusCode, raw)
-	}
-	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+	if ct := header.Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("content type = %q", ct)
 	}
-	text := string(raw)
 	for _, want := range []string{
 		`"text":"Hel"`,
 		`"text":"lo"`,
@@ -232,7 +216,7 @@ func TestGeminiRefusesAProviderWithoutAModel(t *testing.T) {
 
 func TestGeminiModelSelectorNamesAnotherModel(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, _ := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent?model=other-model",
 		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
@@ -246,7 +230,7 @@ func TestGeminiModelSelectorNamesAnotherModel(t *testing.T) {
 
 func TestGeminiTreatsAMissingRoleAsUser(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"}}]}`}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent",
 		`{"contents":[{"parts":[{"text":"hi"}]}]}`)
@@ -265,7 +249,7 @@ func TestGeminiTreatsAMissingRoleAsUser(t *testing.T) {
 
 func TestGeminiCountTokens(t *testing.T) {
 	u := &upstream{}
-	f := geminiFixture(t, u)
+	f := memberFixture(t, u, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:countTokens",
 		`{"contents":[{"role":"user","parts":[{"text":"`+strings.Repeat("word ", 40)+`"}]}]}`)
@@ -281,7 +265,7 @@ func TestGeminiCountTokens(t *testing.T) {
 }
 
 func TestGeminiRefusesAnUnknownAction(t *testing.T) {
-	f := geminiFixture(t, &upstream{})
+	f := memberFixture(t, &upstream{}, "stub-model")
 
 	status, body := f.do(t, http.MethodPost, "/v1beta/models/gemini-2.5-pro:embedContent", `{}`)
 	if status != http.StatusNotFound {

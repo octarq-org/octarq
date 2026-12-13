@@ -2,34 +2,14 @@ package llmgateway
 
 import (
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"testing"
 )
 
-func messagesFixture(t *testing.T, u *upstream) *httpFixture {
-	t.Helper()
-	f := newHTTPFixture(t, 1, 1, "member")
-	id := createProvider(t, f, ProviderInput{Name: "stub", Backend: "openai", APIKey: "k-test",
-		BaseURL: "http://placeholder.invalid"})
-	withUpstream(t, f, u, id)
-	return f
-}
-
-func sentBody(t *testing.T, u *upstream) map[string]any {
-	t.Helper()
-	var body map[string]any
-	if err := json.Unmarshal([]byte(u.last(t).body), &body); err != nil {
-		t.Fatalf("the upstream body is not JSON: %v", err)
-	}
-	return body
-}
-
 func TestMessagesTranslatesTheRequest(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c1","model":"m","choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 
 	req := `{
 		"model":"gpt-demo","max_tokens":256,"temperature":0.2,"stop_sequences":["END"],
@@ -108,7 +88,7 @@ func TestMessagesTranslatesTheAnswer(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"chatcmpl-9","model":"gpt-demo","choices":[{"message":{"content":"hello",
 		"tool_calls":[{"id":"call_7","type":"function","function":{"name":"read","arguments":"{\"path\":\"a.go\"}"}}]},
 		"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":11,"completion_tokens":7}}`}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 
 	status, body := f.do(t, http.MethodPost, "/v1/messages",
 		`{"model":"gpt-demo","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`)
@@ -140,41 +120,38 @@ func TestMessagesTranslatesTheAnswer(t *testing.T) {
 	}
 }
 
-func TestMessagesRefusesABlockWithNoCounterpart(t *testing.T) {
-	u := &upstream{chatBody: `{}`}
-	f := messagesFixture(t, u)
-	status, body := f.do(t, http.MethodPost, "/v1/messages",
-		`{"model":"gpt-demo","max_tokens":8,"messages":[{"role":"user","content":[{"type":"thinking","thinking":"hmm"}]}]}`)
-	if status != http.StatusBadRequest {
-		t.Fatalf("status = %d %v", status, body)
+func TestMessagesRefusals(t *testing.T) {
+	cases := []struct {
+		name, body string
+		checksType bool
+	}{
+		{"TestMessagesRefusesABlockWithNoCounterpart",
+			`{"model":"gpt-demo","max_tokens":8,"messages":[{"role":"user","content":[{"type":"thinking","thinking":"hmm"}]}]}`, true},
+		{"TestMessagesRefusesAToolResultImage", `{"model":"gpt-demo","max_tokens":8,"messages":[
+			{"role":"user","content":[{"type":"tool_result","tool_use_id":"c1","content":[{"type":"image","source":{"type":"base64","data":"AAA"}}]}]}]}`, false},
+		{"TestMessagesRefusesANamelessModel", `{"max_tokens":8,"messages":[]}`, false},
+		{"TestMessagesRefusesABadTool",
+			`{"model":"m","max_tokens":8,"tools":[{"input_schema":{}}],"messages":[{"role":"user","content":"hi"}]}`, false},
+		{"TestMessagesRejectsAnUnknownRole",
+			`{"model":"m","max_tokens":8,"messages":[{"role":"developer","content":"hi"}]}`, false},
 	}
-	kind, _ := body["type"].(string)
-	if kind != "error" {
-		t.Fatalf("body = %v", body)
-	}
-}
-
-func TestMessagesRefusesAToolResultImage(t *testing.T) {
-	u := &upstream{chatBody: `{}`}
-	f := messagesFixture(t, u)
-	status, _ := f.do(t, http.MethodPost, "/v1/messages", `{"model":"gpt-demo","max_tokens":8,"messages":[
-		{"role":"user","content":[{"type":"tool_result","tool_use_id":"c1","content":[{"type":"image","source":{"type":"base64","data":"AAA"}}]}]}]}`)
-	if status != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", status)
-	}
-}
-
-func TestMessagesRefusesANamelessModel(t *testing.T) {
-	u := &upstream{chatBody: `{}`}
-	f := messagesFixture(t, u)
-	if status, _ := f.do(t, http.MethodPost, "/v1/messages", `{"max_tokens":8,"messages":[]}`); status != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", status)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := memberFixture(t, &upstream{chatBody: `{}`}, "")
+			status, body := f.do(t, http.MethodPost, "/v1/messages", c.body)
+			if status != http.StatusBadRequest {
+				t.Fatalf("status = %d %v, want 400", status, body)
+			}
+			if c.checksType && body["type"] != "error" {
+				t.Fatalf("body = %v", body)
+			}
+		})
 	}
 }
 
 func TestMessagesReportsAProviderRefusal(t *testing.T) {
 	u := &upstream{chatCode: http.StatusTooManyRequests, chatBody: `{"error":"slow down"}`}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 	status, body := f.do(t, http.MethodPost, "/v1/messages",
 		`{"model":"gpt-demo","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`)
 	if status != http.StatusBadGateway {
@@ -207,27 +184,16 @@ func TestMessagesStreamsAnthropicEvents(t *testing.T) {
 		`data: [DONE]`,
 		``,
 	}, "\n\n")}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+"/v1/messages",
-		strings.NewReader(`{"model":"gpt-demo","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
-	if err != nil {
-		t.Fatalf("build: %v", err)
+	status, header, text := postStream(t, f, "/v1/messages",
+		`{"model":"gpt-demo","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d %s", status, text)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("post: %v", err)
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d %s", resp.StatusCode, raw)
-	}
-	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+	if ct := header.Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("content type = %q", ct)
 	}
-	text := string(raw)
 	for _, want := range []string{
 		"event: message_start",
 		`"content_block":{"text":"","type":"text"}`,
@@ -259,7 +225,7 @@ func TestMessagesStreamsAnthropicEvents(t *testing.T) {
 
 func TestCountTokensAnswersAnEstimate(t *testing.T) {
 	u := &upstream{chatBody: `{}`}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 	status, body := f.do(t, http.MethodPost, "/v1/messages/count_tokens",
 		`{"model":"gpt-demo","system":"be terse","messages":[{"role":"user","content":"hello there"}]}`)
 	if status != http.StatusOK {
@@ -272,7 +238,7 @@ func TestCountTokensAnswersAnEstimate(t *testing.T) {
 }
 
 func TestMessagesErrorsAreAnthropicShaped(t *testing.T) {
-	f := messagesFixture(t, &upstream{chatBody: `{}`})
+	f := memberFixture(t, &upstream{chatBody: `{}`}, "")
 	status, body := f.do(t, http.MethodPost, "/v1/messages", `{`)
 	if status != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", status)
@@ -372,19 +338,9 @@ func TestMessagesImageSourceShapes(t *testing.T) {
 	}
 }
 
-func TestMessagesRefusesABadTool(t *testing.T) {
-	u := &upstream{chatBody: `{}`}
-	f := messagesFixture(t, u)
-	status, _ := f.do(t, http.MethodPost, "/v1/messages",
-		`{"model":"m","max_tokens":8,"tools":[{"input_schema":{}}],"messages":[{"role":"user","content":"hi"}]}`)
-	if status != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", status)
-	}
-}
-
 func TestMessagesTruncatedAnswer(t *testing.T) {
 	u := &upstream{chatBody: `not json`}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 	status, _ := f.do(t, http.MethodPost, "/v1/messages",
 		`{"model":"m","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`)
 	if status != http.StatusBadGateway {
@@ -392,19 +348,9 @@ func TestMessagesTruncatedAnswer(t *testing.T) {
 	}
 }
 
-func TestMessagesRejectsAnUnknownRole(t *testing.T) {
-	u := &upstream{chatBody: `{}`}
-	f := messagesFixture(t, u)
-	status, _ := f.do(t, http.MethodPost, "/v1/messages",
-		fmt.Sprintf(`{"model":"m","max_tokens":8,"messages":[{"role":"developer","content":"%s"}]}`, "hi"))
-	if status != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", status)
-	}
-}
-
 func TestMessagesKeepsAMidConversationSystemMessage(t *testing.T) {
 	u := &upstream{chatBody: `{"id":"c","model":"m","choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`}
-	f := messagesFixture(t, u)
+	f := memberFixture(t, u, "")
 	status, body := f.do(t, http.MethodPost, "/v1/messages", `{"model":"m","max_tokens":8,"messages":[
 		{"role":"user","content":"hi"},
 		{"role":"system","content":[{"type":"text","text":"reminder"}]},

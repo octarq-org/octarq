@@ -200,34 +200,20 @@ func TestAgentChatRelaysTheTurnByteForByte(t *testing.T) {
 }
 
 func TestAgentChatKeepsTheStreamingAnswer(t *testing.T) {
-	f := newHTTPFixture(t, 1, 1, "member")
-	id := createProvider(t, f, ProviderInput{Name: "stub", Backend: "openai", APIKey: "k-test", BaseURL: "http://placeholder.invalid"})
 	u := &upstream{chatBody: "data: {\"delta\":\"a\"}\n\ndata: [DONE]\n\n"}
-	withUpstream(t, f, u, id)
+	f := memberFixture(t, u, "")
 
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+"/v1/chat/completions",
-		strings.NewReader(`{"model":"m","stream":true}`))
-	if err != nil {
-		t.Fatalf("build: %v", err)
+	status, header, body := postStream(t, f, "/v1/chat/completions", `{"model":"m","stream":true}`)
+	if status != http.StatusOK {
+		t.Fatalf("chat = %d %s", status, body)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("post: %v", err)
+	if body != u.chatBody {
+		t.Fatalf("the stream changed: %q", body)
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("chat = %d %s", resp.StatusCode, raw)
-	}
-	if string(raw) != u.chatBody {
-		t.Fatalf("the stream changed: %q", raw)
-	}
-	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+	if ct := header.Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("content type = %q", ct)
 	}
-	if resp.Header.Get("X-Upstream") != "yes" {
+	if header.Get("X-Upstream") != "yes" {
 		t.Fatal("an upstream header was dropped")
 	}
 	if got := u.last(t); got.length <= 0 || got.length != int64(len(`{"model":"m","stream":true}`)) {

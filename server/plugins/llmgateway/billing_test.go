@@ -124,6 +124,139 @@ func TestVirtualKeyChatInjectsStreamUsage(t *testing.T) {
 	}
 }
 
+type vkBillCase struct {
+	name      string
+	path      string
+	body      string
+	chatBody  string
+	turnID    string
+	wantModel string
+	wantAuth  bool
+	check     func(t *testing.T, out string)
+}
+
+func TestVirtualKeyBillsEachProtocol(t *testing.T) {
+	cases := []vkBillCase{
+		{
+			name: "TestVirtualKeyChatBillsCachedTokensOnce", path: AgentChatPath,
+			body:     `{"model":"stub-model","messages":[{"role":"user","content":"hi"}]}`,
+			chatBody: usageJSON, turnID: "chatcmpl-bill",
+		},
+		{
+			name: "TestVirtualKeyChatStreamBillsCachedTokensOnce", path: AgentChatPath,
+			body:     `{"model":"stub-model","stream":true,"messages":[{"role":"user","content":"hi"}]}`,
+			chatBody: streamWithUsage("chatcmpl-stream"), turnID: "chatcmpl-stream",
+		},
+		{
+			name: "TestResponsesVirtualKeyBills", path: AgentResponsesPath,
+			body: `{"model":"stub-model","input":"hi"}`, chatBody: usageJSON,
+			turnID: "chatcmpl-bill", wantModel: "stub-model", wantAuth: true,
+			check: func(t *testing.T, out string) {
+				var answer map[string]any
+				if err := json.Unmarshal([]byte(out), &answer); err != nil {
+					t.Fatalf("answer is not JSON: %v", err)
+				}
+				usage, _ := answer["usage"].(map[string]any)
+				if usage["input_tokens"] != float64(30) || usage["total_tokens"] != float64(37) {
+					t.Fatalf("usage = %v, want the wire total input", usage)
+				}
+				details, _ := usage["input_tokens_details"].(map[string]any)
+				if details["cached_tokens"] != float64(10) {
+					t.Fatalf("usage = %v, want cached tokens as a subset", usage)
+				}
+			},
+		},
+		{
+			name: "TestResponsesVirtualKeyStreamBills", path: AgentResponsesPath,
+			body:     `{"model":"stub-model","stream":true,"input":"hi"}`,
+			chatBody: streamWithUsage("chatcmpl-rs"), turnID: "chatcmpl-rs",
+			check: func(t *testing.T, out string) {
+				if !strings.Contains(out, `"input_tokens":30`) || !strings.Contains(out, `"cached_tokens":10`) {
+					t.Fatalf("stream wire usage lost the totals:\n%s", out)
+				}
+			},
+		},
+		{
+			name: "TestMessagesVirtualKeyBills", path: AgentMessagesPath,
+			body:     `{"model":"stub-model","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}`,
+			chatBody: usageJSON, turnID: "chatcmpl-bill",
+			check: func(t *testing.T, out string) {
+				var answer map[string]any
+				if err := json.Unmarshal([]byte(out), &answer); err != nil {
+					t.Fatalf("answer is not JSON: %v", err)
+				}
+				usage, _ := answer["usage"].(map[string]any)
+				if usage["input_tokens"] != float64(20) || usage["cache_read_input_tokens"] != float64(10) {
+					t.Fatalf("usage = %v, want the cached split", usage)
+				}
+			},
+		},
+		{
+			name: "TestMessagesVirtualKeyStreamBills", path: AgentMessagesPath,
+			body:     `{"model":"stub-model","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}`,
+			chatBody: streamWithUsage("chatcmpl-ms"), turnID: "chatcmpl-ms",
+		},
+		{
+			name: "TestGeminiVirtualKeyBills", path: "/v1beta/models/gemini-2.5-pro:generateContent",
+			body: `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`, chatBody: usageJSON,
+			turnID: "chatcmpl-bill", wantModel: "stub-model",
+			check: func(t *testing.T, out string) {
+				var answer map[string]any
+				if err := json.Unmarshal([]byte(out), &answer); err != nil {
+					t.Fatalf("answer is not JSON: %v", err)
+				}
+				usage, _ := answer["usageMetadata"].(map[string]any)
+				if usage["promptTokenCount"] != float64(30) || usage["totalTokenCount"] != float64(37) {
+					t.Fatalf("usageMetadata = %v, want the wire total input", usage)
+				}
+				if usage["cachedContentTokenCount"] != float64(10) {
+					t.Fatalf("usageMetadata = %v, want cached tokens as a subset", usage)
+				}
+			},
+		},
+		{
+			name: "TestGeminiVirtualKeyStreamBills", path: "/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse",
+			body:     `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`,
+			chatBody: streamWithUsage("chatcmpl-gs"), turnID: "chatcmpl-gs",
+			check: func(t *testing.T, out string) {
+				if !strings.Contains(out, `"promptTokenCount":30`) || !strings.Contains(out, `"cachedContentTokenCount":10`) {
+					t.Fatalf("stream wire usage lost the totals:\n%s", out)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _, ledger := newVirtualKeyFixture(t, tc.chatBody, activeAccount("stub-model"))
+			status, out := vkDo(t, f, http.MethodPost, tc.path, vkBearer(vkToken), tc.body)
+			if status != http.StatusOK {
+				t.Fatalf("status = %d %s", status, out)
+			}
+			spends := recordedSpends(ledger)
+			if len(spends) != 1 {
+				t.Fatalf("recorded = %v, want one spend", spends)
+			}
+			got := spends[0]
+			if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.TurnID != tc.turnID {
+				t.Fatalf("spend = %+v, want input 20, cache read 10, output 7, turn %s", got, tc.turnID)
+			}
+			if tc.wantModel != "" && got.Model != tc.wantModel {
+				t.Fatalf("spend model = %q, want %q", got.Model, tc.wantModel)
+			}
+			if tc.wantAuth {
+				calls := authorizedCalls(ledger)
+				if len(calls) != 1 || calls[0].model != "stub-model" {
+					t.Fatalf("authorized = %+v", calls)
+				}
+			}
+			if tc.check != nil {
+				tc.check(t, out)
+			}
+		})
+	}
+}
+
 func TestVirtualKeyChatLeavesNonStreamBodyUnchanged(t *testing.T) {
 	f, u, _ := newVirtualKeyFixture(t, usageJSON, activeAccount("stub-model"))
 	body := `{"model":"stub-model","stream":false,"messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}`
@@ -133,40 +266,6 @@ func TestVirtualKeyChatLeavesNonStreamBodyUnchanged(t *testing.T) {
 	}
 	if got := u.last(t).body; got != body {
 		t.Fatalf("the non-stream body changed:\n sent %s\n got  %s", body, got)
-	}
-}
-
-func TestVirtualKeyChatBillsCachedTokensOnce(t *testing.T) {
-	f, _, ledger := newVirtualKeyFixture(t, usageJSON, activeAccount("stub-model"))
-	status, out := vkDo(t, f, http.MethodPost, AgentChatPath, vkBearer(vkToken),
-		`{"model":"stub-model","messages":[{"role":"user","content":"hi"}]}`)
-	if status != http.StatusOK {
-		t.Fatalf("chat = %d %s", status, out)
-	}
-	spends := recordedSpends(ledger)
-	if len(spends) != 1 {
-		t.Fatalf("recorded = %v, want one spend", spends)
-	}
-	got := spends[0]
-	if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.TurnID != "chatcmpl-bill" {
-		t.Fatalf("spend = %+v, want input 20, cache read 10, output 7", got)
-	}
-}
-
-func TestVirtualKeyChatStreamBillsCachedTokensOnce(t *testing.T) {
-	f, _, ledger := newVirtualKeyFixture(t, streamWithUsage("chatcmpl-stream"), activeAccount("stub-model"))
-	status, out := vkDo(t, f, http.MethodPost, AgentChatPath, vkBearer(vkToken),
-		`{"model":"stub-model","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
-	if status != http.StatusOK {
-		t.Fatalf("chat = %d %s", status, out)
-	}
-	spends := recordedSpends(ledger)
-	if len(spends) != 1 {
-		t.Fatalf("recorded = %v, want one spend", spends)
-	}
-	got := spends[0]
-	if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.TurnID != "chatcmpl-stream" {
-		t.Fatalf("spend = %+v, want input 20, cache read 10, output 7", got)
 	}
 }
 
@@ -257,101 +356,6 @@ func TestVirtualKeyChatStreamBillsTheUsageAtTheEndOfALongStream(t *testing.T) {
 	}
 }
 
-func TestResponsesVirtualKeyBills(t *testing.T) {
-	f, _, ledger := newVirtualKeyFixture(t, usageJSON, activeAccount("stub-model"))
-	status, out := vkDo(t, f, http.MethodPost, AgentResponsesPath, vkBearer(vkToken),
-		`{"model":"stub-model","input":"hi"}`)
-	if status != http.StatusOK {
-		t.Fatalf("responses = %d %s", status, out)
-	}
-	spends := recordedSpends(ledger)
-	if len(spends) != 1 {
-		t.Fatalf("recorded = %v, want one spend", spends)
-	}
-	got := spends[0]
-	if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.Model != "stub-model" || got.TurnID != "chatcmpl-bill" {
-		t.Fatalf("spend = %+v", got)
-	}
-	var answer map[string]any
-	if err := json.Unmarshal([]byte(out), &answer); err != nil {
-		t.Fatalf("answer is not JSON: %v", err)
-	}
-	usage, _ := answer["usage"].(map[string]any)
-	if usage["input_tokens"] != float64(30) || usage["total_tokens"] != float64(37) {
-		t.Fatalf("usage = %v, want the wire total input", usage)
-	}
-	details, _ := usage["input_tokens_details"].(map[string]any)
-	if details["cached_tokens"] != float64(10) {
-		t.Fatalf("usage = %v, want cached tokens as a subset", usage)
-	}
-	calls := authorizedCalls(ledger)
-	if len(calls) != 1 || calls[0].model != "stub-model" {
-		t.Fatalf("authorized = %+v", calls)
-	}
-}
-
-func TestResponsesVirtualKeyStreamBills(t *testing.T) {
-	f, _, ledger := newVirtualKeyFixture(t, streamWithUsage("chatcmpl-rs"), activeAccount("stub-model"))
-	status, out := vkDo(t, f, http.MethodPost, AgentResponsesPath, vkBearer(vkToken),
-		`{"model":"stub-model","stream":true,"input":"hi"}`)
-	if status != http.StatusOK {
-		t.Fatalf("responses = %d %s", status, out)
-	}
-	spends := recordedSpends(ledger)
-	if len(spends) != 1 {
-		t.Fatalf("recorded = %v, want one spend", spends)
-	}
-	got := spends[0]
-	if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.TurnID != "chatcmpl-rs" {
-		t.Fatalf("spend = %+v", got)
-	}
-	if !strings.Contains(out, `"input_tokens":30`) || !strings.Contains(out, `"cached_tokens":10`) {
-		t.Fatalf("stream wire usage lost the totals:\n%s", out)
-	}
-}
-
-func TestMessagesVirtualKeyBills(t *testing.T) {
-	f, _, ledger := newVirtualKeyFixture(t, usageJSON, activeAccount("stub-model"))
-	status, out := vkDo(t, f, http.MethodPost, AgentMessagesPath, vkBearer(vkToken),
-		`{"model":"stub-model","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}`)
-	if status != http.StatusOK {
-		t.Fatalf("messages = %d %s", status, out)
-	}
-	spends := recordedSpends(ledger)
-	if len(spends) != 1 {
-		t.Fatalf("recorded = %v, want one spend", spends)
-	}
-	got := spends[0]
-	if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.TurnID != "chatcmpl-bill" {
-		t.Fatalf("spend = %+v", got)
-	}
-	var answer map[string]any
-	if err := json.Unmarshal([]byte(out), &answer); err != nil {
-		t.Fatalf("answer is not JSON: %v", err)
-	}
-	usage, _ := answer["usage"].(map[string]any)
-	if usage["input_tokens"] != float64(20) || usage["cache_read_input_tokens"] != float64(10) {
-		t.Fatalf("usage = %v, want the cached split", usage)
-	}
-}
-
-func TestMessagesVirtualKeyStreamBills(t *testing.T) {
-	f, _, ledger := newVirtualKeyFixture(t, streamWithUsage("chatcmpl-ms"), activeAccount("stub-model"))
-	status, out := vkDo(t, f, http.MethodPost, AgentMessagesPath, vkBearer(vkToken),
-		`{"model":"stub-model","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)
-	if status != http.StatusOK {
-		t.Fatalf("messages = %d %s", status, out)
-	}
-	spends := recordedSpends(ledger)
-	if len(spends) != 1 {
-		t.Fatalf("recorded = %v, want one spend", spends)
-	}
-	got := spends[0]
-	if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.TurnID != "chatcmpl-ms" {
-		t.Fatalf("spend = %+v", got)
-	}
-}
-
 func TestMessagesVirtualKeyRefusesADisallowedModel(t *testing.T) {
 	f, u, _ := newVirtualKeyFixture(t, usageJSON, activeAccount("other-model"))
 	status, out := vkDo(t, f, http.MethodPost, AgentMessagesPath, vkBearer(vkToken),
@@ -398,54 +402,6 @@ func TestVirtualKeyModelListEndpointsAreFree(t *testing.T) {
 	}
 	if len(recordedSpends(ledger)) != 0 {
 		t.Fatalf("a model list billed a turn")
-	}
-}
-
-func TestGeminiVirtualKeyBills(t *testing.T) {
-	f, _, ledger := newVirtualKeyFixture(t, usageJSON, activeAccount("stub-model"))
-	status, out := vkDo(t, f, http.MethodPost, "/v1beta/models/gemini-2.5-pro:generateContent", vkBearer(vkToken),
-		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
-	if status != http.StatusOK {
-		t.Fatalf("generate = %d %s", status, out)
-	}
-	spends := recordedSpends(ledger)
-	if len(spends) != 1 {
-		t.Fatalf("recorded = %v, want one spend", spends)
-	}
-	got := spends[0]
-	if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.Model != "stub-model" || got.TurnID != "chatcmpl-bill" {
-		t.Fatalf("spend = %+v", got)
-	}
-	var answer map[string]any
-	if err := json.Unmarshal([]byte(out), &answer); err != nil {
-		t.Fatalf("answer is not JSON: %v", err)
-	}
-	usage, _ := answer["usageMetadata"].(map[string]any)
-	if usage["promptTokenCount"] != float64(30) || usage["totalTokenCount"] != float64(37) {
-		t.Fatalf("usageMetadata = %v, want the wire total input", usage)
-	}
-	if usage["cachedContentTokenCount"] != float64(10) {
-		t.Fatalf("usageMetadata = %v, want cached tokens as a subset", usage)
-	}
-}
-
-func TestGeminiVirtualKeyStreamBills(t *testing.T) {
-	f, _, ledger := newVirtualKeyFixture(t, streamWithUsage("chatcmpl-gs"), activeAccount("stub-model"))
-	status, out := vkDo(t, f, http.MethodPost, "/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse", vkBearer(vkToken),
-		`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
-	if status != http.StatusOK {
-		t.Fatalf("stream generate = %d %s", status, out)
-	}
-	spends := recordedSpends(ledger)
-	if len(spends) != 1 {
-		t.Fatalf("recorded = %v, want one spend", spends)
-	}
-	got := spends[0]
-	if got.InputTokens != 20 || got.CacheReadTokens != 10 || got.OutputTokens != 7 || got.TurnID != "chatcmpl-gs" {
-		t.Fatalf("spend = %+v", got)
-	}
-	if !strings.Contains(out, `"promptTokenCount":30`) || !strings.Contains(out, `"cachedContentTokenCount":10`) {
-		t.Fatalf("stream wire usage lost the totals:\n%s", out)
 	}
 }
 
