@@ -33,24 +33,7 @@ func roleSpec() plugin.EndpointSpec[roleEchoIn, roleEchoOut] {
 
 func callMCPTool(t *testing.T, sessionCtx context.Context) (*mcp.CallToolResult, error) {
 	t.Helper()
-
-	srv := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1.0"}, nil)
-	if err := roleSpec().RegisterMCP(srv); err != nil {
-		t.Fatalf("RegisterMCP: %v", err)
-	}
-	cli := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "1.0"}, nil)
-	sT, cT := mcp.NewInMemoryTransports()
-	sSes, err := srv.Connect(sessionCtx, sT, nil)
-	if err != nil {
-		t.Fatalf("server connect: %v", err)
-	}
-	defer sSes.Close()
-	cSes, err := cli.Connect(sessionCtx, cT, nil)
-	if err != nil {
-		t.Fatalf("client connect: %v", err)
-	}
-	defer cSes.Close()
-
+	cSes := withMCPClient(t, sessionCtx, roleSpec().RegisterMCP)
 	return cSes.CallTool(sessionCtx, &mcp.CallToolParams{Name: "octarq_test__admin_desk"})
 }
 
@@ -110,22 +93,7 @@ func TestRegisterMCP_WithoutRequireRoleStillWorks(t *testing.T) {
 	}
 
 	base := plugin.WithOrgID(context.Background(), 7)
-	srv := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1.0"}, nil)
-	if err := spec.RegisterMCP(srv); err != nil {
-		t.Fatalf("RegisterMCP: %v", err)
-	}
-	cli := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "1.0"}, nil)
-	sT, cT := mcp.NewInMemoryTransports()
-	sSes, err := srv.Connect(base, sT, nil)
-	if err != nil {
-		t.Fatalf("server connect: %v", err)
-	}
-	defer sSes.Close()
-	cSes, err := cli.Connect(base, cT, nil)
-	if err != nil {
-		t.Fatalf("client connect: %v", err)
-	}
-	defer cSes.Close()
+	cSes := withMCPClient(t, base, spec.RegisterMCP)
 
 	res, err := cSes.CallTool(plugin.WithOrgID(context.Background(), 7), &mcp.CallToolParams{Name: "octarq_test__open_desk"})
 	if err != nil {

@@ -2,11 +2,8 @@ package plugin_test
 
 import (
 	"context"
-	"net/http"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
@@ -32,48 +29,43 @@ func TestTierGateAllows(t *testing.T) {
 	}
 }
 
-func TestEndpointSpecRegisterHTTPCarriesTier(t *testing.T) {
-	mux := http.NewServeMux()
-	api := humago.New(mux, huma.DefaultConfig("Test", "1.0"))
+func TestEndpointSpecRegisterHTTPTierMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		tier     string
+		instance string
+	}{
+		{"declared", "pro", "/api/tiered"},
+		{"omitted", "", "/api/free"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, api := newHumaAPI()
 
-	spec := plugin.EndpointSpec[echoIn, echoOut]{
-		Name:    "tiered",
-		Method:  "POST",
-		Path:    "/api/tiered",
-		Tier:    "pro",
-		Handler: func(_ context.Context, in echoIn) (*echoOut, error) { return &echoOut{Reply: in.Message}, nil },
-	}
-	if err := spec.RegisterHTTP(api, plugin.HTTPOptions{}); err != nil {
-		t.Fatalf("RegisterHTTP: %v", err)
-	}
+			spec := plugin.EndpointSpec[echoIn, echoOut]{
+				Name:    "tiered",
+				Method:  "POST",
+				Path:    tc.instance,
+				Tier:    tc.tier,
+				Handler: func(_ context.Context, in echoIn) (*echoOut, error) { return &echoOut{Reply: in.Message}, nil },
+			}
+			if err := spec.RegisterHTTP(api, plugin.HTTPOptions{}); err != nil {
+				t.Fatalf("RegisterHTTP: %v", err)
+			}
 
-	item := api.OpenAPI().Paths["/api/tiered"]
-	if item == nil || item.Post == nil {
-		t.Fatal("operation /api/tiered not registered")
-	}
-	if got, _ := item.Post.Metadata[plugin.MetadataTier].(string); got != "pro" {
-		t.Errorf("operation tier metadata = %q, want %q", got, "pro")
-	}
-}
-
-func TestEndpointSpecRegisterHTTPWithoutTierOmitsMetadata(t *testing.T) {
-	mux := http.NewServeMux()
-	api := humago.New(mux, huma.DefaultConfig("Test", "1.0"))
-
-	spec := plugin.EndpointSpec[echoIn, echoOut]{
-		Name:    "free",
-		Method:  "POST",
-		Path:    "/api/free",
-		Handler: func(_ context.Context, in echoIn) (*echoOut, error) { return &echoOut{Reply: in.Message}, nil },
-	}
-	if err := spec.RegisterHTTP(api, plugin.HTTPOptions{}); err != nil {
-		t.Fatalf("RegisterHTTP: %v", err)
-	}
-	item := api.OpenAPI().Paths["/api/free"]
-	if item == nil || item.Post == nil {
-		t.Fatal("operation /api/free not registered")
-	}
-	if _, ok := item.Post.Metadata[plugin.MetadataTier]; ok {
-		t.Error("free endpoint must not declare a tier")
+			item := api.OpenAPI().Paths[tc.instance]
+			if item == nil || item.Post == nil {
+				t.Fatalf("operation %s not registered", tc.instance)
+			}
+			got, ok := item.Post.Metadata[plugin.MetadataTier].(string)
+			if tc.tier == "" {
+				if ok {
+					t.Errorf("free endpoint must not declare a tier, got %q", got)
+				}
+				return
+			}
+			if got != tc.tier {
+				t.Errorf("operation tier metadata = %q, want %q", got, tc.tier)
+			}
+		})
 	}
 }

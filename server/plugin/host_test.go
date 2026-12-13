@@ -146,17 +146,19 @@ func TestHostInterfaces(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	if uid := pctx.Host.Session().UserID(req); uid != 10 {
-		t.Fatalf("expected userID 10, got %d", uid)
-	}
-	if oid := pctx.Host.Session().OrgID(req); oid != 20 {
-		t.Fatalf("expected orgID 20, got %d", oid)
-	}
-	if role := pctx.Host.Session().OrgRole(req); role != "admin" {
-		t.Fatalf("expected orgRole 'admin', got %q", role)
-	}
-	if !pctx.Host.Session().IsInstanceAdmin(req) {
-		t.Fatal("expected isInstanceAdmin true")
+	for _, tc := range []struct {
+		name string
+		got  any
+		want any
+	}{
+		{"userID", pctx.Host.Session().UserID(req), uint(10)},
+		{"orgID", pctx.Host.Session().OrgID(req), uint(20)},
+		{"orgRole", pctx.Host.Session().OrgRole(req), "admin"},
+		{"instance admin", pctx.Host.Session().IsInstanceAdmin(req), true},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %v, want %v", tc.name, tc.got, tc.want)
+		}
 	}
 
 	enc, err := pctx.Host.Crypto().Encrypt([]byte("hello"))

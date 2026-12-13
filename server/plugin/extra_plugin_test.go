@@ -138,20 +138,16 @@ func TestPermResolverAndHasPerm(t *testing.T) {
 }
 
 func TestServiceNames(t *testing.T) {
-	if got := plugin.CleanupServiceName("mail"); got != "mail.cleanup" {
-		t.Errorf("CleanupServiceName = %q, want mail.cleanup", got)
-	}
-	if got := plugin.ExportServiceName("links"); got != "links.export" {
-		t.Errorf("ExportServiceName = %q, want links.export", got)
-	}
-	if got := plugin.PurgeServiceName("dns"); got != "dns.purge" {
-		t.Errorf("PurgeServiceName = %q, want dns.purge", got)
-	}
-	if got := plugin.MCPExportServiceName("emails"); got != "emails.mcp_export" {
-		t.Errorf("MCPExportServiceName = %q, want emails.mcp_export", got)
-	}
-	if got := plugin.OverviewServiceName("analytics"); got != "analytics.overview" {
-		t.Errorf("OverviewServiceName = %q, want analytics.overview", got)
+	for _, tc := range []struct{ name, got, want string }{
+		{"CleanupServiceName", plugin.CleanupServiceName("mail"), "mail.cleanup"},
+		{"ExportServiceName", plugin.ExportServiceName("links"), "links.export"},
+		{"PurgeServiceName", plugin.PurgeServiceName("dns"), "dns.purge"},
+		{"MCPExportServiceName", plugin.MCPExportServiceName("emails"), "emails.mcp_export"},
+		{"OverviewServiceName", plugin.OverviewServiceName("analytics"), "analytics.overview"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %q, want %q", tc.name, tc.got, tc.want)
+		}
 	}
 }
 
@@ -236,35 +232,20 @@ func TestPluginMetadataAndCore(t *testing.T) {
 }
 
 func TestHelpDocFillDefaultsAndSorting(t *testing.T) {
-	doc1 := plugin.HelpDoc{
-		Slug:     "doc1",
-		Title:    "Alpha",
-		Category: "START",
-		Order:    10,
-	}
-	doc1.FillDefaults("plugin1", "")
-	if doc1.Category != "start" {
-		t.Errorf("Category = %q, want start", doc1.Category)
-	}
-
-	doc2 := plugin.HelpDoc{
-		Slug:     "doc2",
-		Title:    "Beta",
-		Category: "",
-	}
-	doc2.FillDefaults("myplugin", "messaging")
-	if doc2.Category != "operations" {
-		t.Errorf("Category = %q, want operations", doc2.Category)
-	}
-
-	docUnknown := plugin.HelpDoc{
-		Slug:     "doc3",
-		Title:    "Gamma",
-		Category: "totally-unknown-category",
-	}
-	docUnknown.FillDefaults("myplugin", "")
-	if docUnknown.Category != "start" {
-		t.Errorf("Category for unknown = %q, want start", docUnknown.Category)
+	for _, tc := range []struct {
+		name      string
+		doc       plugin.HelpDoc
+		pluginCat string
+		want      string
+	}{
+		{"lowercases declared category", plugin.HelpDoc{Slug: "doc1", Title: "Alpha", Category: "START", Order: 10}, "", "start"},
+		{"derives from plugin category", plugin.HelpDoc{Slug: "doc2", Title: "Beta"}, "messaging", "operations"},
+		{"unknown falls back to start", plugin.HelpDoc{Slug: "doc3", Title: "Gamma", Category: "totally-unknown-category"}, "", "start"},
+	} {
+		tc.doc.FillDefaults("myplugin", tc.pluginCat)
+		if tc.doc.Category != tc.want {
+			t.Errorf("%s: Category = %q, want %q", tc.name, tc.doc.Category, tc.want)
+		}
 	}
 
 	docA := plugin.HelpDoc{Category: "start", Order: 1, Title: "A"}

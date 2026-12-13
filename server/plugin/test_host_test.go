@@ -12,116 +12,71 @@ import (
 )
 
 func TestTestHostAndMocks(t *testing.T) {
-	var nilHost *plugin.TestHost
-	if nilHost.Session() == nil || nilHost.Settings() == nil || nilHost.Events() == nil {
-		t.Fatal("expected non-nil noop fallback from nil TestHost")
-	}
-	if nilHost.Crypto() != nil || nilHost.TenantDB(1) != nil {
-		t.Fatal("expected nil Crypto and TenantDB from nil TestHost")
-	}
+	for _, tc := range []struct {
+		name     string
+		host     *plugin.TestHost
+		session  *plugin.TestSession
+		crypto   *plugin.TestCrypto
+		settings *plugin.TestSettings
+		events   *plugin.TestEvents
+		payload  string
+	}{
+		{"nil", nil, nil, nil, nil, nil, "plain"},
+		{"empty", &plugin.TestHost{}, &plugin.TestSession{}, &plugin.TestCrypto{}, &plugin.TestSettings{}, &plugin.TestEvents{}, "test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.host.Session() == nil || tc.host.Settings() == nil || tc.host.Events() == nil {
+				t.Fatal("expected non-nil noop fallback from TestHost")
+			}
+			if tc.host.Crypto() != nil || tc.host.TenantDB(1) != nil {
+				t.Fatal("expected nil Crypto and TenantDB from TestHost")
+			}
 
-	var nilSession *plugin.TestSession
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	if nilSession.UserID(req) != 0 || nilSession.OrgID(req) != 0 || nilSession.OrgRole(req) != "" {
-		t.Fatal("expected zero values from nil TestSession")
-	}
-	if !nilSession.RequireRole(req, "admin") || !nilSession.RequirePerm(req, "p", "a") {
-		t.Fatal("expected true default from nil TestSession")
-	}
-	if nilSession.IsInstanceAdmin(req) || nilSession.RevokeUserOrgSessions(1, 1) != 0 {
-		t.Fatal("expected false/0 from nil TestSession")
-	}
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			if tc.session.UserID(req) != 0 || tc.session.OrgID(req) != 0 || tc.session.OrgRole(req) != "" {
+				t.Fatal("expected zero values from TestSession")
+			}
+			if !tc.session.RequireRole(req, "admin") || !tc.session.RequirePerm(req, "p", "a") {
+				t.Fatal("expected true default from TestSession")
+			}
+			if tc.session.IsInstanceAdmin(req) || tc.session.RevokeUserOrgSessions(1, 1) != 0 {
+				t.Fatal("expected false/0 from TestSession")
+			}
 
-	var nilCrypto *plugin.TestCrypto
-	if enc, err := nilCrypto.Encrypt([]byte("plain")); err != nil || enc != "plain" {
-		t.Fatalf("unexpected nilCrypto.Encrypt: %s, %v", enc, err)
-	}
-	if dec, err := nilCrypto.Decrypt("plain"); err != nil || string(dec) != "plain" {
-		t.Fatalf("unexpected nilCrypto.Decrypt: %s, %v", string(dec), err)
-	}
-	if enc, err := nilCrypto.EncryptWithAAD([]byte("plain"), []byte("aad")); err != nil || enc != "plain" {
-		t.Fatalf("unexpected nilCrypto.EncryptWithAAD: %s, %v", enc, err)
-	}
-	if dec, err := nilCrypto.DecryptWithAAD("plain", []byte("aad")); err != nil || string(dec) != "plain" {
-		t.Fatalf("unexpected nilCrypto.DecryptWithAAD: %s, %v", string(dec), err)
-	}
-	if _, err := nilCrypto.SubjectVault(1, "s"); err == nil {
-		t.Fatal("expected nil TestCrypto to refuse subject vaults")
-	}
-	if err := nilCrypto.ShredSubjectKey(1, "s"); err == nil {
-		t.Fatal("expected nil TestCrypto to refuse shredding")
-	}
+			if enc, err := tc.crypto.Encrypt([]byte(tc.payload)); err != nil || enc != tc.payload {
+				t.Fatalf("unexpected Encrypt: %s, %v", enc, err)
+			}
+			if dec, err := tc.crypto.Decrypt(tc.payload); err != nil || string(dec) != tc.payload {
+				t.Fatalf("unexpected Decrypt: %s, %v", string(dec), err)
+			}
+			if enc, err := tc.crypto.EncryptWithAAD([]byte(tc.payload), []byte("aad")); err != nil || enc != tc.payload {
+				t.Fatalf("unexpected EncryptWithAAD: %s, %v", enc, err)
+			}
+			if dec, err := tc.crypto.DecryptWithAAD(tc.payload, []byte("aad")); err != nil || string(dec) != tc.payload {
+				t.Fatalf("unexpected DecryptWithAAD: %s, %v", string(dec), err)
+			}
+			if _, err := tc.crypto.SubjectVault(1, "s"); err == nil {
+				t.Fatal("expected TestCrypto to refuse subject vaults")
+			}
+			if err := tc.crypto.ShredSubjectKey(1, "s"); err == nil {
+				t.Fatal("expected TestCrypto to refuse shredding")
+			}
 
-	var nilSettings *plugin.TestSettings
-	if nilSettings.GetWorkspaceSetting(1, "k") != "" || nilSettings.GetGlobalSetting("k") != "" {
-		t.Fatal("expected empty string from nil TestSettings")
-	}
-	if err := nilSettings.SetWorkspaceSetting(1, "k", "v"); err != nil {
-		t.Fatal("expected nil error from nil TestSettings")
-	}
-	if err := nilSettings.SetGlobalSetting("k", "v"); err != nil {
-		t.Fatal("expected nil error from nil TestSettings")
-	}
+			if tc.settings.GetWorkspaceSetting(1, "k") != "" || tc.settings.GetGlobalSetting("k") != "" {
+				t.Fatal("expected empty string from TestSettings")
+			}
+			if err := tc.settings.SetWorkspaceSetting(1, "k", "v"); err != nil {
+				t.Fatal("expected nil error from TestSettings")
+			}
+			if err := tc.settings.SetGlobalSetting("k", "v"); err != nil {
+				t.Fatal("expected nil error from TestSettings")
+			}
 
-	var nilEvents *plugin.TestEvents
-	nilEvents.PublishEvent(1, "e", nil)
-	nilEvents.RegisterWebhookEvent(plugin.WebhookEventDef{})
-	nilEvents.OnEvent(nil)
-
-	emptyHost := &plugin.TestHost{}
-	if emptyHost.Session() == nil || emptyHost.Settings() == nil || emptyHost.Events() == nil {
-		t.Fatal("expected non-nil noop fallback from empty TestHost")
+			tc.events.PublishEvent(1, "e", nil)
+			tc.events.RegisterWebhookEvent(plugin.WebhookEventDef{})
+			tc.events.OnEvent(nil)
+		})
 	}
-	if emptyHost.Crypto() != nil || emptyHost.TenantDB(1) != nil {
-		t.Fatal("expected nil Crypto and TenantDB from empty TestHost")
-	}
-
-	emptySession := &plugin.TestSession{}
-	if emptySession.UserID(req) != 0 || emptySession.OrgID(req) != 0 || emptySession.OrgRole(req) != "" {
-		t.Fatal("expected zero values from empty TestSession")
-	}
-	if !emptySession.RequireRole(req, "admin") || !emptySession.RequirePerm(req, "p", "a") {
-		t.Fatal("expected true default from empty TestSession")
-	}
-	if emptySession.IsInstanceAdmin(req) || emptySession.RevokeUserOrgSessions(1, 1) != 0 {
-		t.Fatal("expected false/0 from empty TestSession")
-	}
-
-	emptyCrypto := &plugin.TestCrypto{}
-	if enc, err := emptyCrypto.Encrypt([]byte("test")); err != nil || enc != "test" {
-		t.Fatalf("unexpected emptyCrypto.Encrypt: %s, %v", enc, err)
-	}
-	if dec, err := emptyCrypto.Decrypt("test"); err != nil || string(dec) != "test" {
-		t.Fatalf("unexpected emptyCrypto.Decrypt: %s, %v", string(dec), err)
-	}
-	if enc, err := emptyCrypto.EncryptWithAAD([]byte("test"), []byte("aad")); err != nil || enc != "test" {
-		t.Fatalf("unexpected emptyCrypto.EncryptWithAAD: %s, %v", enc, err)
-	}
-	if dec, err := emptyCrypto.DecryptWithAAD("test", []byte("aad")); err != nil || string(dec) != "test" {
-		t.Fatalf("unexpected emptyCrypto.DecryptWithAAD: %s, %v", string(dec), err)
-	}
-	if _, err := emptyCrypto.SubjectVault(1, "s"); err == nil {
-		t.Fatal("expected empty TestCrypto to refuse subject vaults")
-	}
-	if err := emptyCrypto.ShredSubjectKey(1, "s"); err == nil {
-		t.Fatal("expected empty TestCrypto to refuse shredding")
-	}
-
-	emptySettings := &plugin.TestSettings{}
-	if emptySettings.GetWorkspaceSetting(1, "k") != "" || emptySettings.GetGlobalSetting("k") != "" {
-		t.Fatal("expected empty string from empty TestSettings")
-	}
-	if err := emptySettings.SetWorkspaceSetting(1, "k", "v"); err != nil {
-		t.Fatal("expected nil error from empty TestSettings")
-	}
-	if err := emptySettings.SetGlobalSetting("k", "v"); err != nil {
-		t.Fatal("expected nil error from empty TestSettings")
-	}
-
-	emptyEvents := &plugin.TestEvents{}
-	emptyEvents.PublishEvent(1, "ev", nil)
-	emptyEvents.RegisterWebhookEvent(plugin.WebhookEventDef{})
-	emptyEvents.OnEvent(nil)
 
 	configuredCrypto := &plugin.TestCrypto{
 		EncryptWithAADFn: func(p, a []byte) (string, error) { return "aad:" + string(p) + "/" + string(a), nil },
@@ -183,6 +138,7 @@ func TestTestHostAndMocks(t *testing.T) {
 		},
 	}
 
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	if th.Session().UserID(req) != 100 || th.Session().OrgID(req) != 200 || th.Session().OrgRole(req) != "owner" {
 		t.Fatal("unexpected values from th.Session()")
 	}

@@ -46,60 +46,45 @@ func TestValidateAllRunsInDependencyOrder(t *testing.T) {
 	}
 }
 
-func TestValidateAllNamesThePluginThatRefused(t *testing.T) {
-	var order []string
+func TestValidateAllRefusals(t *testing.T) {
 	refusal := errors.New("neither Host.Crypto nor a key is configured")
-	err := plugin.ValidateAll(context.Background(), []plugin.Plugin{
-		validatingPlugin{namedPlugin: namedPlugin{name: "base"}, order: &order},
-		validatingPlugin{namedPlugin: namedPlugin{name: "needs-crypto"}, order: &order, refuse: refusal},
-		validatingPlugin{namedPlugin: namedPlugin{name: "after"}, order: &order},
-	}, nil)
-	if !errors.Is(err, refusal) {
-		t.Fatalf("err = %v, want the plugin's own error", err)
+	mk := func(name string, requires []string, refuse error, order *[]string) plugin.Plugin {
+		return validatingPlugin{namedPlugin: namedPlugin{name: name, requires: requires}, order: order, refuse: refuse}
 	}
-	if !strings.Contains(err.Error(), `plugin "needs-crypto"`) {
-		t.Fatalf("err = %v, want the refusing plugin named", err)
-	}
-	if len(order) != 2 {
-		t.Fatalf("validation order = %v, want it to stop at the refusal", order)
-	}
-}
 
-func TestValidateAllRefusesAnIncompleteComposition(t *testing.T) {
-	var order []string
-	err := plugin.ValidateAll(context.Background(), []plugin.Plugin{
-		validatingPlugin{namedPlugin: namedPlugin{name: "mail", requires: []string{"dns"}}, order: &order},
-	}, nil)
-	if err == nil || !strings.Contains(err.Error(), `"dns"`) {
-		t.Fatalf("err = %v, want the missing requirement named", err)
-	}
-	if len(order) != 0 {
-		t.Fatalf("order = %v, want no validator to run on an incomplete composition", order)
-	}
-}
-
-func TestValidateAllRefusesADuplicateName(t *testing.T) {
-	var order []string
-	err := plugin.ValidateAll(context.Background(), []plugin.Plugin{
-		validatingPlugin{namedPlugin: namedPlugin{name: "twice"}, order: &order},
-		validatingPlugin{namedPlugin: namedPlugin{name: "twice"}, order: &order},
-	}, nil)
-	if err == nil || !strings.Contains(err.Error(), "twice") {
-		t.Fatalf("err = %v, want the duplicate name reported", err)
-	}
-}
-
-func TestValidateAllRefusesDependencyCycle(t *testing.T) {
-	var order []string
-	err := plugin.ValidateAll(context.Background(), []plugin.Plugin{
-		validatingPlugin{namedPlugin: namedPlugin{name: "a", requires: []string{"b"}}, order: &order},
-		validatingPlugin{namedPlugin: namedPlugin{name: "b", requires: []string{"a"}}, order: &order},
-	}, nil)
-	if err == nil || !strings.Contains(err.Error(), "cycle") {
-		t.Fatalf("err = %v, want a dependency cycle", err)
-	}
-	if len(order) != 0 {
-		t.Fatalf("order = %v, want no validator to run before the cycle is detected", order)
+	for _, tc := range []struct {
+		name      string
+		build     func(order *[]string) []plugin.Plugin
+		refusal   error
+		wantSub   string
+		wantOrder int
+	}{
+		{"names the refusing plugin", func(o *[]string) []plugin.Plugin {
+			return []plugin.Plugin{mk("base", nil, nil, o), mk("needs-crypto", nil, refusal, o), mk("after", nil, nil, o)}
+		}, refusal, `plugin "needs-crypto"`, 2},
+		{"incomplete composition", func(o *[]string) []plugin.Plugin {
+			return []plugin.Plugin{mk("mail", []string{"dns"}, nil, o)}
+		}, nil, `"dns"`, 0},
+		{"duplicate name", func(o *[]string) []plugin.Plugin {
+			return []plugin.Plugin{mk("twice", nil, nil, o), mk("twice", nil, nil, o)}
+		}, nil, "twice", -1},
+		{"dependency cycle", func(o *[]string) []plugin.Plugin {
+			return []plugin.Plugin{mk("a", []string{"b"}, nil, o), mk("b", []string{"a"}, nil, o)}
+		}, nil, "cycle", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var order []string
+			err := plugin.ValidateAll(context.Background(), tc.build(&order), nil)
+			if err == nil || !strings.Contains(err.Error(), tc.wantSub) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.wantSub)
+			}
+			if tc.refusal != nil && !errors.Is(err, tc.refusal) {
+				t.Fatalf("err = %v, want the plugin's own error", err)
+			}
+			if tc.wantOrder >= 0 && len(order) != tc.wantOrder {
+				t.Fatalf("validation order = %v, want %d validators", order, tc.wantOrder)
+			}
+		})
 	}
 }
 

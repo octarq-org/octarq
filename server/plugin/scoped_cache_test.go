@@ -159,10 +159,7 @@ func TestScopedCache_NilL2(t *testing.T) {
 
 func TestScopedCache_InvalidateTag(t *testing.T) {
 	ctx := context.Background()
-	l1 := cache.NewMemoryScoped()
-	l2 := cache.NewMemoryScoped()
-
-	sc := plugin.NewScopedCache("mod", l1, l2)
+	sc := plugin.NewScopedCache("mod", cache.NewMemoryScoped(), cache.NewMemoryScoped())
 
 	if err := sc.InvalidateTag(ctx, "tag1"); err != nil {
 		t.Fatalf("InvalidateTag failed: %v", err)

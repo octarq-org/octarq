@@ -24,23 +24,21 @@ This is markdown content.`
 		t.Fatalf("unexpected error parsing help doc: %v", err)
 	}
 
-	if doc.Slug != "test-doc" {
-		t.Errorf("expected slug 'test-doc', got %q", doc.Slug)
-	}
-	if doc.Title != "Test Title" {
-		t.Errorf("expected title 'Test Title', got %q", doc.Title)
-	}
-	if doc.Category != "test" {
-		t.Errorf("expected category 'test', got %q", doc.Category)
-	}
-	if doc.Order != 1 {
-		t.Errorf("expected order 1, got %d", doc.Order)
-	}
-	if doc.Feature != "test_feat" {
-		t.Errorf("expected feature 'test_feat', got %q", doc.Feature)
-	}
-	if doc.Markdown != "# Hello World\nThis is markdown content." {
-		t.Errorf("expected markdown content, got %q", doc.Markdown)
+	for _, tc := range []struct {
+		name string
+		got  any
+		want any
+	}{
+		{"slug", doc.Slug, "test-doc"},
+		{"title", doc.Title, "Test Title"},
+		{"category", doc.Category, "test"},
+		{"order", doc.Order, 1},
+		{"feature", doc.Feature, "test_feat"},
+		{"markdown", doc.Markdown, "# Hello World\nThis is markdown content."},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %v, want %v", tc.name, tc.got, tc.want)
+		}
 	}
 
 	zh, ok := doc.Translations["zh"]
@@ -131,28 +129,29 @@ func TestFillDefaultsDerivesFromPluginCategory(t *testing.T) {
 	}
 }
 
-func TestParseHelpDocDescriptionAndRoutes(t *testing.T) {
-	raw := "---\ntitle: Domains\ndescription: Bind a custom domain.\ncategory: infrastructure\norder: 10\nroutes:\n  - /domains\n  - /domains/new\n---\n\nBody"
-	doc, err := ParseHelpDoc(raw)
-	if err != nil {
-		t.Fatalf("parse: %v", err)
+func TestParseHelpDocRoutesAndActions(t *testing.T) {
+	docs := map[string]string{
+		"routes":  "---\ntitle: Domains\ndescription: Bind a custom domain.\ncategory: infrastructure\norder: 10\nroutes:\n  - /domains\n  - /domains/new\n---\n\nBody",
+		"actions": "---\ntitle: Domains\nactions:\n  - domains.create\n  - domains.verify\n---\n\nBody",
 	}
-	if doc.Description != "Bind a custom domain." {
-		t.Errorf("unexpected description %q", doc.Description)
-	}
-	if len(doc.Routes) != 2 || doc.Routes[0] != "/domains" || doc.Routes[1] != "/domains/new" {
-		t.Errorf("unexpected routes %#v", doc.Routes)
-	}
-}
 
-func TestParseHelpDocActions(t *testing.T) {
-	raw := "---\ntitle: Domains\nactions:\n  - domains.create\n  - domains.verify\n---\n\nBody"
-	doc, err := ParseHelpDoc(raw)
+	routes, err := ParseHelpDoc(docs["routes"])
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("parse routes: %v", err)
 	}
-	if len(doc.Actions) != 2 || doc.Actions[0] != "domains.create" || doc.Actions[1] != "domains.verify" {
-		t.Errorf("unexpected actions %#v", doc.Actions)
+	if routes.Description != "Bind a custom domain." {
+		t.Errorf("unexpected description %q", routes.Description)
+	}
+	if len(routes.Routes) != 2 || routes.Routes[0] != "/domains" || routes.Routes[1] != "/domains/new" {
+		t.Errorf("unexpected routes %#v", routes.Routes)
+	}
+
+	actions, err := ParseHelpDoc(docs["actions"])
+	if err != nil {
+		t.Fatalf("parse actions: %v", err)
+	}
+	if len(actions.Actions) != 2 || actions.Actions[0] != "domains.create" || actions.Actions[1] != "domains.verify" {
+		t.Errorf("unexpected actions %#v", actions.Actions)
 	}
 }
 

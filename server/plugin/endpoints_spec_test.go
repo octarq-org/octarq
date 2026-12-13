@@ -113,36 +113,24 @@ func TestRegisterEndpoint_NilContext(t *testing.T) {
 }
 
 func TestEndpointSpec_Validate(t *testing.T) {
-	specValid := plugin.EndpointSpec[echoIn, echoOut]{
-		Name: "valid_endpoint",
-		Path: "/api/links",
-	}
-	if err := specValid.Validate(); err != nil {
-		t.Errorf("expected valid for /api/links, got: %v", err)
-	}
-
-	specBare := plugin.EndpointSpec[echoIn, echoOut]{
-		Name: "bare_api",
-		Path: "/api",
-	}
-	if err := specBare.Validate(); err != nil {
-		t.Errorf("expected valid for /api, got: %v", err)
-	}
-
-	specEmptyName := plugin.EndpointSpec[echoIn, echoOut]{
-		Name: "",
-		Path: "/api/links",
-	}
-	if err := specEmptyName.Validate(); err == nil {
-		t.Errorf("expected error for empty name, got nil")
-	}
-
-	specInvalidPath := plugin.EndpointSpec[echoIn, echoOut]{
-		Name: "invalid_path",
-		Path: "/foo",
-	}
-	if err := specInvalidPath.Validate(); err == nil {
-		t.Errorf("expected error for path /foo, got nil")
+	for _, tc := range []struct {
+		name         string
+		endpointName string
+		path         string
+		wantErr      bool
+	}{
+		{"valid endpoint", "valid_endpoint", "/api/links", false},
+		{"bare api", "bare_api", "/api", false},
+		{"empty name", "", "/api/links", true},
+		{"invalid path", "invalid_path", "/foo", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := plugin.EndpointSpec[echoIn, echoOut]{Name: tc.endpointName, Path: tc.path}
+			err := spec.Validate()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Validate() = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
 	}
 }
 
@@ -177,61 +165,27 @@ func TestDefaultRiskLevel(t *testing.T) {
 }
 
 func TestEndpointSpec_EffectiveRisk(t *testing.T) {
-	specGet := plugin.EndpointSpec[echoIn, echoOut]{
-		Method: "GET",
-	}
-	if specGet.EffectiveRisk() != plugin.RiskLevelRead {
-		t.Errorf("expected %q for GET, got %q", plugin.RiskLevelRead, specGet.EffectiveRisk())
-	}
-
-	specPost := plugin.EndpointSpec[echoIn, echoOut]{
-		Method: "POST",
-	}
-	if specPost.EffectiveRisk() != plugin.RiskLevelWrite {
-		t.Errorf("expected %q for POST, got %q", plugin.RiskLevelWrite, specPost.EffectiveRisk())
-	}
-	specEmptyMethod := plugin.EndpointSpec[echoIn, echoOut]{}
-	if specEmptyMethod.EffectiveRisk() != plugin.RiskLevelWrite {
-		t.Errorf("expected %q for default method, got %q", plugin.RiskLevelWrite, specEmptyMethod.EffectiveRisk())
-	}
-
-	specDelete := plugin.EndpointSpec[echoIn, echoOut]{
-		Method: "DELETE",
-	}
-	if specDelete.EffectiveRisk() != plugin.RiskLevelWrite {
-		t.Errorf("expected %q for DELETE, got %q", plugin.RiskLevelWrite, specDelete.EffectiveRisk())
-	}
-
-	specOverrideRead := plugin.EndpointSpec[echoIn, echoOut]{
-		Method:    "POST",
-		RiskLevel: plugin.RiskLevelRead,
-	}
-	if specOverrideRead.EffectiveRisk() != plugin.RiskLevelRead {
-		t.Errorf("expected explicit %q on POST, got %q", plugin.RiskLevelRead, specOverrideRead.EffectiveRisk())
-	}
-
-	specOverrideWrite := plugin.EndpointSpec[echoIn, echoOut]{
-		Method:    "GET",
-		RiskLevel: plugin.RiskLevelWrite,
-	}
-	if specOverrideWrite.EffectiveRisk() != plugin.RiskLevelWrite {
-		t.Errorf("expected explicit %q on GET, got %q", plugin.RiskLevelWrite, specOverrideWrite.EffectiveRisk())
-	}
-
-	specOverrideDestructive := plugin.EndpointSpec[echoIn, echoOut]{
-		Method:    "DELETE",
-		RiskLevel: plugin.RiskLevelDestructive,
-	}
-	if specOverrideDestructive.EffectiveRisk() != plugin.RiskLevelDestructive {
-		t.Errorf("expected explicit %q on DELETE, got %q", plugin.RiskLevelDestructive, specOverrideDestructive.EffectiveRisk())
-	}
-
-	specInvalidRisk := plugin.EndpointSpec[echoIn, echoOut]{
-		Method:    "POST",
-		RiskLevel: "dangerous",
-	}
-	if specInvalidRisk.EffectiveRisk() != "" {
-		t.Errorf("expected empty string for invalid RiskLevel, got %q", specInvalidRisk.EffectiveRisk())
+	for _, tc := range []struct {
+		name      string
+		method    string
+		riskLevel string
+		want      string
+	}{
+		{"GET is read", "GET", "", plugin.RiskLevelRead},
+		{"POST is write", "POST", "", plugin.RiskLevelWrite},
+		{"empty method defaults to write", "", "", plugin.RiskLevelWrite},
+		{"DELETE is write", "DELETE", "", plugin.RiskLevelWrite},
+		{"explicit read on POST", "POST", plugin.RiskLevelRead, plugin.RiskLevelRead},
+		{"explicit write on GET", "GET", plugin.RiskLevelWrite, plugin.RiskLevelWrite},
+		{"explicit destructive on DELETE", "DELETE", plugin.RiskLevelDestructive, plugin.RiskLevelDestructive},
+		{"invalid risk yields empty", "POST", "dangerous", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := plugin.EndpointSpec[echoIn, echoOut]{Method: tc.method, RiskLevel: tc.riskLevel}
+			if got := spec.EffectiveRisk(); got != tc.want {
+				t.Errorf("EffectiveRisk() = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -240,64 +194,48 @@ func TestRegisterEndpoint_RiskValidation(t *testing.T) {
 		RegisterEndpoint: func(spec any) error { return nil },
 	}
 
-	specDefault := plugin.EndpointSpec[echoIn, echoOut]{
-		Name:   "default_risk",
-		Method: "POST",
-		Path:   "/api/default",
-	}
-	if err := plugin.RegisterEndpoint(ctx, specDefault); err != nil {
-		t.Errorf("expected no error for default risk, got %v", err)
-	}
-
-	for _, lvl := range []string{plugin.RiskLevelRead, plugin.RiskLevelWrite} {
-		specValid := plugin.EndpointSpec[echoIn, echoOut]{
-			Name:      "valid_" + lvl,
-			Method:    "POST",
-			Path:      "/api/" + lvl,
-			RiskLevel: lvl,
-		}
-		if err := plugin.RegisterEndpoint(ctx, specValid); err != nil {
-			t.Errorf("expected no error for risk %q, got %v", lvl, err)
-		}
-	}
-
-	specDestructiveValid := plugin.EndpointSpec[echoIn, echoOut]{
-		Name:            "destroy_all",
-		Method:          "DELETE",
-		Path:            "/api/all",
-		RiskLevel:       plugin.RiskLevelDestructive,
-		RequireApproval: true,
-	}
-	if err := plugin.RegisterEndpoint(ctx, specDestructiveValid); err != nil {
-		t.Errorf("expected no error for destructive endpoint with RequireApproval=true, got %v", err)
-	}
-
-	specInvalidRisk := plugin.EndpointSpec[echoIn, echoOut]{
-		Name:      "invalid_risk",
-		Method:    "POST",
-		Path:      "/api/invalid",
-		RiskLevel: "super-risky",
-	}
-	if err := plugin.RegisterEndpoint(ctx, specInvalidRisk); err == nil {
-		t.Errorf("expected error for invalid RiskLevel, got nil")
-	}
-
-	specDestructiveNoApproval := plugin.EndpointSpec[echoIn, echoOut]{
-		Name:            "destroy_no_approval",
-		Method:          "DELETE",
-		Path:            "/api/danger",
-		RiskLevel:       plugin.RiskLevelDestructive,
-		RequireApproval: false,
-	}
-	if err := plugin.RegisterEndpoint(ctx, specDestructiveNoApproval); err == nil {
-		t.Errorf("expected error for destructive endpoint without RequireApproval, got nil")
-	}
-
-	if err := plugin.RegisterEndpoint[echoIn, echoOut](nil, specInvalidRisk); err == nil {
-		t.Errorf("expected error on nil ctx for invalid RiskLevel, got nil")
-	}
-	if err := plugin.RegisterEndpoint[echoIn, echoOut](nil, specDestructiveNoApproval); err == nil {
-		t.Errorf("expected error on nil ctx for destructive endpoint without RequireApproval, got nil")
+	for _, tc := range []struct {
+		name    string
+		spec    plugin.EndpointSpec[echoIn, echoOut]
+		wantErr bool
+	}{
+		{
+			name: "default risk",
+			spec: plugin.EndpointSpec[echoIn, echoOut]{Name: "default_risk", Method: "POST", Path: "/api/default"},
+		},
+		{
+			name: "explicit read",
+			spec: plugin.EndpointSpec[echoIn, echoOut]{Name: "valid_read", Method: "POST", Path: "/api/read", RiskLevel: plugin.RiskLevelRead},
+		},
+		{
+			name: "explicit write",
+			spec: plugin.EndpointSpec[echoIn, echoOut]{Name: "valid_write", Method: "POST", Path: "/api/write", RiskLevel: plugin.RiskLevelWrite},
+		},
+		{
+			name: "destructive with approval",
+			spec: plugin.EndpointSpec[echoIn, echoOut]{Name: "destroy_all", Method: "DELETE", Path: "/api/all", RiskLevel: plugin.RiskLevelDestructive, RequireApproval: true},
+		},
+		{
+			name:    "invalid risk",
+			spec:    plugin.EndpointSpec[echoIn, echoOut]{Name: "invalid_risk", Method: "POST", Path: "/api/invalid", RiskLevel: "super-risky"},
+			wantErr: true,
+		},
+		{
+			name:    "destructive without approval",
+			spec:    plugin.EndpointSpec[echoIn, echoOut]{Name: "destroy_no_approval", Method: "DELETE", Path: "/api/danger", RiskLevel: plugin.RiskLevelDestructive},
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := plugin.RegisterEndpoint(ctx, tc.spec); (err != nil) != tc.wantErr {
+				t.Errorf("RegisterEndpoint() = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				if err := plugin.RegisterEndpoint[echoIn, echoOut](nil, tc.spec); err == nil {
+					t.Errorf("RegisterEndpoint(nil) = nil, want the risk error")
+				}
+			}
+		})
 	}
 }
 
