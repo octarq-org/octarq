@@ -6,6 +6,7 @@
   "packageManager": "pnpm@11.8.0",
   "scripts": {
     "changeset": "changeset",
+    "check:changesets": "node scripts/check-changesets.mjs",
     "version-packages": "changeset version",
     "release": "changeset publish"
   },
