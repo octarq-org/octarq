@@ -553,20 +553,9 @@ func (p *Plugin) streamGemini(w http.ResponseWriter, r *http.Request, ap agentPr
 			fmt.Sprintf("The provider refused the turn: %s", upstreamMessage(resp.StatusCode, raw)))
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	w.WriteHeader(http.StatusOK)
-	flusher, _ := w.(http.Flusher)
+	sink := newSSESink(w, false, true)
 	writeFrame := func(payload any) {
-		raw, err := json.Marshal(payload)
-		if err != nil {
-			return
-		}
-		fmt.Fprintf(w, "data: %s\r\n\r\n", raw)
-		if flusher != nil {
-			flusher.Flush()
-		}
+		sink.send("", payload)
 	}
 
 	calls := map[int]*oaiToolCall{}
@@ -703,34 +692,6 @@ func geminiModelEntries(models []modelEntry) []gemModel {
 	return out
 }
 
-func estimateGeminiTokens(in *gemRequest) int {
-	total := 4
-	if in.SystemInstruction != nil {
-		total += estimateTokens(gemPartsText(in.SystemInstruction.Parts)) + 4
-	}
-	for _, c := range in.Contents {
-		total += 4
-		for _, p := range c.Parts {
-			switch {
-			case p.FunctionCall != nil:
-				total += estimateTokens(p.FunctionCall.Name) + estimateTokens(string(p.FunctionCall.Args)) + 8
-			case p.FunctionResponse != nil:
-				total += estimateTokens(string(p.FunctionResponse.Response)) + 4
-			case p.InlineData != nil:
-				total += 1600
-			default:
-				total += estimateTokens(p.Text)
-			}
-		}
-	}
-	for _, group := range in.Tools {
-		for _, decl := range group.FunctionDeclarations {
-			total += estimateTokens(decl.Name) + estimateTokens(decl.Description) + estimateTokens(string(decl.Parameters)) + 8
-		}
-	}
-	return total
-}
-
 func gemErrorBody(status int, reason, message string) map[string]any {
 	return map[string]any{
 		"error": map[string]any{
@@ -759,5 +720,5 @@ func geminiReason(status int) string {
 }
 
 func writeGeminiError(w http.ResponseWriter, status int, reason, message string) {
-	writeJSON(w, status, gemErrorBody(status, reason, message))
+	writeProtocolError(w, status, gemErrorBody(status, reason, message))
 }
