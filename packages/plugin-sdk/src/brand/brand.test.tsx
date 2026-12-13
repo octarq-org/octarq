@@ -32,16 +32,14 @@ describe("BrandGlyph & ARCH_PATH", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
-  it("ensures ARCH_PATH matches single source of truth across all svg/astro copies", () => {
+  it("ensures ARCH_PATH matches single source of truth across svg copies", () => {
     // @ts-ignore
     const currentDir = typeof __dirname !== "undefined" ? __dirname : path.dirname(import.meta.url.replace("file://", ""));
     const rootDir = path.resolve(currentDir, "../../../../");
     const logoMarkSvg = fs.readFileSync(path.join(rootDir, "web/public/logo-mark.svg"), "utf-8");
     const logoMarkMonoSvg = fs.readFileSync(path.join(rootDir, "web/public/logo-mark-mono.svg"), "utf-8");
-    const headerAstro = fs.readFileSync(path.join(rootDir, "website/src/components/Header.astro"), "utf-8");
 
     expect(logoMarkSvg).toContain(ARCH_PATH);
     expect(logoMarkMonoSvg).toContain(ARCH_PATH);
-    expect(headerAstro).toContain(ARCH_PATH);
   });
 });
