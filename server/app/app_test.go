@@ -1,29 +1,16 @@
 package app
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
-	"gorm.io/gorm"
 )
 
 func TestSettingsStore(t *testing.T) {
 	t.Parallel()
 
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := db.DB(); err == nil {
-			sqlDB.Close()
-		}
-	})
-	db.AutoMigrate(&models.Setting{})
+	db := openTestDB(t, &models.Setting{})
 
 	store := settingsStore{db: db}
 
@@ -73,58 +60,6 @@ type customModelB struct {
 }
 
 func (customModelB) TableName() string { return "custom_table" }
-
-func TestPreflightCollisionsUnit(t *testing.T) {
-	t.Parallel()
-
-	p1 := testDummyPlugin{name: "dupe"}
-	p2 := testDummyPlugin{name: "dupe"}
-	if err := preflightNameCollisions([]plugin.Plugin{p1, p2}); err == nil {
-		t.Error("expected error for duplicate plugin names")
-	}
-
-	pa := testDummyPlugin{name: "pA", models: []any{customModelA{}}}
-	pb := testDummyPlugin{name: "pB", models: []any{customModelB{}}}
-	if err := preflightTableCollisions(nil, []plugin.Plugin{pa, pb}); err == nil {
-		t.Error("expected error for colliding custom table names")
-	}
-}
-
-func TestGatedMuxExtra(t *testing.T) {
-	t.Parallel()
-
-	realMux := http.NewServeMux()
-	g := &gatedMux{
-		real:   realMux,
-		plugin: "myplugin",
-		enabled: func(r *http.Request, p string) (allowed, scoped bool) {
-			if r.Header.Get("X-Disabled") == "true" {
-				return false, true
-			}
-			return true, true
-		},
-	}
-
-	g.HandleFunc("/test-func", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
-	})
-
-	req1 := httptest.NewRequest(http.MethodGet, "/test-func", nil)
-	rec1 := httptest.NewRecorder()
-	realMux.ServeHTTP(rec1, req1)
-	if rec1.Code != http.StatusOK {
-		t.Errorf("allowed request expected 200, got %d", rec1.Code)
-	}
-
-	req2 := httptest.NewRequest(http.MethodGet, "/test-func", nil)
-	req2.Header.Set("X-Disabled", "true")
-	rec2 := httptest.NewRecorder()
-	realMux.ServeHTTP(rec2, req2)
-	if rec2.Code != http.StatusNotFound {
-		t.Errorf("disabled request expected 404, got %d", rec2.Code)
-	}
-}
 
 type trustProxyPlugin struct {
 	name        string

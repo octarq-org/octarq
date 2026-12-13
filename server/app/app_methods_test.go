@@ -2,25 +2,13 @@ package app
 
 import (
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
 func TestAppMethods(t *testing.T) {
-
-	tempDir := t.TempDir()
-	dbPath := filepath.Join(tempDir, "app_methods.db")
-	t.Setenv("OCTARQ_DB_DRIVER", "sqlite")
-	t.Setenv("OCTARQ_DB_DSN", dbPath)
-	t.Setenv("OCTARQ_SECRET_KEY", "test-secret-key-16-bytes")
-	t.Setenv("OCTARQ_ADMIN_PASSWORD", "test-admin-pass")
-
-	a, err := New()
-	if err != nil {
-		t.Fatalf("app.New() failed: %v", err)
-	}
+	a := bootApp(t)
 
 	if a.DB() == nil {
 		t.Error("DB() is nil")

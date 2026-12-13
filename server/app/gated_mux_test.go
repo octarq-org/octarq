@@ -11,17 +11,18 @@ import (
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
+var gatedCases = []struct {
+	name            string
+	allowed, scoped bool
+	wantStatus      int
+}{
+	{"disabled for workspace → blocked", false, true, http.StatusNotFound},
+	{"enabled for workspace → allowed", true, true, http.StatusOK},
+	{"no workspace context → allowed", false, false, http.StatusOK},
+}
+
 func TestGatedMux(t *testing.T) {
-	cases := []struct {
-		name            string
-		allowed, scoped bool
-		wantStatus      int
-	}{
-		{"disabled for workspace → blocked", false, true, http.StatusNotFound},
-		{"enabled for workspace → allowed", true, true, http.StatusOK},
-		{"no workspace context → allowed", false, false, http.StatusOK},
-	}
-	for _, tc := range cases {
+	for _, tc := range gatedCases {
 		t.Run(tc.name, func(t *testing.T) {
 			real := http.NewServeMux()
 			gm := &gatedMux{
@@ -45,16 +46,7 @@ func TestGatedMux(t *testing.T) {
 }
 
 func TestGatedAPI(t *testing.T) {
-	cases := []struct {
-		name            string
-		allowed, scoped bool
-		wantStatus      int
-	}{
-		{"disabled for workspace → blocked", false, true, http.StatusNotFound},
-		{"enabled for workspace → allowed", true, true, http.StatusOK},
-		{"no workspace context → allowed", false, false, http.StatusOK},
-	}
-	for _, tc := range cases {
+	for _, tc := range gatedCases {
 		t.Run(tc.name, func(t *testing.T) {
 			realMux := http.NewServeMux()
 			config := huma.DefaultConfig("Test API", "1.0.0")

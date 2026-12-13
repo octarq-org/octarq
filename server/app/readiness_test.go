@@ -121,30 +121,10 @@ func TestEnforceSecretKeyFloor(t *testing.T) {
 			domainsRegistered bool
 			wantErr           bool
 		}{
-			{
-				name:              "registered and short key",
-				key:               shortKey,
-				domainsRegistered: true,
-				wantErr:           true,
-			},
-			{
-				name:              "registered and long key",
-				key:               longKey,
-				domainsRegistered: true,
-				wantErr:           false,
-			},
-			{
-				name:              "unregistered and short key",
-				key:               shortKey,
-				domainsRegistered: false,
-				wantErr:           false,
-			},
-			{
-				name:              "unregistered and long key",
-				key:               longKey,
-				domainsRegistered: false,
-				wantErr:           false,
-			},
+			{"registered and short key", shortKey, true, true},
+			{"registered and long key", longKey, true, false},
+			{"unregistered and short key", shortKey, false, false},
+			{"unregistered and long key", longKey, false, false},
 		}
 
 		for _, tc := range tests {
