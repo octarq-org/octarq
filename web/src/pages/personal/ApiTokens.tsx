@@ -5,6 +5,7 @@ import {
   Button,
   confirmDialog,
   Field,
+  FormDialog,
   Input,
   Modal,
   PageCard,
@@ -17,6 +18,7 @@ import {
   Separator,
   timeAgo,
   toast,
+  useFormDialog,
 } from "@octarq/plugin-sdk";
 import { api, ApiError, Token } from "../../api";
 import { useTranslation } from "../../i18n";
@@ -200,75 +202,83 @@ function CreateTokenModal({
   onClose: () => void;
   onCreated: (rawToken: string) => void;
 }) {
-  const [name, setName] = useState("");
-  const [note, setNote] = useState("");
-  const [role, setRole] = useState<"member" | "admin" | "owner">("member");
-  const [expiresInDays, setExpiresInDays] = useState<number>(0);
-  const [busy, setBusy] = useState(false);
   const { t } = useTranslation();
   const { role: myRole, isInstanceAdmin } = useCurrentRole();
+  const { form, setField, submitting, run } = useFormDialog<{
+    name: string;
+    note: string;
+    role: "member" | "admin" | "owner";
+    expiresInDays: number;
+  }>({ name: "", note: "", role: "member", expiresInDays: 0 });
 
   const mintable = (["member", "admin", "owner"] as const).filter((r) =>
     roleSatisfies(r, myRole, isInstanceAdmin),
   );
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    try {
-      const res = await api.createToken({ name, note, role, expiresInDays });
+    void run(async () => {
+      const res = await api.createToken({
+        name: form.name,
+        note: form.note,
+        role: form.role,
+        expiresInDays: form.expiresInDays,
+      });
       toast.success(t("personal.tokenGeneratedTitle"));
       onCreated(res.token);
-    } catch (err: unknown) {
-      toast.error(err instanceof ApiError ? err.message : t("personal.failed"));
-    } finally {
-      setBusy(false);
-    }
+    }, (err) => toast.error(err instanceof ApiError ? err.message : t("personal.failed")));
   }
 
   return (
-    <Modal title={t("personal.generateTokenTitle")} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        <Field label={t("personal.tokenNameLabel")} hint={t("personal.tokenNameHint")}>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("personal.tokenNamePlaceholder")}
-            required
-            autoFocus
-          />
-        </Field>
-        <Field label={t("personal.tokenRoleLabel")} hint={t("personal.tokenRoleHint")}>
-          <Select
-            value={role}
-            onValueChange={(v) => setRole(v as typeof role)}
-            options={mintable.map((r) => ({ value: r, label: t(MINT_ROLE_LABEL[r]) }))}
-          />
-        </Field>
-        <Field label={t("personal.tokenExpiryLabel")} hint={t("personal.tokenExpiryHint")}>
-          <Select
-            value={String(expiresInDays)}
-            onValueChange={(v) => setExpiresInDays(Number(v))}
-            options={[
-              { value: "0", label: t("personal.expiryNever") },
-              { value: "7", label: t("personal.expiry7Days") },
-              { value: "30", label: t("personal.expiry30Days") },
-              { value: "90", label: t("personal.expiry90Days") },
-              { value: "365", label: t("personal.expiry365Days") },
-            ]}
-          />
-        </Field>
-        <Field label={t("personal.tokenRemarksLabel")} hint={t("personal.tokenRemarksHint")}>
-          <Input className="text-sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("personal.tokenRemarksPlaceholder")} />
-        </Field>
-        <div className="flex justify-end gap-2.5 pt-4 border-t border-border">
-          <Button type="button" variant="ghost" onClick={onClose}>{t("personal.cancel")}</Button>
-          <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
-            {busy ? t("personal.generating") : t("personal.generateToken")}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+    <FormDialog
+      title={t("personal.generateTokenTitle")}
+      onClose={onClose}
+      onSubmit={submit}
+      submitting={submitting}
+      submitDisabled={!form.name.trim()}
+      submitLabel={t("personal.generateToken")}
+      submittingLabel={t("personal.generating")}
+      cancelLabel={t("personal.cancel")}
+      footerClassName="flex justify-end gap-2.5 pt-4 border-t border-border"
+    >
+      <Field label={t("personal.tokenNameLabel")} hint={t("personal.tokenNameHint")}>
+        <Input
+          value={form.name}
+          onChange={(e) => setField("name", e.target.value)}
+          placeholder={t("personal.tokenNamePlaceholder")}
+          required
+          autoFocus
+        />
+      </Field>
+      <Field label={t("personal.tokenRoleLabel")} hint={t("personal.tokenRoleHint")}>
+        <Select
+          value={form.role}
+          onValueChange={(v) => setField("role", v as typeof form.role)}
+          options={mintable.map((r) => ({ value: r, label: t(MINT_ROLE_LABEL[r]) }))}
+        />
+      </Field>
+      <Field label={t("personal.tokenExpiryLabel")} hint={t("personal.tokenExpiryHint")}>
+        <Select
+          value={String(form.expiresInDays)}
+          onValueChange={(v) => setField("expiresInDays", Number(v))}
+          options={[
+            { value: "0", label: t("personal.expiryNever") },
+            { value: "7", label: t("personal.expiry7Days") },
+            { value: "30", label: t("personal.expiry30Days") },
+            { value: "90", label: t("personal.expiry90Days") },
+            { value: "365", label: t("personal.expiry365Days") },
+          ]}
+        />
+      </Field>
+      <Field label={t("personal.tokenRemarksLabel")} hint={t("personal.tokenRemarksHint")}>
+        <Input
+          className="text-sm"
+          value={form.note}
+          onChange={(e) => setField("note", e.target.value)}
+          placeholder={t("personal.tokenRemarksPlaceholder")}
+        />
+      </Field>
+    </FormDialog>
   );
 }
 
@@ -281,87 +291,93 @@ function EditTokenModal({
   onClose: () => void;
   onUpdated: () => void;
 }) {
-  const [name, setName] = useState(token.name);
-  const [note, setNote] = useState(token.note || "");
-  const [role, setRole] = useState<"member" | "admin" | "owner">(
-    (token.role || "member") as "member" | "admin" | "owner",
-  );
-  const [expiryOption, setExpiryOption] = useState<string>("keep");
-  const [busy, setBusy] = useState(false);
   const { t } = useTranslation();
   const { role: myRole, isInstanceAdmin } = useCurrentRole();
+  const { form, setField, submitting, run } = useFormDialog<{
+    name: string;
+    note: string;
+    role: "member" | "admin" | "owner";
+    expiryOption: string;
+  }>({
+    name: token.name,
+    note: token.note || "",
+    role: (token.role || "member") as "member" | "admin" | "owner",
+    expiryOption: "keep",
+  });
 
   const mintable = (["member", "admin", "owner"] as const).filter((r) =>
     roleSatisfies(r, myRole, isInstanceAdmin),
   );
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    try {
+    void run(async () => {
       const d: { name?: string; note?: string; role?: "member" | "admin" | "owner"; expiresInDays?: number } = {};
-      if (name.trim() !== token.name) d.name = name.trim();
-      if (note !== (token.note || "")) d.note = note;
-      if (role !== (token.role || "member")) d.role = role;
-      if (expiryOption !== "keep") {
-        d.expiresInDays = Number(expiryOption);
+      if (form.name.trim() !== token.name) d.name = form.name.trim();
+      if (form.note !== (token.note || "")) d.note = form.note;
+      if (form.role !== (token.role || "member")) d.role = form.role;
+      if (form.expiryOption !== "keep") {
+        d.expiresInDays = Number(form.expiryOption);
       }
       await api.updateToken(token.id, d);
       toast.success(t("settings.saved"));
       onUpdated();
-    } catch (err: unknown) {
-      toast.error(err instanceof ApiError ? err.message : t("personal.failed"));
-    } finally {
-      setBusy(false);
-    }
+    }, (err) => toast.error(err instanceof ApiError ? err.message : t("personal.failed")));
   }
 
   return (
-    <Modal title={t("personal.editTokenTitle")} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        <div className="text-xs text-muted-foreground rounded-xl bg-well p-3.5 border border-border leading-relaxed">
-          {t("personal.editTokenHint")}
-        </div>
-        <Field label={t("personal.tokenNameLabel")} hint={t("personal.tokenNameHint")}>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("personal.tokenNamePlaceholder")}
-            required
-            autoFocus
-          />
-        </Field>
-        <Field label={t("personal.tokenRoleLabel")} hint={t("personal.tokenRoleHint")}>
-          <Select
-            value={role}
-            onValueChange={(v) => setRole(v as typeof role)}
-            options={mintable.map((r) => ({ value: r, label: t(MINT_ROLE_LABEL[r]) }))}
-          />
-        </Field>
-        <Field label={t("personal.tokenExpiryLabel")} hint={t("personal.tokenExpiryHint")}>
-          <Select
-            value={expiryOption}
-            onValueChange={setExpiryOption}
-            options={[
-              { value: "keep", label: t("personal.expiryKeep") },
-              { value: "0", label: t("personal.expiryNever") },
-              { value: "7", label: t("personal.expiry7Days") },
-              { value: "30", label: t("personal.expiry30Days") },
-              { value: "90", label: t("personal.expiry90Days") },
-              { value: "365", label: t("personal.expiry365Days") },
-            ]}
-          />
-        </Field>
-        <Field label={t("personal.tokenRemarksLabel")} hint={t("personal.tokenRemarksHint")}>
-          <Input className="text-sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("personal.tokenRemarksPlaceholder")} />
-        </Field>
-        <div className="flex justify-end gap-2.5 pt-4 border-t border-border">
-          <Button type="button" variant="ghost" onClick={onClose}>{t("personal.cancel")}</Button>
-          <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
-            {busy ? t("personal.saving") : t("personal.saveToken")}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+    <FormDialog
+      title={t("personal.editTokenTitle")}
+      onClose={onClose}
+      onSubmit={submit}
+      submitting={submitting}
+      submitDisabled={!form.name.trim()}
+      submitLabel={t("personal.saveToken")}
+      submittingLabel={t("personal.saving")}
+      cancelLabel={t("personal.cancel")}
+      footerClassName="flex justify-end gap-2.5 pt-4 border-t border-border"
+    >
+      <div className="text-xs text-muted-foreground rounded-xl bg-well p-3.5 border border-border leading-relaxed">
+        {t("personal.editTokenHint")}
+      </div>
+      <Field label={t("personal.tokenNameLabel")} hint={t("personal.tokenNameHint")}>
+        <Input
+          value={form.name}
+          onChange={(e) => setField("name", e.target.value)}
+          placeholder={t("personal.tokenNamePlaceholder")}
+          required
+          autoFocus
+        />
+      </Field>
+      <Field label={t("personal.tokenRoleLabel")} hint={t("personal.tokenRoleHint")}>
+        <Select
+          value={form.role}
+          onValueChange={(v) => setField("role", v as typeof form.role)}
+          options={mintable.map((r) => ({ value: r, label: t(MINT_ROLE_LABEL[r]) }))}
+        />
+      </Field>
+      <Field label={t("personal.tokenExpiryLabel")} hint={t("personal.tokenExpiryHint")}>
+        <Select
+          value={form.expiryOption}
+          onValueChange={(v) => setField("expiryOption", v)}
+          options={[
+            { value: "keep", label: t("personal.expiryKeep") },
+            { value: "0", label: t("personal.expiryNever") },
+            { value: "7", label: t("personal.expiry7Days") },
+            { value: "30", label: t("personal.expiry30Days") },
+            { value: "90", label: t("personal.expiry90Days") },
+            { value: "365", label: t("personal.expiry365Days") },
+          ]}
+        />
+      </Field>
+      <Field label={t("personal.tokenRemarksLabel")} hint={t("personal.tokenRemarksHint")}>
+        <Input
+          className="text-sm"
+          value={form.note}
+          onChange={(e) => setField("note", e.target.value)}
+          placeholder={t("personal.tokenRemarksPlaceholder")}
+        />
+      </Field>
+    </FormDialog>
   );
 }

@@ -3,8 +3,8 @@ import {
   Badge,
   Button,
   Field,
+  FormDialog,
   Input,
-  Modal,
   PageCard,
   PageEmpty,
   PageRows,
@@ -13,6 +13,7 @@ import {
   StatusBadge,
   confirmDialog,
   toast,
+  useFormDialog,
 } from "@octarq/plugin-sdk";
 import { Eye, EyeOff, KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { api } from "../../api";
@@ -189,97 +190,89 @@ function PutInstanceSecretModal({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
-  const [keyName, setKeyName] = useState(editingItem?.keyName ?? "");
-  const [name, setName] = useState(editingItem?.name ?? "");
-  const [secretValue, setSecretValue] = useState("");
-  const [changeNote, setChangeNote] = useState("");
+  const { form, setField, submitting, run } = useFormDialog({
+    keyName: editingItem?.keyName ?? "",
+    name: editingItem?.name ?? "",
+    secretValue: "",
+    changeNote: "",
+  });
   const [revealed, setRevealed] = useState(false);
-  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!keyName.trim() || !secretValue.trim()) return;
-    setBusy(true);
-    try {
+    if (!form.keyName.trim() || !form.secretValue.trim()) return;
+    void run(async () => {
       await api.putInstanceVaultItem({
-        keyName: keyName.trim(),
-        name: name.trim() || keyName.trim(),
+        keyName: form.keyName.trim(),
+        name: form.name.trim() || form.keyName.trim(),
         itemType: "kv_secret",
-        payload: { value: secretValue.trim() },
-        changeNote: changeNote.trim() || undefined,
+        payload: { value: form.secretValue.trim() },
+        changeNote: form.changeNote.trim() || undefined,
       });
       toast.success(t("vault.itemSaved"));
       onSaved();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : t("vault.loadFailed"));
-    } finally {
-      setBusy(false);
-    }
-  };
+    }, (err) => toast.error(err instanceof Error ? err.message : t("vault.loadFailed")));
+  }
 
   return (
-    <Modal
+    <FormDialog
       title={editingItem ? t("vault.instanceEdit") : t("vault.instanceAdd")}
       onClose={onClose}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={!form.keyName.trim() || !form.secretValue.trim()}
+      submitLabel={t("vault.save")}
+      submittingLabel={t("vault.saving")}
+      cancelLabel={t("common.cancel")}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label={t("vault.instanceKeyName")}>
+      <Field label={t("vault.instanceKeyName")}>
+        <Input
+          className="font-mono text-xs"
+          value={form.keyName}
+          onChange={(e) => setField("keyName", e.target.value)}
+          placeholder={t("vault.instanceKeyPlaceholder")}
+          readOnly={Boolean(editingItem)}
+          required
+          autoFocus={!editingItem}
+        />
+      </Field>
+      <Field label={t("vault.itemName")}>
+        <Input
+          value={form.name}
+          onChange={(e) => setField("name", e.target.value)}
+          placeholder={t("vault.instanceKeyPlaceholder")}
+        />
+      </Field>
+      <Field label={t("vault.instanceSecretValue")}>
+        <div className="flex items-center gap-1.5">
           <Input
+            type={revealed ? "text" : "password"}
             className="font-mono text-xs"
-            value={keyName}
-            onChange={(e) => setKeyName(e.target.value)}
-            placeholder={t("vault.instanceKeyPlaceholder")}
-            readOnly={Boolean(editingItem)}
+            value={form.secretValue}
+            onChange={(e) => setField("secretValue", e.target.value)}
+            placeholder={editingItem ? "••••••••" : ""}
             required
-            autoFocus={!editingItem}
+            autoFocus={Boolean(editingItem)}
           />
-        </Field>
-        <Field label={t("vault.itemName")}>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("vault.instanceKeyPlaceholder")}
-          />
-        </Field>
-        <Field label={t("vault.instanceSecretValue")}>
-          <div className="flex items-center gap-1.5">
-            <Input
-              type={revealed ? "text" : "password"}
-              className="font-mono text-xs"
-              value={secretValue}
-              onChange={(e) => setSecretValue(e.target.value)}
-              placeholder={editingItem ? "••••••••" : ""}
-              required
-              autoFocus={Boolean(editingItem)}
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="shrink-0 px-2"
-              aria-label={revealed ? t("vault.hide") : t("vault.show")}
-              onClick={() => setRevealed((prev) => !prev)}
-            >
-              {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            </Button>
-          </div>
-        </Field>
-        <Field label={t("vault.changeNote")}>
-          <Input
-            value={changeNote}
-            onChange={(e) => setChangeNote(e.target.value)}
-            placeholder={t("vault.changeNotePlaceholder")}
-          />
-        </Field>
-        <div className="flex justify-end gap-2 border-t border-border pt-4">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy || !keyName.trim() || !secretValue.trim()}>
-            {busy ? t("vault.saving") : t("vault.save")}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0 px-2"
+            aria-label={revealed ? t("vault.hide") : t("vault.show")}
+            onClick={() => setRevealed((prev) => !prev)}
+          >
+            {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           </Button>
         </div>
-      </form>
-    </Modal>
+      </Field>
+      <Field label={t("vault.changeNote")}>
+        <Input
+          value={form.changeNote}
+          onChange={(e) => setField("changeNote", e.target.value)}
+          placeholder={t("vault.changeNotePlaceholder")}
+        />
+      </Field>
+    </FormDialog>
   );
 }

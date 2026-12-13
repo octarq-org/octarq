@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   Field,
+  FormDialog,
   Input,
   Modal,
   PageCard,
@@ -15,6 +16,7 @@ import {
   StatusBadge,
   confirmDialog,
   toast,
+  useFormDialog,
 } from "@octarq/plugin-sdk";
 import { Copy, KeyRound, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "../../../api";
@@ -36,13 +38,14 @@ export function VaultTokensPanel({ collections, canManage }: VaultTokensPanelPro
   const [showCreate, setShowCreate] = useState(false);
   const [createdPlaintext, setCreatedPlaintext] = useState<string | null>(null);
 
-  const [name, setName] = useState("");
-  const [collectionSlug, setCollectionSlug] = useState("default");
-  const [environment, setEnvironment] = useState("default");
-  const [folderPrefix, setFolderPrefix] = useState("/");
-  const [permissions, setPermissions] = useState("read");
-  const [expiresDays, setExpiresDays] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { form, setField, submitting, run } = useFormDialog({
+    name: "",
+    collectionSlug: "default",
+    environment: "default",
+    folderPrefix: "/",
+    permissions: "read",
+    expiresDays: "",
+  });
 
   const load = useCallback(() => {
     setLoading(true);
@@ -59,35 +62,30 @@ export function VaultTokensPanel({ collections, canManage }: VaultTokensPanelPro
 
   const collectionNameMap = new Map(collections.map((c) => [c.id, `${c.name} (${c.slug})`]));
 
-  const handleCreate = async (e: React.FormEvent) => {
+  function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
-    setBusy(true);
-    try {
+    if (!form.name.trim()) return;
+    void run(async () => {
       let expiresAt: string | undefined;
-      const days = Number(expiresDays.trim());
-      if (expiresDays.trim() && !Number.isNaN(days) && days > 0) {
+      const days = Number(form.expiresDays.trim());
+      if (form.expiresDays.trim() && !Number.isNaN(days) && days > 0) {
         expiresAt = new Date(Date.now() + days * 86400_000).toISOString();
       }
       const res = await api.createVaultToken({
-        name: name.trim(),
-        collectionSlug,
-        environment,
-        folderPrefix: folderPrefix.trim() || "/",
-        permissions,
+        name: form.name.trim(),
+        collectionSlug: form.collectionSlug,
+        environment: form.environment,
+        folderPrefix: form.folderPrefix.trim() || "/",
+        permissions: form.permissions,
         expiresAt,
       });
       setTokens((prev) => [res.token, ...prev]);
       setShowCreate(false);
       setCreatedPlaintext(res.plaintext);
-      setName("");
-      setExpiresDays("");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : t("vault.loadFailed"));
-    } finally {
-      setBusy(false);
-    }
-  };
+      setField("name", "");
+      setField("expiresDays", "");
+    }, (err) => toast.error(err instanceof Error ? err.message : t("vault.loadFailed")));
+  }
 
   const handleRevoke = async (tok: VaultServiceToken) => {
     if (!(await confirmDialog(t("vault.confirmRevokeToken", { name: tok.name })))) return;
@@ -117,8 +115,8 @@ export function VaultTokensPanel({ collections, canManage }: VaultTokensPanelPro
   ].filter((o) => (VAULT_ENVIRONMENTS as readonly string[]).includes(o.value));
 
   const collectionOptions = collections.map((c) => ({ value: c.slug, label: `${c.name} (${c.slug})` }));
-  if (!collectionOptions.some((o) => o.value === collectionSlug)) {
-    collectionOptions.unshift({ value: collectionSlug, label: collectionSlug });
+  if (!collectionOptions.some((o) => o.value === form.collectionSlug)) {
+    collectionOptions.unshift({ value: form.collectionSlug, label: form.collectionSlug });
   }
 
   return (
@@ -212,74 +210,73 @@ export function VaultTokensPanel({ collections, canManage }: VaultTokensPanelPro
       )}
 
       {showCreate && (
-        <Modal title={t("vault.createToken")} onClose={() => setShowCreate(false)}>
-          <form onSubmit={handleCreate} className="space-y-4">
-            <Field label={t("vault.tokenName")}>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t("vault.tokenNamePlaceholder")}
-                required
-                autoFocus
+        <FormDialog
+          title={t("vault.createToken")}
+          onClose={() => setShowCreate(false)}
+          onSubmit={handleCreate}
+          submitting={submitting}
+          submitDisabled={!form.name.trim()}
+          submitLabel={t("vault.create")}
+          submittingLabel={t("vault.creating")}
+          cancelLabel={t("common.cancel")}
+        >
+          <Field label={t("vault.tokenName")}>
+            <Input
+              value={form.name}
+              onChange={(e) => setField("name", e.target.value)}
+              placeholder={t("vault.tokenNamePlaceholder")}
+              required
+              autoFocus
+            />
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label={t("vault.collectionLabel")}>
+              <Select
+                aria-label={t("vault.collectionLabel")}
+                value={form.collectionSlug}
+                onValueChange={(v) => setField("collectionSlug", v)}
+                options={collectionOptions}
               />
             </Field>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label={t("vault.collectionLabel")}>
-                <Select
-                  aria-label={t("vault.collectionLabel")}
-                  value={collectionSlug}
-                  onValueChange={setCollectionSlug}
-                  options={collectionOptions}
-                />
-              </Field>
-              <Field label={t("vault.environmentLabel")}>
-                <Select
-                  aria-label={t("vault.environmentLabel")}
-                  value={environment}
-                  onValueChange={setEnvironment}
-                  options={envOptions}
-                />
-              </Field>
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label={t("vault.tokenFolderPrefix")}>
-                <Input
-                  className="font-mono text-xs"
-                  value={folderPrefix}
-                  onChange={(e) => setFolderPrefix(e.target.value)}
-                  placeholder={t("vault.folderPathPlaceholder")}
-                />
-              </Field>
-              <Field label={t("vault.tokenPermissions")}>
-                <Select
-                  aria-label={t("vault.tokenPermissions")}
-                  value={permissions}
-                  onValueChange={setPermissions}
-                  options={[
-                    { value: "read", label: t("vault.permRead") },
-                  ]}
-                />
-              </Field>
-            </div>
-            <Field label={t("vault.tokenExpiresDays")}>
-              <Input
-                type="number"
-                min={1}
-                value={expiresDays}
-                onChange={(e) => setExpiresDays(e.target.value)}
-                placeholder={t("vault.tokenExpiresPlaceholder")}
+            <Field label={t("vault.environmentLabel")}>
+              <Select
+                aria-label={t("vault.environmentLabel")}
+                value={form.environment}
+                onValueChange={(v) => setField("environment", v)}
+                options={envOptions}
               />
             </Field>
-            <div className="flex justify-end gap-2 border-t border-border pt-4">
-              <Button type="button" variant="ghost" onClick={() => setShowCreate(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
-                {busy ? t("vault.creating") : t("vault.create")}
-              </Button>
-            </div>
-          </form>
-        </Modal>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label={t("vault.tokenFolderPrefix")}>
+              <Input
+                className="font-mono text-xs"
+                value={form.folderPrefix}
+                onChange={(e) => setField("folderPrefix", e.target.value)}
+                placeholder={t("vault.folderPathPlaceholder")}
+              />
+            </Field>
+            <Field label={t("vault.tokenPermissions")}>
+              <Select
+                aria-label={t("vault.tokenPermissions")}
+                value={form.permissions}
+                onValueChange={(v) => setField("permissions", v)}
+                options={[
+                  { value: "read", label: t("vault.permRead") },
+                ]}
+              />
+            </Field>
+          </div>
+          <Field label={t("vault.tokenExpiresDays")}>
+            <Input
+              type="number"
+              min={1}
+              value={form.expiresDays}
+              onChange={(e) => setField("expiresDays", e.target.value)}
+              placeholder={t("vault.tokenExpiresPlaceholder")}
+            />
+          </Field>
+        </FormDialog>
       )}
 
       {createdPlaintext && (
