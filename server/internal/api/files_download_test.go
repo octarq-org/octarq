@@ -42,24 +42,17 @@ func TestFiles_Download_And_TempToken(t *testing.T) {
 		MD5:         hash,
 		Path:        key,
 	}
-	if err := h.db.Create(&testFile).Error; err != nil {
-		t.Fatalf("create test file: %v", err)
-	}
+	must(t, h.db.Create(&testFile).Error)
 
 	tokenReqJSON := fmt.Sprintf(`{"file_id": %d, "expire_seconds": 600}`, testFile.ID)
 	req := httptest.NewRequest("POST", "/api/files/temp-token", strings.NewReader(tokenReqJSON))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: tokenUser1})
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for create temp token, got %d: %s", rec.Code, rec.Body.String())
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	var tempTokenResp TempTokenResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &tempTokenResp); err != nil {
-		t.Fatalf("unmarshal temp token: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &tempTokenResp))
 	token := tempTokenResp.Token
 	if token == "" {
 		t.Fatal("expected non-empty token")
@@ -73,9 +66,7 @@ func TestFiles_Download_And_TempToken(t *testing.T) {
 	req = httptest.NewRequest("GET", dlURL, nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for download with valid token, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if rec.Header().Get("Content-Type") != "image/png" {
 		t.Errorf("expected image/png, got %s", rec.Header().Get("Content-Type"))
 	}
@@ -89,9 +80,7 @@ func TestFiles_Download_And_TempToken(t *testing.T) {
 	req = httptest.NewRequest("GET", dlURL+"&disposition=attachment", nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for attachment download, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {
 		t.Errorf("expected attachment disposition, got %s", rec.Header().Get("Content-Disposition"))
 	}
@@ -99,78 +88,58 @@ func TestFiles_Download_And_TempToken(t *testing.T) {
 	req = httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d/download?token=%s", testFile.ID, token+"bad"), nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for tampered token, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	req = httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d/download?token=%s", testFile.ID+1, token), nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for file ID mismatch, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	req = httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d/download", testFile.ID), nil)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for unauthenticated download without token, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	req = httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d/download", testFile.ID), nil)
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: tokenUser1})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for session-authenticated download, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	req = httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d/download", testFile.ID), nil)
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: tokenUser2})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for cross-org download attempt, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	req = httptest.NewRequest("POST", "/api/files/temp-token", strings.NewReader(`{"file_id": 99999}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: tokenUser1})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for non-existent file token, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	req = httptest.NewRequest("POST", "/api/files/temp-token", strings.NewReader(fmt.Sprintf(`{"file_id": %d}`, testFile.ID)))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: tokenUser2})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for cross-org token generation, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	req = httptest.NewRequest("POST", "/api/files/temp-token", strings.NewReader(`{"file_id": 0}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: tokenUser1})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for file_id=0, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	req = httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d", testFile.ID), nil)
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: tokenUser1})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for get file metadata, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var getFile models.File
-	if err := json.Unmarshal(rec.Body.Bytes(), &getFile); err != nil {
-		t.Fatalf("unmarshal get file resp: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &getFile))
 	if getFile.ID != testFile.ID {
 		t.Errorf("expected file ID %d, got %d", testFile.ID, getFile.ID)
 	}
@@ -179,9 +148,7 @@ func TestFiles_Download_And_TempToken(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: tokenUser2})
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for cross-org get file metadata, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 }
 
 func TestFiles_Download_DeniesUnresolvedOrg(t *testing.T) {
@@ -202,25 +169,16 @@ func TestFiles_Download_DeniesUnresolvedOrg(t *testing.T) {
 		t.Fatalf("put object: %v", err)
 	}
 	file := models.File{OrgID: org1ID, Name: "doc.txt", Size: size, ContentType: "text/plain", MD5: hash, Path: key}
-	if err := h.db.Create(&file).Error; err != nil {
-		t.Fatalf("create file: %v", err)
-	}
+	must(t, h.db.Create(&file).Error)
 
 	user := models.User{Email: "unresolved@example.com", PasswordHash: "pw"}
-	if err := h.db.Create(&user).Error; err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	must(t, h.db.Create(&user).Error)
 	sessionToken := "unresolved-org-session"
 	sess := models.Session{UserID: user.ID, OrgID: 0, Token: models.HashToken(sessionToken), ExpiresAt: time.Now().Add(time.Hour)}
-	if err := h.db.Create(&sess).Error; err != nil {
-		t.Fatalf("create session: %v", err)
-	}
+	must(t, h.db.Create(&sess).Error)
 
 	req := httptest.NewRequest("GET", fmt.Sprintf("/api/files/%d/download", file.ID), nil)
 	req.AddCookie(&http.Cookie{Name: "octarq_session", Value: sessionToken})
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("an unresolved-workspace session must not download another workspace's file, got %d", rec.Code)
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusForbidden)
 }

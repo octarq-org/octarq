@@ -13,44 +13,29 @@ func TestAdminBackupEndpoint(t *testing.T) {
 	srv, db := newTestHandler(t)
 
 	req := httptest.NewRequest("GET", "/api/admin/backup", nil)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated /api/admin/backup: got %d, want 401", rec.Code)
-	}
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	disableEmailVerification(t, db)
 	enableMail(t, db)
 	do(srv, "POST", "/api/auth/register", nil, `{"email":"regular@user.com","password":"password123"}`)
 	loginRec := do(srv, "POST", "/api/auth/login", nil, `{"email":"regular@user.com","password":"password123"}`)
-	if loginRec.Code != http.StatusOK {
-		t.Fatalf("login regular user failed: %d", loginRec.Code)
-	}
+	requireStatus(t, loginRec, http.StatusOK)
 	cookies := loginRec.Result().Cookies()
 
 	req = httptest.NewRequest("GET", "/api/admin/backup", nil)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
+	addCookies(req, cookies)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("non-admin /api/admin/backup: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
-	if err := db.Model(&models.User{}).Where("email = ?", "regular@user.com").Update("is_instance_admin", true).Error; err != nil {
-		t.Fatalf("failed to promote user to instance admin: %v", err)
-	}
+	must(t, db.Model(&models.User{}).Where("email = ?", "regular@user.com").Update("is_instance_admin", true).Error)
 
 	req = httptest.NewRequest("GET", "/api/admin/backup", nil)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
+	addCookies(req, cookies)
 	rec = httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin /api/admin/backup: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	disposition := rec.Header().Get("Content-Disposition")
 	if !strings.Contains(disposition, "attachment; filename=") {

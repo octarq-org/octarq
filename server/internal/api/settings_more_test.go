@@ -44,9 +44,7 @@ func TestBrandAndAppName(t *testing.T) {
 		t.Errorf("BrandFor(10) = (%q, %q, %q)", logo, c1, c2)
 	}
 
-	if err := h.SetGlobalSetting("test_key", "test_val"); err != nil {
-		t.Fatalf("SetGlobalSetting: %v", err)
-	}
+	must(t, h.SetGlobalSetting("test_key", "test_val"))
 	if val := h.GetGlobalSetting("test_key"); val != "test_val" {
 		t.Errorf("GetGlobalSetting = %q, want test_val", val)
 	}
@@ -67,9 +65,7 @@ func TestMetricsTokenAndRateLimits(t *testing.T) {
 		t.Errorf("MetricsToken() = %q, want empty", tok)
 	}
 
-	if err := h.setInstanceSecret(context.Background(), vaultKeyMetricsToken, "Metrics Bearer Token", "token", "my-secret-metrics-token", 1); err != nil {
-		t.Fatalf("setInstanceSecret metrics token: %v", err)
-	}
+	must(t, h.setInstanceSecret(context.Background(), vaultKeyMetricsToken, "Metrics Bearer Token", "token", "my-secret-metrics-token", 1))
 	if tok := h.MetricsToken(); tok != "my-secret-metrics-token" {
 		t.Errorf("MetricsToken() = %q, want my-secret-metrics-token", tok)
 	}
@@ -109,14 +105,10 @@ func TestInstanceAdminCheck(t *testing.T) {
 	memberCookies := sessionCookies(t, nonAdminUser.ID, 1)
 
 	rec := do(srv, "GET", "/api/instance-settings", memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("non-admin GET /api/instance-settings: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "GET", "/api/instance-settings", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin GET /api/instance-settings: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 }
 
 func TestUpdateSettingsAndInboundToken(t *testing.T) {
@@ -129,38 +121,26 @@ func TestUpdateSettingsAndInboundToken(t *testing.T) {
 	memberCookies := sessionCookies(t, regularUser.ID, 1)
 
 	rec := do(srv, "GET", "/api/settings/inbound-token", memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member GET inbound-token: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "PUT", "/api/settings", memberCookies, `{"inboundToken":"denied"}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member PUT /api/settings: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "PUT", "/api/settings", adminCookies, `{
 		"inboundToken": "custom-inbound-secret"
 	}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin PUT /api/settings: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "GET", "/api/settings/inbound-token", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin GET inbound-token: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var inbOut GetInboundTokenOutputBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &inbOut); err != nil {
-		t.Fatalf("unmarshal inbound token: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &inbOut))
 	if inbOut.InboundToken != "custom-inbound-secret" {
 		t.Errorf("inbound token: got %q, want custom-inbound-secret", inbOut.InboundToken)
 	}
 
 	rec = do(srv, "PUT", "/api/settings", adminCookies, `{"inboundToken":""}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("rotate inbound token: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "GET", "/api/settings/inbound-token", adminCookies, "")
 	_ = json.Unmarshal(rec.Body.Bytes(), &inbOut)
 	if inbOut.InboundToken == "" || inbOut.InboundToken == "custom-inbound-secret" {
@@ -168,13 +148,9 @@ func TestUpdateSettingsAndInboundToken(t *testing.T) {
 	}
 
 	rec = do(srv, "PUT", "/api/settings", adminCookies, `{}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("empty settings update: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "GET", "/api/settings", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/settings: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 }
 
 func TestUpdateInstanceSettingsAllFields(t *testing.T) {
@@ -198,18 +174,12 @@ func TestUpdateInstanceSettingsAllFields(t *testing.T) {
 		"publicCorsOrigins": "https://dashboard.octarq.io"
 	}`
 	rec := do(srv, "PUT", "/api/instance-settings", adminCookies, body)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("PUT /api/instance-settings: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "GET", "/api/instance-settings", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/instance-settings: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var res map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
-		t.Fatalf("unmarshal instance settings: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &res))
 	if res["appName"] != "Octarq Cloud" {
 		t.Errorf("appName = %v, want Octarq Cloud", res["appName"])
 	}
@@ -234,9 +204,7 @@ func TestUpdateInstanceSettingsAllFields(t *testing.T) {
 		"requireEmailVerification": false
 	}`
 	rec = do(srv, "PUT", "/api/instance-settings", adminCookies, clearBody)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("clear secrets: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "GET", "/api/instance-settings", adminCookies, "")
 	_ = json.Unmarshal(rec.Body.Bytes(), &res)
 	if res["googleClientSecretSet"] != false || res["githubClientSecretSet"] != false || res["metricsTokenSet"] != false {
@@ -253,19 +221,12 @@ func TestDownloadBackup(t *testing.T) {
 	userCookies := sessionCookies(t, nonAdminUser.ID, 1)
 
 	rec := do(srv, "GET", "/api/admin/backup", userCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("non-admin backup: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	req := httptest.NewRequest("GET", "/api/admin/backup", nil)
-	for _, c := range adminCookies {
-		req.AddCookie(c)
-	}
-	rec2 := httptest.NewRecorder()
-	srv.ServeHTTP(rec2, req)
-	if rec2.Code != http.StatusOK {
-		t.Fatalf("admin backup: got %d (%s)", rec2.Code, rec2.Body.String())
-	}
+	addCookies(req, adminCookies)
+	rec2 := serve(srv, req)
+	requireStatus(t, rec2, http.StatusOK)
 	if disp := rec2.Header().Get("Content-Disposition"); disp == "" {
 		t.Errorf("missing Content-Disposition header in backup response")
 	}
@@ -281,9 +242,7 @@ func TestSettingsResponsesExposeNoBusinessKeys(t *testing.T) {
 	assertAbsent := func(label string, body []byte, keys []string) {
 		t.Helper()
 		var res map[string]any
-		if err := json.Unmarshal(body, &res); err != nil {
-			t.Fatalf("%s: decode response: %v", label, err)
-		}
+		must(t, json.Unmarshal(body, &res))
 		for _, key := range keys {
 			if _, ok := res[key]; ok {
 				t.Errorf("%s response exposes removed key %q", label, key)
@@ -297,15 +256,11 @@ func TestSettingsResponsesExposeNoBusinessKeys(t *testing.T) {
 			payload = "{}"
 		}
 		rec := do(srv, method, "/api/settings", admin, payload)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s /api/settings: got %d (%s)", method, rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		assertAbsent(method+" /api/settings", rec.Body.Bytes(), workspaceKeys)
 
 		rec = do(srv, method, "/api/instance-settings", admin, payload)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s /api/instance-settings: got %d (%s)", method, rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		assertAbsent(method+" /api/instance-settings", rec.Body.Bytes(), instanceKeys)
 	}
 }
@@ -330,13 +285,9 @@ func TestSettingsRequestsGenerateInboundToken(t *testing.T) {
 	admin := loginCookies(t, srv)
 
 	rec := do(srv, "GET", "/api/settings", admin, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/settings: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var res map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
-		t.Fatalf("decode settings: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &res))
 	if res["inboundTokenSet"] != true {
 		t.Errorf("inboundTokenSet = %v, want true", res["inboundTokenSet"])
 	}

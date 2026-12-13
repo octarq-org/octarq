@@ -18,44 +18,30 @@ func TestMemberRoleChangeInvalidatesSessions(t *testing.T) {
 	memberEmail := t.Name() + "+membera@example.com"
 	ownerUID := seedOrgMember(t, db, orgA, "owner@example.com", "owner")
 	memberUID := seedOrgMember(t, db, orgA, "membera@example.com", "member")
-	if err := db.Create(&models.OrgMember{OrgID: orgB, UserID: memberUID, Role: "member"}).Error; err != nil {
-		t.Fatalf("second membership: %v", err)
-	}
+	must(t, db.Create(&models.OrgMember{OrgID: orgB, UserID: memberUID, Role: "member"}).Error)
 
 	ownerSession := sessionCookies(t, ownerUID, orgA)
 
 	rec := do(srv, "PATCH", "/api/org/members/"+strconv.FormatUint(uint64(memberUID), 10), ownerSession, `{"role":"admin"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("promote member to admin: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	memberSessionA := sessionCookies(t, memberUID, orgA)
 	memberSessionB := sessionCookies(t, memberUID, orgB)
 
 	rec = do(srv, "GET", "/api/settings", memberSessionA, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin GET /api/settings: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "GET", "/api/settings/inbound-token", memberSessionA, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin GET /api/settings/inbound-token: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "PATCH", "/api/org/members/"+strconv.FormatUint(uint64(memberUID), 10), ownerSession, `{"role":"member"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("demote member: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "GET", "/api/settings", memberSessionA, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("old session cookie after demotion GET /api/settings: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/settings/inbound-token", memberSessionA, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("old session cookie after demotion GET /api/settings/inbound-token: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	var countA int64
 	db.Model(&models.Session{}).Where("user_id = ? AND org_id = ?", memberUID, orgA).Count(&countA)
@@ -70,9 +56,7 @@ func TestMemberRoleChangeInvalidatesSessions(t *testing.T) {
 	}
 
 	rec = do(srv, "GET", "/api/settings", memberSessionB, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("memberA GET /api/settings in orgB: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var foundDemotionLog bool
 	for attempt := 0; attempt < 20; attempt++ {
@@ -128,19 +112,13 @@ func TestAddOrgMemberRoleChangeInvalidatesSessions(t *testing.T) {
 	memberSession := sessionCookies(t, memberUID, org)
 
 	rec := do(srv, "GET", "/api/settings/inbound-token", memberSession, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin baseline read: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "POST", "/api/org/members", ownerSession, `{"email":"`+namespacedTargetEmail+`","role":"member"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("addOrgMember demote: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "GET", "/api/settings/inbound-token", memberSession, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("old session after addOrgMember demotion: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	var sessions int64
 	db.Model(&models.Session{}).Where("user_id = ? AND org_id = ?", memberUID, org).Count(&sessions)

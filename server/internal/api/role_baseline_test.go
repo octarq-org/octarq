@@ -35,11 +35,8 @@ func TestRoleBaselineEnforcement(t *testing.T) {
 		} else {
 			req = httptest.NewRequest(method, path, nil)
 		}
-		for _, c := range cookies {
-			req.AddCookie(c)
-		}
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
+		addCookies(req, cookies)
+		rec := serve(srv, req)
 		return rec
 	}
 

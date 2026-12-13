@@ -43,9 +43,7 @@ func tokenFromInviteMail(t *testing.T, sent *[]string) string {
 func inviteAndReadToken(t *testing.T, srv http.Handler, sent *[]string, cookies []*http.Cookie, email string) string {
 	t.Helper()
 	rec := do(srv, "POST", "/api/org/members", cookies, fmt.Sprintf(`{"email":%q,"role":"member"}`, email))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("addOrgMember: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	return tokenFromInviteMail(t, sent)
 }
 
@@ -58,9 +56,7 @@ func TestInviteResponseNeverCarriesTheToken(t *testing.T) {
 
 	email := t.Name() + "+victim@example.com"
 	rec := do(srv, "POST", "/api/org/members", adminSession, fmt.Sprintf(`{"email":%q,"role":"member"}`, email))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("addOrgMember: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	raw := tokenFromInviteMail(t, sent)
 	if raw == "" {
@@ -72,9 +68,7 @@ func TestInviteResponseNeverCarriesTheToken(t *testing.T) {
 		t.Fatalf("invite response leaked the raw invite token: %s", body)
 	}
 	var m map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
-		t.Fatalf("decode invite response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &m))
 	for _, k := range []string{"inviteToken", "inviteUrl", "token", "acceptUrl"} {
 		if v, ok := m[k]; ok {
 			t.Fatalf("invite response still carries %q = %v", k, v)
@@ -93,13 +87,9 @@ func TestInviteResponseOmitsTokenWhenMailUnconfigured(t *testing.T) {
 
 	rec := do(srv, "POST", "/api/org/members", adminSession,
 		fmt.Sprintf(`{"email":%q,"role":"member"}`, t.Name()+"+invitee@example.com"))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("addOrgMember: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var m map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
-		t.Fatalf("decode invite response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &m))
 	if _, ok := m["inviteToken"]; ok {
 		t.Fatalf("invite response carries inviteToken with no mail configured: %s", rec.Body.String())
 	}
@@ -122,42 +112,30 @@ func TestResendOrgMemberInvite(t *testing.T) {
 
 	email := "pending_invitee@example.com"
 	rec := do(srv, "POST", "/api/org/members", adminSession, fmt.Sprintf(`{"email":%q,"role":"member"}`, email))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("addOrgMember: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var invitedUser models.User
-	if err := db.Where("email = ?", email).First(&invitedUser).Error; err != nil {
-		t.Fatalf("find invited user: %v", err)
-	}
+	must(t, db.Where("email = ?", email).First(&invitedUser).Error)
 	initialToken := tokenFromInviteMail(t, sent)
 	if initialToken == "" {
 		t.Fatal("expected initial invite token in email")
 	}
 
 	rec = do(srv, "POST", fmt.Sprintf("/api/org/members/%d/resend", invitedUser.ID), memberSession, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for member resend, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "POST", "/api/org/members/99999/resend", adminSession, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for nonexistent user resend, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	h.resendInviteLimits.Delete(uint64(invitedUser.ID))
 	rec = do(srv, "POST", fmt.Sprintf("/api/org/members/%d/resend", invitedUser.ID), adminSession, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for valid resend, got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	newToken := tokenFromInviteMail(t, sent)
 	if newToken == "" || newToken == initialToken {
 		t.Fatalf("expected newly generated token, got initial=%q, new=%q", initialToken, newToken)
 	}
 
 	rec = do(srv, "POST", fmt.Sprintf("/api/org/members/%d/resend", invitedUser.ID), adminSession, "")
-	if rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("expected 429 for rapid resend, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusTooManyRequests)
 
 	var userRecord models.User
 	db.First(&userRecord, invitedUser.ID)
@@ -165,7 +143,5 @@ func TestResendOrgMemberInvite(t *testing.T) {
 	db.Save(&userRecord)
 	h.resendInviteLimits.Delete(uint64(invitedUser.ID))
 	rec = do(srv, "POST", fmt.Sprintf("/api/org/members/%d/resend", invitedUser.ID), adminSession, "")
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for already accepted member resend, got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 }

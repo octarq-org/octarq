@@ -33,13 +33,9 @@ func TestSendInviteEmailAndMenus(t *testing.T) {
 	}
 
 	rec := do(srv, "GET", "/api/menus", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("listMenus: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var menus []MenuItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &menus); err != nil {
-		t.Fatalf("unmarshal menus: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &menus))
 	if len(menus) < 3 {
 		t.Errorf("expected at least 3 core menus, got %d", len(menus))
 	}
@@ -50,9 +46,7 @@ func TestSendInviteEmailAndMenus(t *testing.T) {
 	}
 
 	rec = do(srv, "GET", "/api/actions", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("listActions: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	ctx := context.Background()
 	if _, err := h.listOrgs(ctx, &ListOrgsInput{Ctx: nil}); err == nil {
@@ -136,56 +130,36 @@ func TestSwitchOrgAndInstanceMenus(t *testing.T) {
 	memCookies := sessionCookies(t, memUser.ID, 1)
 
 	rec := do(srv, "POST", "/api/auth/switch-org", nil, fmt.Sprintf(`{"orgId":%d}`, org2.ID))
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth switch-org: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "POST", "/api/auth/switch-org", memCookies, fmt.Sprintf(`{"orgId":%d}`, org2.ID))
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("not member switch-org: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "POST", "/api/auth/switch-org", adminCookies, fmt.Sprintf(`{"orgId":%d}`, org2.ID))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("auth switch-org: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	h.plugins = []plugin.Plugin{dummyInstanceMenuPlugin{}}
 	rec = do(srv, "GET", "/api/instance/menus", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth instance menus: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/instance/menus", memCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member instance menus: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "GET", "/api/instance/menus", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin instance menus: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var menus []MenuItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &menus); err != nil {
-		t.Fatalf("unmarshal instance menus: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &menus))
 	if len(menus) != 2 || menus[0].ID != "settings-b" {
 		t.Errorf("instance menus sorting mismatch: %+v", menus)
 	}
 
 	rec = do(srv, "GET", "/api/menus", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("listMenus with plugin: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "GET", "/api/actions", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("listActions with plugin: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	req, _ := http.NewRequest("GET", "/api/orgs", nil)
-	for _, c := range adminCookies {
-		req.AddCookie(c)
-	}
+	addCookies(req, adminCookies)
 	req, _ = h.auth.AuthenticateRequest(req)
 	if role := h.OrgRole(req); role != "owner" {
 		t.Errorf("OrgRole() = %q, want 'owner'", role)

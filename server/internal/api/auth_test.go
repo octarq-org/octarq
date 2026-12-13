@@ -37,9 +37,7 @@ func TestLogin(t *testing.T) {
 		}
 
 		var resp map[string]interface{}
-		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-			t.Fatalf("failed to decode response: %v", err)
-		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 		if resp["email"] != "test@example.com" {
 			t.Errorf("expected email in response to be test@example.com, got %v", resp["email"])
 		}

@@ -28,9 +28,7 @@ func TestPurgeAccount_InvokesPluginPurgeServices(t *testing.T) {
 	const userA uint = 5001
 
 	seedOrgFullData(t, h, orgA, userA, "SECRET-ORG-A")
-	if err := db.Create(&testLink{OrgID: orgA, Slug: "guard-purge", Target: "https://example.com/guard"}).Error; err != nil {
-		t.Fatalf("seed link: %v", err)
-	}
+	must(t, db.Create(&testLink{OrgID: orgA, Slug: "guard-purge", Target: "https://example.com/guard"}).Error)
 
 	p := stubPurgePlugin{
 		name: "links",
@@ -47,9 +45,7 @@ func TestPurgeAccount_InvokesPluginPurgeServices(t *testing.T) {
 	cookies := sessionCookies(t, userA, orgA)
 
 	rec := do(srv, http.MethodDelete, "/api/account/data", cookies, `{"confirm":"DELETE MY DATA"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("purge request failed: got status %d, body %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var linkCount int64
 	db.Model(&testLink{}).Where("owner_id = ?", orgA).Count(&linkCount)
@@ -70,9 +66,7 @@ func TestPurgeAccount_RetiresCurrentAndHistoricalSlugs(t *testing.T) {
 
 	seedOrgFullData(t, h, orgA, userA, "SECRET-ORG-A")
 
-	if err := db.Model(&models.Org{}).Where("id = ?", orgA).Update("slug", activeSlug).Error; err != nil {
-		t.Fatalf("update active slug: %v", err)
-	}
+	must(t, db.Model(&models.Org{}).Where("id = ?", orgA).Update("slug", activeSlug).Error)
 
 	if err := db.Create(&models.OrgSlugHistory{
 		Slug:      historicalSlug,
@@ -91,9 +85,7 @@ func TestPurgeAccount_RetiresCurrentAndHistoricalSlugs(t *testing.T) {
 
 	cookies := sessionCookies(t, userA, orgA)
 	rec := do(srv, http.MethodDelete, "/api/account/data", cookies, `{"confirm":"DELETE MY DATA"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("purge request failed: got status %d, body %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	status, err := models.CheckOrgSlugAvailable(db, activeSlug, orgB)
 	if err != nil {

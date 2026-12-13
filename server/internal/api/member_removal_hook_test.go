@@ -31,9 +31,7 @@ func TestMemberRemovalNotifiesHookWithCorrectPair(t *testing.T) {
 	})
 
 	rec := do(srv, "DELETE", "/api/org/members/"+strconv.FormatUint(uint64(memberUID), 10), ownerSession, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("remove member: got %d, want 200 (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	if calls != 1 {
 		t.Fatalf("hook called %d times, want once", calls)
@@ -54,9 +52,7 @@ func TestMemberRemovalFailureSkipsHooks(t *testing.T) {
 	registerRemovedHook(t, t.Name(), func(orgID, userID uint) { calls++ })
 
 	rec := do(srv, "DELETE", "/api/org/members/99999", ownerSession, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("remove non-member: got %d, want 404 (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 	if calls != 0 {
 		t.Fatalf("hook called %d times on failed removal, want 0", calls)
 	}
@@ -83,9 +79,7 @@ func TestMemberRemovalHookRegistrationIsKeyed(t *testing.T) {
 	registerRemovedHook(t, name, func(orgID, userID uint) { live++ })
 
 	rec := do(srv, "DELETE", "/api/org/members/"+strconv.FormatUint(uint64(memberUID), 10), ownerSession, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("remove member: got %d, want 200 (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	if stale != 0 {
 		t.Errorf("stale hook ran %d times — registration appended instead of replaced", stale)
@@ -108,9 +102,7 @@ func TestMemberRemovalHookPanicDoesNotFailRequest(t *testing.T) {
 	registerRemovedHook(t, t.Name()+"-count", func(orgID, userID uint) { calls++ })
 
 	rec := do(srv, "DELETE", "/api/org/members/"+strconv.FormatUint(uint64(memberUID), 10), ownerSession, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("remove member with panicking hook: got %d, want 200 (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var count int64
 	db.Model(&models.OrgMember{}).Where("org_id = ? AND user_id = ?", org, memberUID).Count(&count)

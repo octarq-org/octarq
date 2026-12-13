@@ -12,17 +12,12 @@ func TestHealthEndpoint(t *testing.T) {
 	srv, _ := newTestHandler(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/health: got status %d want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var resp map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 
 	if resp["status"] != "healthy" {
 		t.Errorf("expected status 'healthy', got %v", resp["status"])

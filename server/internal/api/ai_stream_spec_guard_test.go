@@ -45,11 +45,8 @@ func TestAIChatStream_TheSpecAllowlistIsEnforcedAtExecution(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"read more"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, sessionCookies(t, 1, 1))
+	serve(srv, req)
 
 	if deniedExecuted {
 		t.Fatal("a tool outside the published allowlist was executed")
@@ -85,11 +82,8 @@ func TestAIChatStream_TheSpecAllowlistPermitsTheListedTool(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"read things"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, sessionCookies(t, 1, 1))
+	serve(srv, req)
 
 	if !executed {
 		t.Fatal("a tool inside the published allowlist was not executed")

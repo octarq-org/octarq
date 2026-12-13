@@ -56,32 +56,22 @@ func TestListCronJobs_Unauthenticated(t *testing.T) {
 	_, srv, _ := newTestHandlerRaw(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/cron/jobs", nil)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for unauthenticated request, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestListCronJobs_Authenticated_NoService(t *testing.T) {
 	_, srv, _ := newTestHandlerRaw(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/cron/jobs", nil)
-	for _, c := range loginCookies(t, srv) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, loginCookies(t, srv))
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for authenticated request, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var jobs []plugin.CronJob
-	if err := json.Unmarshal(rec.Body.Bytes(), &jobs); err != nil {
-		t.Fatalf("invalid json response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &jobs))
 	if len(jobs) != 0 {
 		t.Fatalf("expected 0 jobs, got %d", len(jobs))
 	}
@@ -111,20 +101,13 @@ func TestListCronJobs_Authenticated_WithCronService(t *testing.T) {
 	h.SetCronService(mock)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/cron/jobs", nil)
-	for _, c := range loginCookies(t, srv) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, loginCookies(t, srv))
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for authenticated request, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var jobs []plugin.CronJob
-	if err := json.Unmarshal(rec.Body.Bytes(), &jobs); err != nil {
-		t.Fatalf("invalid json response: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &jobs))
 	if len(jobs) != 2 {
 		t.Fatalf("expected 2 jobs, got %d", len(jobs))
 	}
@@ -153,20 +136,13 @@ func TestListCronJobs_LookupServiceFallback(t *testing.T) {
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/cron/jobs", nil)
-	for _, c := range loginCookies(t, srv) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, loginCookies(t, srv))
+	rec := serve(srv, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var jobs []plugin.CronJob
-	if err := json.Unmarshal(rec.Body.Bytes(), &jobs); err != nil {
-		t.Fatalf("invalid json: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &jobs))
 	if len(jobs) != 1 || jobs[0].Name != "custom_job" {
 		t.Fatalf("expected custom_job, got %+v", jobs)
 	}
@@ -189,13 +165,9 @@ func TestListCronJobs_NilContext(t *testing.T) {
 func TestRunCronJob_RequiresInstanceAdmin(t *testing.T) {
 	_, srv, db := newTestHandlerRaw(t)
 	cookies := loginCookies(t, srv)
-	if err := db.Model(&models.User{}).Where("1 = 1").Update("is_instance_admin", false).Error; err != nil {
-		t.Fatalf("demote admin: %v", err)
-	}
+	must(t, db.Model(&models.User{}).Where("1 = 1").Update("is_instance_admin", false).Error)
 	rec := do(srv, "POST", "/api/cron/jobs/session_cleanup/run", cookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 }
 
 func TestRunCronJob_StartsJob(t *testing.T) {
@@ -208,9 +180,7 @@ func TestRunCronJob_StartsJob(t *testing.T) {
 	}})
 
 	rec := do(srv, "POST", "/api/cron/jobs/session_cleanup/run", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if ran != "session_cleanup" {
 		t.Fatalf("job was not started: %q", ran)
 	}
@@ -222,15 +192,11 @@ func TestRunCronJob_Errors(t *testing.T) {
 
 	h.SetCronService(&testMockCronService{run: func(name string) error { return plugin.ErrJobBusy }})
 	rec := do(srv, "POST", "/api/cron/jobs/session_cleanup/run", cookies, "")
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("busy job: expected 409, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusConflict)
 
 	h.SetCronService(&testMockCronService{run: func(name string) error { return plugin.ErrJobNotFound }})
 	rec = do(srv, "POST", "/api/cron/jobs/missing/run", cookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("missing job: expected 404, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 }
 
 func TestUpdateCronJob_ValidatesAndApplies(t *testing.T) {
@@ -242,9 +208,7 @@ func TestUpdateCronJob_ValidatesAndApplies(t *testing.T) {
 	h.SetCronService(mock)
 
 	rec := do(srv, "PATCH", "/api/cron/jobs/pt.tick", cookies, `{"spec":"not a cron"}`)
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid spec: expected 422, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusUnprocessableEntity)
 
 	var enabled bool
 	mock.set = func(name string, value bool) error {
@@ -252,9 +216,7 @@ func TestUpdateCronJob_ValidatesAndApplies(t *testing.T) {
 		return nil
 	}
 	rec = do(srv, "PATCH", "/api/cron/jobs/pt.tick", cookies, `{"enabled":false}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("disable: expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if enabled {
 		t.Fatal("expected enabled=false to reach the service")
 	}

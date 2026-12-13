@@ -14,9 +14,7 @@ func TestListOrgMembersReportsMembershipDateNotAccountDate(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	var member models.OrgMember
-	if err := db.Where("org_id = ?", 1).First(&member).Error; err != nil {
-		t.Fatalf("seed membership: %v", err)
-	}
+	must(t, db.Where("org_id = ?", 1).First(&member).Error)
 
 	accountCreated := time.Now().Add(-90 * 24 * time.Hour)
 	joined := time.Now().Add(-3 * 24 * time.Hour)
@@ -31,13 +29,9 @@ func TestListOrgMembersReportsMembershipDateNotAccountDate(t *testing.T) {
 	}
 
 	rec := do(srv, "GET", "/api/org/members", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list members: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var items []MemberItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
-		t.Fatalf("unmarshal members: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &items))
 	if len(items) == 0 {
 		t.Fatal("no members returned")
 	}
@@ -58,13 +52,9 @@ func TestListOrgMembersOmitsUnknownJoinDate(t *testing.T) {
 	}
 
 	rec := do(srv, "GET", "/api/org/members", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list members: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var items []MemberItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
-		t.Fatalf("unmarshal members: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &items))
 	if len(items) == 0 {
 		t.Fatal("no members returned")
 	}

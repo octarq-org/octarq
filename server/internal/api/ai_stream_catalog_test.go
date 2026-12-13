@@ -39,11 +39,8 @@ func postAIChat(t *testing.T, srv http.Handler, body string) *httptest.ResponseR
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
 	return rec
 }
 
@@ -127,9 +124,7 @@ func TestAIChatStream_WritesAnAuditTrailForTheTurn(t *testing.T) {
 	}
 
 	var meta map[string]any
-	if err := json.Unmarshal([]byte(log.Meta), &meta); err != nil {
-		t.Fatalf("audit meta is not JSON: %v (%s)", err, log.Meta)
-	}
+	must(t, json.Unmarshal([]byte(log.Meta), &meta))
 	if meta["status"] == nil {
 		t.Errorf("audit meta carries no turn status: %s", log.Meta)
 	}
@@ -160,9 +155,7 @@ func TestAIChatStream_TurnFailureIsStillAudited(t *testing.T) {
 	}
 
 	var meta map[string]any
-	if err := json.Unmarshal([]byte(log.Meta), &meta); err != nil {
-		t.Fatalf("audit meta is not JSON: %v (%s)", err, log.Meta)
-	}
+	must(t, json.Unmarshal([]byte(log.Meta), &meta))
 	if meta["status"] != "failed" {
 		t.Errorf("audit status = %v, want failed", meta["status"])
 	}

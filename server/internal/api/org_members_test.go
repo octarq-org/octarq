@@ -14,12 +14,8 @@ func seedOrgMember(t *testing.T, db *gorm.DB, orgID uint, email, role string) ui
 	t.Helper()
 	email = t.Name() + "+" + email
 	u := models.User{Email: email}
-	if err := db.Create(&u).Error; err != nil {
-		t.Fatalf("create user %s: %v", email, err)
-	}
-	if err := db.Create(&models.OrgMember{OrgID: orgID, UserID: u.ID, Role: role}).Error; err != nil {
-		t.Fatalf("create membership %s: %v", email, err)
-	}
+	must(t, db.Create(&u).Error)
+	must(t, db.Create(&models.OrgMember{OrgID: orgID, UserID: u.ID, Role: role}).Error)
 	return u.ID
 }
 

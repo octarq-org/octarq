@@ -13,9 +13,7 @@ import (
 func loginCookies(t *testing.T, srv http.Handler) []*http.Cookie {
 	t.Helper()
 	rec := do(srv, "POST", "/api/auth/login", nil, `{"email":"admin","password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("login: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	return rec.Result().Cookies()
 }
 
@@ -51,9 +49,7 @@ func TestTwoFactorEnrollmentAndLogin(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	rec := do(srv, "POST", "/api/auth/2fa/setup", cookies, `{"password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("2fa setup: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var setup struct {
 		Secret     string `json:"secret"`
 		OTPAuthURL string `json:"otpauthUrl"`
@@ -65,9 +61,7 @@ func TestTwoFactorEnrollmentAndLogin(t *testing.T) {
 
 	code, _ := totp.GenerateCode(setup.Secret, time.Now())
 	rec = do(srv, "POST", "/api/auth/2fa/enable", cookies, `{"code":"`+code+`"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("2fa enable: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var enable struct {
 		RecoveryCodes []string `json:"recoveryCodes"`
 	}
@@ -92,24 +86,18 @@ func TestTwoFactorEnrollmentAndLogin(t *testing.T) {
 	code, _ = totp.GenerateCode(setup.Secret, time.Now())
 	rec = do(srv, "POST", "/api/auth/2fa/verify", nil,
 		`{"email":"admin","password":"pw","code":"`+code+`"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("2fa verify (totp): got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if len(rec.Result().Cookies()) == 0 {
 		t.Fatal("2fa verify must set a session cookie")
 	}
 
 	rec = do(srv, "POST", "/api/auth/2fa/verify", nil,
 		`{"email":"admin","password":"pw","code":"`+enable.RecoveryCodes[0]+`"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("2fa verify (recovery): got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "POST", "/api/auth/2fa/verify", nil,
 		`{"email":"admin","password":"pw","code":"`+enable.RecoveryCodes[0]+`"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("reused recovery code: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestAddOrgMemberWithoutSMTPStillSucceeds(t *testing.T) {
@@ -121,9 +109,7 @@ func TestAddOrgMemberWithoutSMTPStillSucceeds(t *testing.T) {
 	email := t.Name() + "+invitee@example.com"
 	rec := do(srv, "POST", "/api/org/members", adminSession,
 		`{"email":"`+email+`","role":"member"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("addOrgMember: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var res struct {
 		Ok bool `json:"ok"`
 	}
@@ -132,9 +118,7 @@ func TestAddOrgMemberWithoutSMTPStillSucceeds(t *testing.T) {
 		t.Fatalf("expected ok, got %s", rec.Body.String())
 	}
 	var user models.User
-	if err := db.Where("email = ?", email).First(&user).Error; err != nil {
-		t.Fatalf("invited user not created without a mail sender: %v", err)
-	}
+	must(t, db.Where("email = ?", email).First(&user).Error)
 	if user.InviteTokenHash == "" {
 		t.Fatal("no pending invite stored for the invited user")
 	}

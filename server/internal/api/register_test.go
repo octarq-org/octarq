@@ -16,32 +16,24 @@ func TestRegisterCreatesUserAndOrg(t *testing.T) {
 	enableMail(t, db)
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"new@user.com","password":"hunter2pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
 		t.Fatalf("register: got %d cookie(s), want none", len(cookies))
 	}
 
 	var user models.User
-	if err := db.Where("email = ?", "new@user.com").First(&user).Error; err != nil {
-		t.Fatalf("user not created: %v", err)
-	}
+	must(t, db.Where("email = ?", "new@user.com").First(&user).Error)
 	if user.PasswordHash == "" {
 		t.Fatal("register: password hash not stored")
 	}
 	var member models.OrgMember
-	if err := db.Where("user_id = ?", user.ID).First(&member).Error; err != nil {
-		t.Fatalf("membership not created: %v", err)
-	}
+	must(t, db.Where("user_id = ?", user.ID).First(&member).Error)
 	if member.Role != "owner" {
 		t.Fatalf("role: got %q, want owner", member.Role)
 	}
 
 	rec = do(srv, "POST", "/api/auth/login", nil, `{"email":"new@user.com","password":"hunter2pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("login after register: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 }
 
 func TestRegisterHidesAnExistingAccount(t *testing.T) {
@@ -64,16 +56,12 @@ func TestRegisterHidesAnExistingAccount(t *testing.T) {
 		t.Fatalf("second register: got %d cookie(s), want none", len(cookies))
 	}
 	var count int64
-	if err := db.Model(&models.User{}).Where("LOWER(email) = ?", "taken@user.com").Count(&count).Error; err != nil {
-		t.Fatalf("count users: %v", err)
-	}
+	must(t, db.Model(&models.User{}).Where("LOWER(email) = ?", "taken@user.com").Count(&count).Error)
 	if count != 1 {
 		t.Fatalf("user rows for the address: got %d, want 1", count)
 	}
 	var user models.User
-	if err := db.Where("LOWER(email) = ?", "taken@user.com").First(&user).Error; err != nil {
-		t.Fatalf("user not found: %v", err)
-	}
+	must(t, db.Where("LOWER(email) = ?", "taken@user.com").First(&user).Error)
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte("hunter2pw")) != nil {
 		t.Fatal("the second sign-up changed the existing account's password")
 	}
@@ -91,9 +79,7 @@ func TestRegisterRejectsShortPassword(t *testing.T) {
 
 func TestRegisterDisabledByToggle(t *testing.T) {
 	srv, db := newTestHandler(t)
-	if err := db.Save(&models.Setting{Key: keyAllowRegistration, Value: "false"}).Error; err != nil {
-		t.Fatalf("set setting: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyAllowRegistration, Value: "false"}).Error)
 	enableMail(t, db)
 	if rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"x@y.com","password":"longenough"}`); rec.Code != http.StatusForbidden {
 		t.Fatalf("register while disabled: got %d, want 403", rec.Code)
@@ -106,22 +92,14 @@ func TestRegisterUsesOrgNameOverEmail(t *testing.T) {
 	enableMail(t, db)
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"named@user.com","password":"hunter2pw","orgName":"  Acme Corp  "}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register with orgName: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var named models.Org
-	if err := db.Where("name = ?", "Acme Corp").First(&named).Error; err != nil {
-		t.Fatalf("org named after orgName not created: %v", err)
-	}
+	must(t, db.Where("name = ?", "Acme Corp").First(&named).Error)
 
 	rec = do(srv, "POST", "/api/auth/register", nil, `{"email":"fallback@user.com","password":"hunter2pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register without orgName: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var fallback models.Org
-	if err := db.Where("name = ?", "fallback@user.com").First(&fallback).Error; err != nil {
-		t.Fatalf("org falling back to email not created: %v", err)
-	}
+	must(t, db.Where("name = ?", "fallback@user.com").First(&fallback).Error)
 
 	long := strings.Repeat("x", 256)
 	enableMail(t, db)
@@ -140,9 +118,7 @@ func TestDBUserPasswordLogin(t *testing.T) {
 	}
 
 	rec := do(srv, "POST", "/api/auth/login", nil, `{"email":"member@corp.com","password":"correcthorse"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("db-user login: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if rec := do(srv, "GET", "/api/auth/me", rec.Result().Cookies(), ""); rec.Code != http.StatusOK {
 		t.Fatalf("me after db-user login: got %d, want 200", rec.Code)
 	}
@@ -159,15 +135,11 @@ type registerBody struct {
 
 func TestRegisterWithVerificationGateGivesNoSession(t *testing.T) {
 	srv, db := newTestHandler(t)
-	if err := db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error; err != nil {
-		t.Fatalf("set setting: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error)
 	enableMail(t, db)
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"gated@user.com","password":"hunter2pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	cookies := rec.Result().Cookies()
 	if len(cookies) != 0 {
@@ -178,9 +150,7 @@ func TestRegisterWithVerificationGateGivesNoSession(t *testing.T) {
 	}
 
 	var user models.User
-	if err := db.Where("email = ?", "gated@user.com").First(&user).Error; err != nil {
-		t.Fatalf("user not created: %v", err)
-	}
+	must(t, db.Where("email = ?", "gated@user.com").First(&user).Error)
 	if user.EmailVerified {
 		t.Fatal("fresh account should start unverified")
 	}
@@ -192,9 +162,7 @@ func TestRegisterWithoutVerificationGateStillGivesNoSession(t *testing.T) {
 	enableMail(t, db)
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"open@user.com","password":"hunter2pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
 		t.Fatalf("register with gate off: got %d cookie(s), want none", len(cookies))
 	}
@@ -202,14 +170,10 @@ func TestRegisterWithoutVerificationGateStillGivesNoSession(t *testing.T) {
 
 func TestRegisterFailsLoudlyWhenMailUnavailable(t *testing.T) {
 	srv, db := newTestHandler(t)
-	if err := db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error; err != nil {
-		t.Fatalf("set setting: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error)
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"stuck@user.com","password":"hunter2pw"}`)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("register on mail-less instance: got %d (%s), want 503", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusServiceUnavailable)
 	if !strings.Contains(rec.Body.String(), "cannot send email") {
 		t.Fatalf("register 503 does not explain the failure to the user: %s", rec.Body.String())
 	}
@@ -226,9 +190,7 @@ func TestRegisterWithoutMailAndWithoutGateStillFails(t *testing.T) {
 	disableEmailVerification(t, db)
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"nogate@user.com","password":"hunter2pw"}`)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("register on mail-less instance with gate off: got %d (%s), want 503", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusServiceUnavailable)
 }
 
 func TestRegisterRateLimitedPerIP(t *testing.T) {
@@ -238,13 +200,9 @@ func TestRegisterRateLimitedPerIP(t *testing.T) {
 
 	for i := 0; i < 5; i++ {
 		rec := do(srv, "POST", "/api/auth/register", nil, fmt.Sprintf(`{"email":"user%d@rate.test","password":"hunter2pw"}`, i))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("register %d: got %d (%s), want 200", i+1, rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 	}
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"user5@rate.test","password":"hunter2pw"}`)
-	if rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("6th register from the same IP: got %d, want 429", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusTooManyRequests)
 }

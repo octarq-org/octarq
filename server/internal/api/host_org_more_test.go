@@ -12,14 +12,10 @@ func TestOverviewMore(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	rec := do(srv, "GET", "/api/overview", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/overview: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "GET", "/api/overview", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth overview: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	if _, err := h.overview(context.Background(), &OverviewInput{Ctx: nil}); err == nil {
 		t.Error("expected error for nil Ctx in overview")

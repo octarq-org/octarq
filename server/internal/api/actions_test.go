@@ -33,13 +33,9 @@ func TestActionsAPI(t *testing.T) {
 		cookies := loginCookies(t, srv)
 
 		rec := do(srv, "GET", "/api/actions", cookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET /api/actions got %d (%s)", rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		var actions []Action
-		if err := json.Unmarshal(rec.Body.Bytes(), &actions); err != nil {
-			t.Fatalf("decode actions: %v (%s)", err, rec.Body.String())
-		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &actions))
 		if len(actions) != 0 {
 			t.Fatalf("expected 0 actions when plugin is disabled, got %d", len(actions))
 		}
@@ -49,13 +45,9 @@ func TestActionsAPI(t *testing.T) {
 		}
 
 		rec = do(srv, "GET", "/api/actions", cookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET /api/actions got %d (%s)", rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		actions = nil
-		if err := json.Unmarshal(rec.Body.Bytes(), &actions); err != nil {
-			t.Fatalf("decode actions: %v (%s)", err, rec.Body.String())
-		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &actions))
 		if len(actions) != 1 {
 			t.Fatalf("expected 1 action when plugin is enabled, got %d", len(actions))
 		}
@@ -79,9 +71,7 @@ func TestActionsAPI(t *testing.T) {
 		}
 
 		rec := do(srv, "GET", "/api/actions", cookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET /api/actions got %d (%s)", rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		body := rec.Body.String()
 		if body != "[]" && body != "[]\n" {
 			t.Fatalf("expected [] for actions, got %q", body)

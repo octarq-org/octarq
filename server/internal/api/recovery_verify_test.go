@@ -19,9 +19,7 @@ func TestVerifyEmailRedirectsWithErrorWhenWriteFails(t *testing.T) {
 	}
 
 	var user models.User
-	if err := db.Where("email = ?", "fail@verify.com").First(&user).Error; err != nil {
-		t.Fatalf("find user: %v", err)
-	}
+	must(t, db.Where("email = ?", "fail@verify.com").First(&user).Error)
 	rawToken, tokenHash, _ := generateSecureToken()
 	if err := db.Model(&user).Updates(map[string]any{
 		"verify_token_hash":   tokenHash,
@@ -33,9 +31,7 @@ func TestVerifyEmailRedirectsWithErrorWhenWriteFails(t *testing.T) {
 	restore := failUserWrites(t, db)
 
 	rec := do(srv, "GET", "/api/auth/verify-email?token="+rawToken, nil, "")
-	if rec.Code != http.StatusFound {
-		t.Fatalf("verify-email with a failing write: got %d, want 302 (the flow must stay a redirect)", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusFound)
 	loc := rec.Header().Get("Location")
 	if strings.Contains(loc, "verified=1") {
 		t.Errorf("verify-email claimed success after a failed write: %s", loc)
@@ -46,9 +42,7 @@ func TestVerifyEmailRedirectsWithErrorWhenWriteFails(t *testing.T) {
 
 	restore()
 	var after models.User
-	if err := db.Where("email = ?", "fail@verify.com").First(&after).Error; err != nil {
-		t.Fatalf("reload user: %v", err)
-	}
+	must(t, db.Where("email = ?", "fail@verify.com").First(&after).Error)
 	if after.EmailVerified {
 		t.Error("email marked verified even though the write was rejected")
 	}
@@ -95,17 +89,13 @@ func TestVerifyEmailAndResendFlow(t *testing.T) {
 	}
 
 	recInvalid := do(srv, "GET", "/api/auth/verify-email?token=invalidtoken", nil, "")
-	if recInvalid.Code != http.StatusFound {
-		t.Fatalf("invalid verify token: got %d, want 302", recInvalid.Code)
-	}
+	requireStatus(t, recInvalid, http.StatusFound)
 	if loc := recInvalid.Header().Get("Location"); !strings.Contains(loc, "error=invalid_token") {
 		t.Fatalf("expected redirect location with error, got %s", loc)
 	}
 
 	recResend := do(srv, "POST", "/api/auth/resend-verification", nil, `{"email":"unverified@domain.com"}`)
-	if recResend.Code != http.StatusOK {
-		t.Fatalf("resend verification: got %d", recResend.Code)
-	}
+	requireStatus(t, recResend, http.StatusOK)
 
 	db.Where("email = ?", "unverified@domain.com").First(&user)
 	if user.VerifyTokenHash == "" {
@@ -120,9 +110,7 @@ func TestVerifyEmailAndResendFlow(t *testing.T) {
 	})
 
 	recValid := do(srv, "GET", "/api/auth/verify-email?token="+rawToken, nil, "")
-	if recValid.Code != http.StatusFound {
-		t.Fatalf("valid verify token: got %d, want 302", recValid.Code)
-	}
+	requireStatus(t, recValid, http.StatusFound)
 	if loc := recValid.Header().Get("Location"); !strings.Contains(loc, "verified=1") {
 		t.Fatalf("expected redirect location verified=1, got %s", loc)
 	}
@@ -142,23 +130,15 @@ func TestEmailVerificationGatingToggle(t *testing.T) {
 	do(srv, "POST", "/api/auth/register", nil, `{"email":"gated@user.com","password":"password123"}`)
 
 	recOff := do(srv, "POST", "/api/auth/login", nil, `{"email":"gated@user.com","password":"password123"}`)
-	if recOff.Code != http.StatusOK {
-		t.Fatalf("login when gating OFF: got %d, want 200", recOff.Code)
-	}
+	requireStatus(t, recOff, http.StatusOK)
 
-	if err := db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error; err != nil {
-		t.Fatalf("save setting: %v", err)
-	}
+	must(t, db.Save(&models.Setting{Key: keyRequireEmailVerification, Value: "true"}).Error)
 
 	recOn := do(srv, "POST", "/api/auth/login", nil, `{"email":"gated@user.com","password":"password123"}`)
-	if recOn.Code != http.StatusForbidden {
-		t.Fatalf("login when gating ON: got %d, want 403 (%s)", recOn.Code, recOn.Body.String())
-	}
+	requireStatus(t, recOn, http.StatusForbidden)
 
 	db.Model(&models.User{}).Where("email = ?", "gated@user.com").Update("email_verified", true)
 
 	recVerified := do(srv, "POST", "/api/auth/login", nil, `{"email":"gated@user.com","password":"password123"}`)
-	if recVerified.Code != http.StatusOK {
-		t.Fatalf("login when verified and gating ON: got %d, want 200", recVerified.Code)
-	}
+	requireStatus(t, recVerified, http.StatusOK)
 }

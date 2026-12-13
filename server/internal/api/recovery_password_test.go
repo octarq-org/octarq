@@ -60,19 +60,13 @@ func TestResetPasswordKeepsSessionsWhenPasswordWriteFails(t *testing.T) {
 	enableMail(t, db)
 
 	regRec := do(srv, "POST", "/api/auth/register", nil, `{"email":"fail@reset.com","password":"oldpassword123"}`)
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register: got %d (%s)", regRec.Code, regRec.Body.String())
-	}
+	requireStatus(t, regRec, http.StatusOK)
 	regRec = do(srv, "POST", "/api/auth/login", nil, `{"email":"fail@reset.com","password":"oldpassword123"}`)
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("login: got %d (%s)", regRec.Code, regRec.Body.String())
-	}
+	requireStatus(t, regRec, http.StatusOK)
 	cookies := regRec.Result().Cookies()
 
 	var user models.User
-	if err := db.Where("email = ?", "fail@reset.com").First(&user).Error; err != nil {
-		t.Fatalf("find user: %v", err)
-	}
+	must(t, db.Where("email = ?", "fail@reset.com").First(&user).Error)
 	rawToken := seedResetToken(t, db, &user)
 
 	var sessionsBefore int64
@@ -100,9 +94,7 @@ func TestResetPasswordKeepsSessionsWhenPasswordWriteFails(t *testing.T) {
 	}
 
 	var after models.User
-	if err := db.Where("email = ?", "fail@reset.com").First(&after).Error; err != nil {
-		t.Fatalf("reload user: %v", err)
-	}
+	must(t, db.Where("email = ?", "fail@reset.com").First(&after).Error)
 	if after.PasswordHash != user.PasswordHash {
 		t.Error("password hash changed even though the write was rejected")
 	}
@@ -131,9 +123,7 @@ func TestForgotPasswordFailsLoudlyWhenTokenWriteFails(t *testing.T) {
 	}
 
 	var user models.User
-	if err := db.Where("email = ?", "fail@forgot.com").First(&user).Error; err != nil {
-		t.Fatalf("find user: %v", err)
-	}
+	must(t, db.Where("email = ?", "fail@forgot.com").First(&user).Error)
 	if user.ResetTokenHash != "" {
 		t.Error("reset token hash was persisted despite the write being rejected")
 	}
@@ -154,19 +144,13 @@ func TestForgotPasswordNoLeak(t *testing.T) {
 	do(srv, "POST", "/api/auth/register", nil, `{"email":"exist@user.com","password":"password123"}`)
 
 	rec1 := do(srv, "POST", "/api/auth/forgot", nil, `{"email":"unknown@user.com"}`)
-	if rec1.Code != http.StatusOK {
-		t.Fatalf("forgot non-existent: got %d, want 200", rec1.Code)
-	}
+	requireStatus(t, rec1, http.StatusOK)
 
 	rec2 := do(srv, "POST", "/api/auth/forgot", nil, `{"email":"exist@user.com"}`)
-	if rec2.Code != http.StatusOK {
-		t.Fatalf("forgot existing: got %d, want 200", rec2.Code)
-	}
+	requireStatus(t, rec2, http.StatusOK)
 
 	var user models.User
-	if err := db.Where("email = ?", "exist@user.com").First(&user).Error; err != nil {
-		t.Fatalf("find user: %v", err)
-	}
+	must(t, db.Where("email = ?", "exist@user.com").First(&user).Error)
 	if user.ResetTokenHash == "" {
 		t.Fatal("expected ResetTokenHash to be populated")
 	}
@@ -181,13 +165,9 @@ func TestResetPasswordFlow(t *testing.T) {
 	enableMail(t, db)
 
 	regRec := do(srv, "POST", "/api/auth/register", nil, `{"email":"user@reset.com","password":"oldpassword123"}`)
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("register: got %d", regRec.Code)
-	}
+	requireStatus(t, regRec, http.StatusOK)
 	regRec = do(srv, "POST", "/api/auth/login", nil, `{"email":"user@reset.com","password":"oldpassword123"}`)
-	if regRec.Code != http.StatusOK {
-		t.Fatalf("login: got %d", regRec.Code)
-	}
+	requireStatus(t, regRec, http.StatusOK)
 	cookies := regRec.Result().Cookies()
 
 	if rec := do(srv, "GET", "/api/auth/me", cookies, ""); rec.Code != http.StatusOK {
@@ -221,18 +201,14 @@ func TestResetPasswordFlow(t *testing.T) {
 	})
 
 	resetRec := do(srv, "POST", "/api/auth/reset", nil, `{"token":"`+rawToken+`","password":"newpassword123"}`)
-	if resetRec.Code != http.StatusOK {
-		t.Fatalf("valid reset: got %d (%s)", resetRec.Code, resetRec.Body.String())
-	}
+	requireStatus(t, resetRec, http.StatusOK)
 
 	if rec := do(srv, "GET", "/api/auth/me", cookies, ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("me after reset with old session: got %d, want 401", rec.Code)
 	}
 
 	loginRec := do(srv, "POST", "/api/auth/login", nil, `{"email":"user@reset.com","password":"newpassword123"}`)
-	if loginRec.Code != http.StatusOK {
-		t.Fatalf("login with new password: got %d (%s)", loginRec.Code, loginRec.Body.String())
-	}
+	requireStatus(t, loginRec, http.StatusOK)
 }
 
 func TestForgotPasswordRateLimit(t *testing.T) {
@@ -240,15 +216,11 @@ func TestForgotPasswordRateLimit(t *testing.T) {
 
 	for i := 0; i < 5; i++ {
 		rec := do(srv, "POST", "/api/auth/forgot", nil, `{"email":"anyone@domain.com"}`)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("attempt %d: got %d, want 200", i+1, rec.Code)
-		}
+		requireStatus(t, rec, http.StatusOK)
 	}
 
 	rec6 := do(srv, "POST", "/api/auth/forgot", nil, `{"email":"anyone@domain.com"}`)
-	if rec6.Code != http.StatusTooManyRequests {
-		t.Fatalf("attempt 6: got %d, want 429", rec6.Code)
-	}
+	requireStatus(t, rec6, http.StatusTooManyRequests)
 }
 
 func TestForgotPasswordNoLeakExistence(t *testing.T) {
@@ -274,9 +246,7 @@ func TestForgotPasswordNoLeakExistence(t *testing.T) {
 
 func TestForgotPasswordDoesNotExhaustTheLoginBudget(t *testing.T) {
 	srv, db := newTestHandler(t)
-	if err := db.Create(&models.User{Email: t.Name() + "@x.com", PasswordHash: "x"}).Error; err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
+	must(t, db.Create(&models.User{Email: t.Name() + "@x.com", PasswordHash: "x"}).Error)
 
 	for i := 0; i < 12; i++ {
 		do(srv, "POST", "/api/auth/forgot", nil, `{"email":"`+t.Name()+`@x.com"}`)

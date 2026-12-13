@@ -37,15 +37,11 @@ func (d depPlugin) Menus() []plugin.MenuItem {
 func feature(t *testing.T, srv http.Handler, cookies []*http.Cookie, key string) featureView {
 	t.Helper()
 	rec := do(srv, "GET", "/api/plugins", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/plugins: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var body struct {
 		Plugins []featureView `json:"plugins"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode features: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	for _, f := range body.Plugins {
 		if f.Key == key {
 			return f
@@ -80,9 +76,7 @@ func TestDisableBlockedWhileDependentEnabled(t *testing.T) {
 	}
 
 	rec := do(srv, "PUT", "/api/plugins/dns", cookies, `{"enabled":false}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("disable dns while mail is on: got %d, want 409", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusConflict)
 	if body := rec.Body.String(); !strings.Contains(body, "mail") && !strings.Contains(body, "links") {
 		t.Errorf("409 body should name the dependents that block the change, got %s", body)
 	}
@@ -248,16 +242,12 @@ func TestInstancePluginsRequiresInstanceAdmin(t *testing.T) {
 	}
 
 	rec := do(srv, "GET", "/api/instance/plugins", loginCookies(t, srv), "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("instance admin: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var out []struct {
 		Name string `json:"name"`
 		Core bool   `json:"core"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &out))
 	var sawCore bool
 	for _, p := range out {
 		if p.Name == "licensing" && p.Core {
@@ -285,18 +275,14 @@ func TestDependencyConflictBodyShape(t *testing.T) {
 
 	do(srv, "PUT", "/api/plugins/mail", cookies, `{"enabled":true}`)
 	rec := do(srv, "PUT", "/api/plugins/dns", cookies, `{"enabled":false}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("got %d, want 409", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusConflict)
 
 	var body struct {
 		Feature    string   `json:"feature"`
 		Dependents []string `json:"dependents"`
 		Detail     string   `json:"detail"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode 409 body: %v (raw: %s)", err, rec.Body.String())
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	if body.Feature != "dns" {
 		t.Errorf("feature = %q, want dns", body.Feature)
 	}

@@ -30,21 +30,15 @@ func TestForgotPasswordRefusesSSOOnlyAccount(t *testing.T) {
 
 	const ssoEmail = "sso-only@example.com"
 	const pwEmail = "has-password@example.com"
-	if err := db.Create(&models.User{Email: ssoEmail, PasswordHash: ""}).Error; err != nil {
-		t.Fatalf("seed sso user: %v", err)
-	}
-	if err := db.Create(&models.User{Email: pwEmail, PasswordHash: "$2a$10$notarealhashbutnonempty0000000000000000000000000000"}).Error; err != nil {
-		t.Fatalf("seed password user: %v", err)
-	}
+	must(t, db.Create(&models.User{Email: ssoEmail, PasswordHash: ""}).Error)
+	must(t, db.Create(&models.User{Email: pwEmail, PasswordHash: "$2a$10$notarealhashbutnonempty0000000000000000000000000000"}).Error)
 
 	if code, body := forgotFor(t, srv, ssoEmail); code != http.StatusOK {
 		t.Fatalf("forgot for SSO account: got %d (%s), want 200", code, body)
 	}
 
 	var ssoUser models.User
-	if err := db.Where("email = ?", ssoEmail).First(&ssoUser).Error; err != nil {
-		t.Fatalf("reload sso user: %v", err)
-	}
+	must(t, db.Where("email = ?", ssoEmail).First(&ssoUser).Error)
 	if ssoUser.ResetTokenHash != "" {
 		t.Fatalf("a reset token was issued for an SSO-only account: %q", ssoUser.ResetTokenHash)
 	}
@@ -61,9 +55,7 @@ func TestForgotPasswordRefusesSSOOnlyAccount(t *testing.T) {
 		t.Fatalf("forgot for password account: got %d (%s), want 200", code, body)
 	}
 	var pwUser models.User
-	if err := db.Where("email = ?", pwEmail).First(&pwUser).Error; err != nil {
-		t.Fatalf("reload password user: %v", err)
-	}
+	must(t, db.Where("email = ?", pwEmail).First(&pwUser).Error)
 	if pwUser.ResetTokenHash == "" {
 		t.Fatal("no reset token issued for an ordinary password account")
 	}
@@ -81,12 +73,8 @@ func TestForgotPasswordRefusesSSOOnlyAccount(t *testing.T) {
 func TestForgotPasswordIsNotAnSSOOracle(t *testing.T) {
 	srv, db := newTestHandler(t)
 
-	if err := db.Create(&models.User{Email: "oracle-sso@example.com", PasswordHash: ""}).Error; err != nil {
-		t.Fatalf("seed sso user: %v", err)
-	}
-	if err := db.Create(&models.User{Email: "oracle-pw@example.com", PasswordHash: "$2a$10$notarealhashbutnonempty0000000000000000000000000000"}).Error; err != nil {
-		t.Fatalf("seed password user: %v", err)
-	}
+	must(t, db.Create(&models.User{Email: "oracle-sso@example.com", PasswordHash: ""}).Error)
+	must(t, db.Create(&models.User{Email: "oracle-pw@example.com", PasswordHash: "$2a$10$notarealhashbutnonempty0000000000000000000000000000"}).Error)
 
 	ssoCode, ssoBody := forgotFor(t, srv, "oracle-sso@example.com")
 	pwCode, pwBody := forgotFor(t, srv, "oracle-pw@example.com")

@@ -32,15 +32,11 @@ func TestTenantMenusNeverExposeInstancePaths(t *testing.T) {
 	}
 
 	rec := do(srv, "GET", "/api/menus", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list menus: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var menus []struct {
 		Path string `json:"path"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &menus); err != nil {
-		t.Fatalf("decode menus: %v (%s)", err, rec.Body.String())
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &menus))
 	if len(menus) == 0 {
 		t.Fatal("menus is empty; the assertion below would be vacuous")
 	}

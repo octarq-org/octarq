@@ -23,9 +23,7 @@ func TestInviteTokenStoredHashedAndRawStillAccepts(t *testing.T) {
 	}
 
 	var user models.User
-	if err := db.Where("email = ?", email).First(&user).Error; err != nil {
-		t.Fatalf("invited user not found: %v", err)
-	}
+	must(t, db.Where("email = ?", email).First(&user).Error)
 	if user.InviteTokenHash == "" {
 		t.Fatal("no invite token hash stored in the DB")
 	}
@@ -37,9 +35,7 @@ func TestInviteTokenStoredHashedAndRawStillAccepts(t *testing.T) {
 	}
 
 	rec := do(srv, "POST", "/api/auth/invite/accept", nil, fmt.Sprintf(`{"token":%q,"password":"teampass123"}`, rawToken))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("accept with raw token: got %d (%s), want 200", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var after models.User
 	db.First(&after, user.ID)
 	if after.InviteTokenHash != "" {
@@ -61,9 +57,7 @@ func TestResetPasswordRateLimited(t *testing.T) {
 		}
 	}
 	rec6 := do(srv, "POST", "/api/auth/reset", nil, body)
-	if rec6.Code != http.StatusTooManyRequests {
-		t.Fatalf("attempt 6: got %d (%s), want 429", rec6.Code, rec6.Body.String())
-	}
+	requireStatus(t, rec6, http.StatusTooManyRequests)
 }
 
 func TestChangePasswordAuditsWithoutStoringPassword(t *testing.T) {
@@ -71,15 +65,11 @@ func TestChangePasswordAuditsWithoutStoringPassword(t *testing.T) {
 	cookies := registerUser(t, srv, db, "owner@example.com", "originalpw1")
 
 	var before models.User
-	if err := db.Where("email = ?", "owner@example.com").First(&before).Error; err != nil {
-		t.Fatalf("user not created: %v", err)
-	}
+	must(t, db.Where("email = ?", "owner@example.com").First(&before).Error)
 
 	rec := do(srv, "POST", "/api/auth/password", cookies,
 		`{"currentPassword":"originalpw1","newPassword":"replacementpw2"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("change password: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	log := waitForAudit(t, db, "user.change_password")
 	if log.ActorID != before.ID {

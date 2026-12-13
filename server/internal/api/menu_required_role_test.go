@@ -30,16 +30,12 @@ func TestMenusCarryRequiredRole(t *testing.T) {
 	}
 
 	rec := do(srv, "GET", "/api/menus", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list menus: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var menus []struct {
 		ID           string `json:"id"`
 		RequiredRole string `json:"requiredRole"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &menus); err != nil {
-		t.Fatalf("decode menus: %v (%s)", err, rec.Body.String())
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &menus))
 
 	got := map[string]string{}
 	for _, m := range menus {

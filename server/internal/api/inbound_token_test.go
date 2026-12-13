@@ -13,17 +13,13 @@ import (
 func seedOrgWithInboundToken(t *testing.T, db *gorm.DB, secret string) {
 	t.Helper()
 	org := models.Org{ID: 1, Name: "Test", Slug: "test-" + t.Name(), InboundToken: secret}
-	if err := db.Save(&org).Error; err != nil {
-		t.Fatalf("seed org: %v", err)
-	}
+	must(t, db.Save(&org).Error)
 }
 
 func settingsBody(t *testing.T, srv http.Handler, cookies []*http.Cookie) string {
 	t.Helper()
 	rec := do(srv, http.MethodGet, "/api/settings", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/settings: got %d (body=%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	return rec.Body.String()
 }
 
@@ -48,9 +44,7 @@ func TestInboundTokenHiddenFromMember(t *testing.T) {
 		t.Errorf("admin settings dump leaked the inbound webhook secret: body=%s", body)
 	}
 	rec := do(srv, http.MethodGet, "/api/settings/inbound-token", sessionCookies(t, adminUID, 1), "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin GET /api/settings/inbound-token: got %d (body=%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	if !strings.Contains(rec.Body.String(), secret) {
 		t.Errorf("admin cannot read the inbound webhook secret via its endpoint: body=%s", rec.Body.String())
 	}
@@ -70,8 +64,7 @@ func TestInboundTokenFollowsTokenScope(t *testing.T) {
 	get := func(raw string) (int, string) {
 		req := httptest.NewRequest(http.MethodGet, "/api/settings/inbound-token", nil)
 		req.Header.Set("Authorization", "Bearer "+raw)
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
+		rec := serve(srv, req)
 		return rec.Code, rec.Body.String()
 	}
 
@@ -90,8 +83,7 @@ func TestTokenGrantingOwnerFollowsItsCap(t *testing.T) {
 			strings.NewReader(`{"email":"`+email+`","role":"owner"}`))
 		req.Header.Set("Authorization", "Bearer "+raw)
 		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
+		rec := serve(srv, req)
 		return rec.Code
 	}
 

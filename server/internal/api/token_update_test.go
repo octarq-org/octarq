@@ -29,16 +29,12 @@ func TestTokenUpdate(t *testing.T) {
 	rawTarget := "oct_target0000000000000000000000001"
 	seedToken(t, db, rawTarget, 10, "owner")
 	var tokTarget models.Token
-	if err := db.Where("prefix = ?", tokenPrefix(rawTarget)).First(&tokTarget).Error; err != nil {
-		t.Fatalf("find target token: %v", err)
-	}
+	must(t, db.Where("prefix = ?", tokenPrefix(rawTarget)).First(&tokTarget).Error)
 
 	rawAdminTarget := "oct_admintarget000000000000000001"
 	seedToken(t, db, rawAdminTarget, 11, "admin")
 	var tokAdminTarget models.Token
-	if err := db.Where("prefix = ?", tokenPrefix(rawAdminTarget)).First(&tokAdminTarget).Error; err != nil {
-		t.Fatalf("find admin target token: %v", err)
-	}
+	must(t, db.Where("prefix = ?", tokenPrefix(rawAdminTarget)).First(&tokAdminTarget).Error)
 
 	putJSON := func(rawToken, path string, body any) *httptest.ResponseRecorder {
 		b, _ := json.Marshal(body)
@@ -47,8 +43,7 @@ func TestTokenUpdate(t *testing.T) {
 		if rawToken != "" {
 			req.Header.Set("Authorization", "Bearer "+rawToken)
 		}
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
+		rec := serve(srv, req)
 		return rec
 	}
 
@@ -59,9 +54,7 @@ func TestTokenUpdate(t *testing.T) {
 			"name": name,
 			"note": note,
 		})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("got code %d, want 200; body=%s", rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		var updated models.Token
 		db.First(&updated, tokAdminTarget.ID)
 		if updated.Name != name || updated.Note != note {
@@ -74,9 +67,7 @@ func TestTokenUpdate(t *testing.T) {
 		rec := putJSON(rawOwner, "/api/tokens/"+testIDStr(tokTarget.ID), map[string]any{
 			"role": role,
 		})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("got code %d, want 200; body=%s", rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		var updated models.Token
 		db.First(&updated, tokTarget.ID)
 		if updated.Role != "member" {
@@ -146,9 +137,7 @@ func TestTokenUpdate(t *testing.T) {
 		recPos := putJSON(rawAdmin, "/api/tokens/"+testIDStr(tokAdminTarget.ID), map[string]any{
 			"expiresInDays": 10,
 		})
-		if recPos.Code != http.StatusOK {
-			t.Fatalf("positive expiresInDays: got code %d, want 200; body=%s", recPos.Code, recPos.Body.String())
-		}
+		requireStatus(t, recPos, http.StatusOK)
 		var updated models.Token
 		db.First(&updated, tokAdminTarget.ID)
 		if updated.ExpiresAt == nil || !updated.ExpiresAt.After(time.Now()) {
@@ -158,9 +147,7 @@ func TestTokenUpdate(t *testing.T) {
 		recZero := putJSON(rawAdmin, "/api/tokens/"+testIDStr(tokAdminTarget.ID), map[string]any{
 			"expiresInDays": 0,
 		})
-		if recZero.Code != http.StatusOK {
-			t.Fatalf("zero expiresInDays: got code %d, want 200; body=%s", recZero.Code, recZero.Body.String())
-		}
+		requireStatus(t, recZero, http.StatusOK)
 		updated = models.Token{}
 		db.First(&updated, tokAdminTarget.ID)
 		if updated.ExpiresAt != nil {
@@ -172,9 +159,7 @@ func TestTokenUpdate(t *testing.T) {
 		rec := putJSON(rawAdmin, "/api/tokens/"+testIDStr(tokAdminTarget.ID), map[string]any{
 			"name": "check-security",
 		})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("got code %d, want 200", rec.Code)
-		}
+		requireStatus(t, rec, http.StatusOK)
 		var resp map[string]any
 		json.Unmarshal(rec.Body.Bytes(), &resp)
 		if _, ok := resp["token"]; ok {
@@ -192,22 +177,18 @@ func TestTokenUpdate(t *testing.T) {
 		recUpdate := putJSON(rawOwner, "/api/tokens/"+testIDStr(tokTarget.ID), map[string]any{
 			"role": "member",
 		})
-		if recUpdate.Code != http.StatusOK {
-			t.Fatalf("failed to update token role: %d, body=%s", recUpdate.Code, recUpdate.Body.String())
-		}
+		requireStatus(t, recUpdate, http.StatusOK)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/overview", nil)
 		req.Header.Set("Authorization", "Bearer "+rawTarget)
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
+		rec := serve(srv, req)
 		if rec.Code != http.StatusOK {
 			t.Errorf("original raw token request failed with status %d (body=%s)", rec.Code, rec.Body.String())
 		}
 
 		reqAdmin := httptest.NewRequest(http.MethodGet, "/api/webhooks", nil)
 		reqAdmin.Header.Set("Authorization", "Bearer "+rawTarget)
-		recAdmin := httptest.NewRecorder()
-		srv.ServeHTTP(recAdmin, reqAdmin)
+		recAdmin := serve(srv, reqAdmin)
 		if recAdmin.Code != http.StatusForbidden {
 			t.Errorf("narrowed token got status %d on admin route, want 403", recAdmin.Code)
 		}

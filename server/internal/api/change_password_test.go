@@ -16,13 +16,9 @@ func registerUser(t *testing.T, srv http.Handler, db *gorm.DB, email, password s
 	disableEmailVerification(t, db)
 	enableMail(t, db)
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"`+email+`","password":"`+password+`"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register %s: got %d (%s)", email, rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "POST", "/api/auth/login", nil, `{"email":"`+email+`","password":"`+password+`"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("login %s: got %d (%s)", email, rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	return rec.Result().Cookies()
 }
 
@@ -31,15 +27,11 @@ func TestChangePasswordReplacesHashAndKeepsCallerSignedIn(t *testing.T) {
 	cookies := registerUser(t, srv, db, "owner@example.com", "originalpw1")
 
 	var before models.User
-	if err := db.Where("email = ?", "owner@example.com").First(&before).Error; err != nil {
-		t.Fatalf("user not created: %v", err)
-	}
+	must(t, db.Where("email = ?", "owner@example.com").First(&before).Error)
 
 	rec := do(srv, "POST", "/api/auth/password", cookies,
 		`{"currentPassword":"originalpw1","newPassword":"replacementpw2"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("change password: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var after models.User
 	db.First(&after, before.ID)
@@ -76,11 +68,8 @@ func doUA(srv http.Handler, method, path string, cookies []*http.Cookie, body, u
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("User-Agent", ua)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, cookies)
+	rec := serve(srv, req)
 	return rec
 }
 
@@ -93,21 +82,15 @@ func TestChangePasswordRevokesOtherSessionsOnly(t *testing.T) {
 	enableMail(t, db)
 	rec := doUA(srv, "POST", "/api/auth/register", nil,
 		`{"email":"owner@example.com","password":"originalpw1"}`, agentA)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = doUA(srv, "POST", "/api/auth/login", nil,
 		`{"email":"owner@example.com","password":"originalpw1"}`, agentA)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("login: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	first := rec.Result().Cookies()
 
 	rec = doUA(srv, "POST", "/api/auth/login", nil,
 		`{"email":"owner@example.com","password":"originalpw1"}`, agentB)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("second login: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	second := rec.Result().Cookies()
 	if rec := doUA(srv, "GET", "/api/auth/me", second, "", agentB); rec.Code != http.StatusOK {
 		t.Fatalf("second session should work before the change: got %d", rec.Code)
@@ -152,9 +135,7 @@ func TestChangePasswordRejectsBadInput(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := do(srv, "POST", "/api/auth/password", cookies, tc.body)
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("got %d (%s), want 400", rec.Code, rec.Body.String())
-			}
+			requireStatus(t, rec, http.StatusBadRequest)
 			var after models.User
 			db.First(&after, before.ID)
 			if after.PasswordHash != before.PasswordHash {
@@ -168,9 +149,7 @@ func TestChangePasswordRequiresASession(t *testing.T) {
 	srv, _ := newTestHandler(t)
 	rec := do(srv, "POST", "/api/auth/password", nil,
 		`{"currentPassword":"originalpw1","newPassword":"replacementpw2"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated change: got %d (%s), want 401", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }
 
 func TestChangePasswordRefusesAccountWithNoStoredPassword(t *testing.T) {
@@ -179,9 +158,7 @@ func TestChangePasswordRefusesAccountWithNoStoredPassword(t *testing.T) {
 
 	rec := do(srv, "POST", "/api/auth/password", cookies,
 		`{"currentPassword":"pw","newPassword":"replacementpw2"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("bootstrap admin change: got %d (%s), want 400", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	var admin models.User
 	if err := db.Where("password_hash = ?", "").First(&admin).Error; err != nil {
@@ -202,9 +179,7 @@ func TestChangePasswordInvalidatesAnOutstandingResetToken(t *testing.T) {
 	}
 
 	var issued models.User
-	if err := db.Where("email = ?", "target@example.com").First(&issued).Error; err != nil {
-		t.Fatalf("user missing: %v", err)
-	}
+	must(t, db.Where("email = ?", "target@example.com").First(&issued).Error)
 	if issued.ResetTokenHash == "" {
 		t.Fatal("no reset token was issued — this test would pass without proving anything")
 	}

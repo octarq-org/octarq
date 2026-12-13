@@ -32,11 +32,8 @@ func orgSlugFixture(t *testing.T) (*gorm.DB, func(method, path string, cookies [
 		} else {
 			req = httptest.NewRequest(method, path, nil)
 		}
-		for _, c := range cookies {
-			req.AddCookie(c)
-		}
-		rec := httptest.NewRecorder()
-		srv.ServeHTTP(rec, req)
+		addCookies(req, cookies)
+		rec := serve(srv, req)
 		return rec
 	}
 	return db, do, sessionCookies(t, 1, 1), sessionCookies(t, 2, 1), sessionCookies(t, 3, 1)
@@ -107,13 +104,9 @@ func TestOrgSlugRead(t *testing.T) {
 	_, do, owner, _, member := orgSlugFixture(t)
 
 	rec := do("GET", "/api/org/slug", owner, "")
-	if rec.Code != 200 {
-		t.Fatalf("GET /api/org/slug = %d", rec.Code)
-	}
+	requireStatus(t, rec, 200)
 	var view OrgSlugView
-	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &view))
 	if view.Slug != "owner-example-com" {
 		t.Fatalf("view = %+v, want the workspace's own slug", view)
 	}
@@ -135,9 +128,7 @@ func TestUpdateOrgSlugRetiredHistory(t *testing.T) {
 	}
 
 	var history models.OrgSlugHistory
-	if err := db.Where("slug = ?", "owner-example-com").First(&history).Error; err != nil {
-		t.Fatalf("expected history record for owner-example-com, got err: %v", err)
-	}
+	must(t, db.Where("slug = ?", "owner-example-com").First(&history).Error)
 	if history.OrgID != 1 {
 		t.Fatalf("history.OrgID = %d, want 1", history.OrgID)
 	}
@@ -157,9 +148,7 @@ func TestUpdateOrgSlugRetiredHistory(t *testing.T) {
 	}
 
 	var history2 models.OrgSlugHistory
-	if err := db.Where("slug = ?", "acme-inc").First(&history2).Error; err != nil {
-		t.Fatalf("expected history record for acme-inc, got err: %v", err)
-	}
+	must(t, db.Where("slug = ?", "acme-inc").First(&history2).Error)
 	if history2.OrgID != 1 {
 		t.Fatalf("history.OrgID = %d for acme-inc, want 1", history2.OrgID)
 	}

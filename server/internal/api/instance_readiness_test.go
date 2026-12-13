@@ -22,9 +22,7 @@ func getReadiness(t *testing.T, srv http.Handler, cookies []*http.Cookie) (int, 
 	rec := do(srv, "GET", "/api/instance/readiness", cookies, "")
 	var checks []readinessCheckWire
 	if rec.Code == http.StatusOK {
-		if err := json.Unmarshal(rec.Body.Bytes(), &checks); err != nil {
-			t.Fatalf("decode readiness response: %v (%s)", err, rec.Body.String())
-		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &checks))
 	}
 	return rec.Code, checks
 }
@@ -135,15 +133,11 @@ func TestMeReportsIsInstanceAdmin(t *testing.T) {
 	srv, db := newTestHandler(t)
 
 	rec := do(srv, "GET", "/api/auth/me", loginCookies(t, srv), "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("me as admin: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var adminMe struct {
 		IsInstanceAdmin bool `json:"isInstanceAdmin"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &adminMe); err != nil {
-		t.Fatalf("decode me: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &adminMe))
 	if !adminMe.IsInstanceAdmin {
 		t.Fatal("me as admin: isInstanceAdmin = false, want true")
 	}
@@ -151,15 +145,11 @@ func TestMeReportsIsInstanceAdmin(t *testing.T) {
 	const org = uint(101)
 	memberUID := seedOrgMember(t, db, org, "member@x.com", "member")
 	rec = do(srv, "GET", "/api/auth/me", sessionCookies(t, memberUID, org), "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("me as member: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var memberMe struct {
 		IsInstanceAdmin bool `json:"isInstanceAdmin"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &memberMe); err != nil {
-		t.Fatalf("decode me: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &memberMe))
 	if memberMe.IsInstanceAdmin {
 		t.Fatal("me as member: isInstanceAdmin = true, want false")
 	}

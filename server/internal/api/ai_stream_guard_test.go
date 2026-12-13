@@ -102,15 +102,9 @@ func TestAIChatStream_ReadOnlyGuard_BlocksNonGet(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"create a link"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	if postExecuted {
 		t.Fatalf("POST endpoint was executed but should have been blocked by readOnlyGuard")
@@ -131,9 +125,7 @@ func TestAIChatStream_ReadOnlyGuard_AllowsPostWithReadRisk(t *testing.T) {
 	}
 
 	guard := newReadOnlyGuard(src)
-	if err := guard.Allow(context.Background(), 1, "query_tenant_sql", "{}"); err != nil {
-		t.Fatalf("expected POST tool with RiskLevelRead to be allowed, got: %v", err)
-	}
+	must(t, guard.Allow(context.Background(), 1, "query_tenant_sql", "{}"))
 	if !readOnlyTool(harness.ToolDescriptor{Name: "query_tenant_sql", Method: "POST", Risk: plugin.RiskLevelRead}) {
 		t.Fatal("readOnlyTool rejected POST tool with RiskLevelRead")
 	}
@@ -169,15 +161,9 @@ func TestAIChatStream_ReadOnlyGuard_HaltsOnApprovalRequired(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"read sensitive data"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 
 	if executed {
 		t.Fatalf("approval required endpoint was executed but should have been vetoed")
@@ -219,12 +205,8 @@ func TestAIChatStream_AuditRecordsTheStepOutcome(t *testing.T) {
 	body := `{"messages":[{"role":"user","content":"create a link"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/stream", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-
-	srv.ServeHTTP(rec, req)
+	addCookies(req, sessionCookies(t, 1, 1))
+	serve(srv, req)
 
 	var log models.AuditLog
 	deadline := time.Now().Add(3 * time.Second)
@@ -239,9 +221,7 @@ func TestAIChatStream_AuditRecordsTheStepOutcome(t *testing.T) {
 	}
 
 	var meta map[string]any
-	if err := json.Unmarshal([]byte(log.Meta), &meta); err != nil {
-		t.Fatalf("audit meta is not JSON: %v (%s)", err, log.Meta)
-	}
+	must(t, json.Unmarshal([]byte(log.Meta), &meta))
 	steps, ok := meta["steps"].([]any)
 	if !ok || len(steps) == 0 {
 		t.Fatalf("audit meta carries no step: %s", log.Meta)

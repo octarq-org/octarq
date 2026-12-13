@@ -196,9 +196,7 @@ func TestCoreIsStickyAcrossFeatureHalves(t *testing.T) {
 			Core    bool   `json:"core"`
 		} `json:"plugins"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode plugins: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	feats := body.Plugins
 	found := false
 	for _, f := range feats {
@@ -225,18 +223,14 @@ func TestCoreIsStickyAcrossFeatureHalves(t *testing.T) {
 func pluginEnabled(t *testing.T, srv http.Handler, cookies []*http.Cookie, name string) bool {
 	t.Helper()
 	rec := do(srv, "GET", "/api/plugins", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list plugins: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var body struct {
 		Plugins []struct {
 			Key     string `json:"key"`
 			Enabled bool   `json:"enabled"`
 		} `json:"plugins"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode plugins: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	list := body.Plugins
 	for _, p := range list {
 		if p.Key == name {
@@ -253,9 +247,7 @@ func menuHasPath(t *testing.T, srv http.Handler, cookies []*http.Cookie, path st
 	var menus []struct {
 		Path string `json:"path"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &menus); err != nil {
-		t.Fatalf("decode menus: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &menus))
 	for _, m := range menus {
 		if m.Path == path {
 			return true
@@ -268,12 +260,9 @@ func TestPluginToggleSchemaNameNotLogout(t *testing.T) {
 	_, srv, _ := newTestHandlerWithInstance(t)
 
 	req := httptest.NewRequest("GET", "/openapi.json", nil)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 
-	if rec.Code != 200 {
-		t.Fatalf("openapi.json returned %d", rec.Code)
-	}
+	requireStatus(t, rec, 200)
 
 	var doc struct {
 		Paths map[string]struct {
@@ -288,9 +277,7 @@ func TestPluginToggleSchemaNameNotLogout(t *testing.T) {
 			} `json:"put"`
 		} `json:"paths"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
-		t.Fatalf("parse openapi: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &doc))
 
 	var raw struct {
 		Paths map[string]struct {

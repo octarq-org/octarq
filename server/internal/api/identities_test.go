@@ -17,23 +17,15 @@ func TestListIdentities(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	var user models.User
-	if err := db.Where("email = ?", "admin").First(&user).Error; err != nil {
-		t.Fatalf("find admin user: %v", err)
-	}
+	must(t, db.Where("email = ?", "admin").First(&user).Error)
 
 	rec := do(srv, "GET", "/api/account/identities", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated list identities: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/account/identities", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list identities: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var emptyList []IdentityRow
-	if err := json.Unmarshal(rec.Body.Bytes(), &emptyList); err != nil {
-		t.Fatalf("unmarshal empty list: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &emptyList))
 	if len(emptyList) != 0 {
 		t.Fatalf("got %d identities, want 0", len(emptyList))
 	}
@@ -57,9 +49,7 @@ func TestListIdentities(t *testing.T) {
 	otherUser := models.User{
 		Email: "other@example.com",
 	}
-	if err := db.Create(&otherUser).Error; err != nil {
-		t.Fatalf("create other user: %v", err)
-	}
+	must(t, db.Create(&otherUser).Error)
 	idOther := models.UserIdentity{
 		UserID:    otherUser.ID,
 		Provider:  "github",
@@ -68,24 +58,14 @@ func TestListIdentities(t *testing.T) {
 		Email:     "other@github.com",
 		CreatedAt: time.Now(),
 	}
-	if err := db.Create(&id1).Error; err != nil {
-		t.Fatalf("create id1: %v", err)
-	}
-	if err := db.Create(&id2).Error; err != nil {
-		t.Fatalf("create id2: %v", err)
-	}
-	if err := db.Create(&idOther).Error; err != nil {
-		t.Fatalf("create idOther: %v", err)
-	}
+	must(t, db.Create(&id1).Error)
+	must(t, db.Create(&id2).Error)
+	must(t, db.Create(&idOther).Error)
 
 	rec = do(srv, "GET", "/api/account/identities", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list identities with rows: got %d, want 200", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var list []IdentityRow
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
-		t.Fatalf("unmarshal list: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &list))
 	if len(list) != 2 {
 		t.Fatalf("got %d identities, want 2", len(list))
 	}
@@ -102,9 +82,7 @@ func TestUnlinkIdentity(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	var user models.User
-	if err := db.Where("email = ?", "admin").First(&user).Error; err != nil {
-		t.Fatalf("find admin user: %v", err)
-	}
+	must(t, db.Where("email = ?", "admin").First(&user).Error)
 
 	id1 := models.UserIdentity{
 		UserID:   user.ID,
@@ -113,26 +91,18 @@ func TestUnlinkIdentity(t *testing.T) {
 		Subject:  "gh-12345",
 		Email:    "admin@github.com",
 	}
-	if err := db.Create(&id1).Error; err != nil {
-		t.Fatalf("create id1: %v", err)
-	}
+	must(t, db.Create(&id1).Error)
 
 	rec := do(srv, "DELETE", fmt.Sprintf("/api/account/identities/%d", id1.ID), nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated unlink: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "DELETE", "/api/account/identities/999999", cookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("non-existent unlink: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	otherUser := models.User{
 		Email: "other2@example.com",
 	}
-	if err := db.Create(&otherUser).Error; err != nil {
-		t.Fatalf("create other user: %v", err)
-	}
+	must(t, db.Create(&otherUser).Error)
 	idOther := models.UserIdentity{
 		UserID:   otherUser.ID,
 		Provider: "github",
@@ -140,21 +110,15 @@ func TestUnlinkIdentity(t *testing.T) {
 		Subject:  "gh-88888",
 		Email:    "other2@github.com",
 	}
-	if err := db.Create(&idOther).Error; err != nil {
-		t.Fatalf("create idOther: %v", err)
-	}
+	must(t, db.Create(&idOther).Error)
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/account/identities/%d", idOther.ID), cookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("cross-user unlink: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	ssoUser := models.User{
 		Email:        "sso@example.com",
 		PasswordHash: "",
 	}
-	if err := db.Create(&ssoUser).Error; err != nil {
-		t.Fatalf("create ssoUser: %v", err)
-	}
+	must(t, db.Create(&ssoUser).Error)
 	ssoId1 := models.UserIdentity{
 		UserID:   ssoUser.ID,
 		Provider: "google",
@@ -162,15 +126,11 @@ func TestUnlinkIdentity(t *testing.T) {
 		Subject:  "google-sso-1",
 		Email:    "sso@example.com",
 	}
-	if err := db.Create(&ssoId1).Error; err != nil {
-		t.Fatalf("create ssoId1: %v", err)
-	}
+	must(t, db.Create(&ssoId1).Error)
 
 	ssoCookies := sessionCookies(t, ssoUser.ID, 1)
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/account/identities/%d", ssoId1.ID), ssoCookies, "")
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("passwordless user unlinking last identity: got %d, want 409 (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusConflict)
 
 	ssoId2 := models.UserIdentity{
 		UserID:   ssoUser.ID,
@@ -179,13 +139,9 @@ func TestUnlinkIdentity(t *testing.T) {
 		Subject:  "github-sso-2",
 		Email:    "sso@example.com",
 	}
-	if err := db.Create(&ssoId2).Error; err != nil {
-		t.Fatalf("create ssoId2: %v", err)
-	}
+	must(t, db.Create(&ssoId2).Error)
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/account/identities/%d", ssoId2.ID), ssoCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("passwordless user with 2 identities unlinking one: got %d, want 200 (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var count int64
 	db.Model(&models.UserIdentity{}).Where("id = ?", ssoId2.ID).Count(&count)
 	if count != 0 {
@@ -195,9 +151,7 @@ func TestUnlinkIdentity(t *testing.T) {
 	hash, _ := bcrypt.GenerateFromPassword([]byte("somepass"), bcrypt.MinCost)
 	db.Model(&user).Update("password_hash", string(hash))
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/account/identities/%d", id1.ID), cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("password user unlinking identity: got %d, want 200 (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	db.Model(&models.UserIdentity{}).Where("id = ?", id1.ID).Count(&count)
 	if count != 0 {
 		t.Fatalf("id1 still exists in db after unlink")

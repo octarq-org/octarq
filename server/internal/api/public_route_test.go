@@ -40,13 +40,9 @@ func TestPublicMetadataBypassesAuth(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/test/public", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("public route: want 200, got %d (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/test/protected", nil))
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("protected route: want 401, got %d (body %s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 }

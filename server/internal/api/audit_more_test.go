@@ -21,19 +21,13 @@ func TestAuditLogsMore(t *testing.T) {
 	db.Create(&models.AuditLog{OrgID: 1, Action: "member.role", TargetType: "user", TargetID: 20})
 
 	rec := do(srv, "GET", "/api/audit", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth audit: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/audit", memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member audit: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "GET", "/api/audit?action=link.create&targetType=link&limit=10&offset=0", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin audit filtered: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	h, _, _ := newTestHandlerRaw(t)
 	ctx := context.Background()

@@ -65,8 +65,7 @@ func TestRecoveryMore(t *testing.T) {
 	}
 
 	req := httptest.NewRequest("GET", "/api/auth/verify-email?token=", nil)
-	rec2 := httptest.NewRecorder()
-	srv.ServeHTTP(rec2, req)
+	rec2 := serve(srv, req)
 	if rec2.Code != http.StatusFound || !strings.Contains(rec2.Header().Get("Location"), "invalid_token") {
 		t.Errorf("verifyEmail empty token: got %d (%s)", rec2.Code, rec2.Header().Get("Location"))
 	}

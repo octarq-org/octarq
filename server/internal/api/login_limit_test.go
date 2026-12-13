@@ -22,9 +22,7 @@ func TestLoginLimitersTakeTheConfiguredBudget(t *testing.T) {
 	}
 	gdb := newTestDB(t)
 	cipher := crypto.New(cfg.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{gdb}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{gdb}))
 	authMgr := auth.New(cfg, cipher).WithDB(gdb)
 	geoResolver, _ := geo.Open("")
 	handler := New(cfg, gdb, cipher, authMgr, geoResolver, testQueue())

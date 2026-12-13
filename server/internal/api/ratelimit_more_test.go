@@ -97,19 +97,13 @@ func TestTokensCRUDMore(t *testing.T) {
 	cookies := loginCookies(t, srv)
 
 	rec := do(srv, "GET", "/api/tokens", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth list tokens: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/tokens", cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("auth list tokens: got %d", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "POST", "/api/tokens", cookies, `{"name":""}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("create token empty name: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "POST", "/api/tokens", cookies, `{"name":"CLI Token","role":"admin","expiresInDays":30}`)
 	if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
@@ -126,38 +120,26 @@ func TestTokensCRUDMore(t *testing.T) {
 	}
 
 	rec = do(srv, "PUT", fmt.Sprintf("/api/tokens/%d", created.ID), cookies, `{"name":"Renamed CLI Token","note":"updated note"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("update token: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/tokens/%d", created.ID), cookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("delete token: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "DELETE", fmt.Sprintf("/api/tokens/%d", created.ID), cookies, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("delete nonexistent token: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	rec = do(srv, "POST", "/api/tokens", cookies, `{"name":"T","expiresInDays":-5}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("negative expiresInDays: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	rec = do(srv, "POST", "/api/tokens", cookies, `{"name":"T","role":"superadmin"}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("invalid role token: got %d, want 400", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusBadRequest)
 
 	memUser := models.User{Email: "tokenmember@example.com"}
 	db.Create(&memUser)
 	db.Create(&models.OrgMember{OrgID: 1, UserID: memUser.ID, Role: "member"})
 	memCookies := sessionCookies(t, memUser.ID, 1)
 	rec = do(srv, "POST", "/api/tokens", memCookies, `{"name":"T","role":"owner"}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member mint owner token: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	if !validTokenRole("member") || !validTokenRole("admin") || !validTokenRole("owner") {
 		t.Error("expected validTokenRole to return true for standard roles")

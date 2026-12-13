@@ -15,9 +15,7 @@ func TestOrgIsolation_NotificationChannels(t *testing.T) {
 
 	rec := do(srv, http.MethodPost, "/api/notification-channels", org1,
 		`{"name":"chan-org1","type":"telegram","config":"{}"}`)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create channel: got %d — %s", rec.Code, rec.Body)
-	}
+	requireStatus(t, rec, http.StatusCreated)
 	var ch struct {
 		ID uint `json:"id"`
 	}
@@ -42,9 +40,7 @@ func TestOrgIsolation_Webhooks(t *testing.T) {
 
 	rec := do(srv, http.MethodPost, "/api/webhooks", org1,
 		`{"name":"hook-org1","url":"https://example.com/org1"}`)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create webhook: got %d — %s", rec.Code, rec.Body)
-	}
+	requireStatus(t, rec, http.StatusCreated)
 	var wh struct {
 		ID uint `json:"id"`
 	}

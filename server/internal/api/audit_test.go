@@ -24,21 +24,15 @@ func TestAuditLogs(t *testing.T) {
 	}
 
 	for _, l := range logs {
-		if err := db.Create(&l).Error; err != nil {
-			t.Fatalf("failed to create seed log: %v", err)
-		}
+		must(t, db.Create(&l).Error)
 	}
 
 	t.Run("Pagination - Limit", func(t *testing.T) {
 		rec := do(srv, "GET", "/api/audit?limit=2", adminCookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("limit 2: got %d", rec.Code)
-		}
+		requireStatus(t, rec, http.StatusOK)
 
 		var logs []models.AuditLog
-		if err := json.Unmarshal(rec.Body.Bytes(), &logs); err != nil {
-			t.Fatalf("failed to unmarshal: %v (body: %s)", err, rec.Body.String())
-		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &logs))
 		if len(logs) != 2 {
 			t.Fatalf("expected 2 logs, got %d", len(logs))
 		}
@@ -49,9 +43,7 @@ func TestAuditLogs(t *testing.T) {
 
 	t.Run("Pagination - Offset", func(t *testing.T) {
 		rec := do(srv, "GET", "/api/audit?limit=2&offset=2", adminCookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("offset 2: got %d", rec.Code)
-		}
+		requireStatus(t, rec, http.StatusOK)
 
 		var logs []models.AuditLog
 		if err := json.Unmarshal(rec.Body.Bytes(), &logs); err != nil {
@@ -64,9 +56,7 @@ func TestAuditLogs(t *testing.T) {
 
 	t.Run("Filter - Action", func(t *testing.T) {
 		rec := do(srv, "GET", "/api/audit?action=member.role", adminCookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("action filter: got %d", rec.Code)
-		}
+		requireStatus(t, rec, http.StatusOK)
 
 		var logs []models.AuditLog
 		if err := json.Unmarshal(rec.Body.Bytes(), &logs); err != nil {
@@ -82,9 +72,7 @@ func TestAuditLogs(t *testing.T) {
 
 	t.Run("Filter - TargetType", func(t *testing.T) {
 		rec := do(srv, "GET", "/api/audit?targetType=link", adminCookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("targetType filter: got %d", rec.Code)
-		}
+		requireStatus(t, rec, http.StatusOK)
 
 		var logs []models.AuditLog
 		if err := json.Unmarshal(rec.Body.Bytes(), &logs); err != nil {
@@ -102,9 +90,7 @@ func TestAuditLogs(t *testing.T) {
 
 	t.Run("Filter - Both Action and TargetType", func(t *testing.T) {
 		rec := do(srv, "GET", "/api/audit?action=link.create&targetType=link", adminCookies, "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("action and targetType filter: got %d", rec.Code)
-		}
+		requireStatus(t, rec, http.StatusOK)
 
 		var logs []models.AuditLog
 		if err := json.Unmarshal(rec.Body.Bytes(), &logs); err != nil {

@@ -19,9 +19,7 @@ func newAITestHandler(t *testing.T) http.Handler {
 	db := newTestDB(t)
 	cfg := &config.Config{AdminUser: "admin", AdminPassword: "pw", SecretKey: "secret"}
 	cipher := crypto.New(cfg.SecretKey)
-	if err := cipher.EnableEnvelope(apiEnvStore{db}); err != nil {
-		t.Fatalf("EnableEnvelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{db}))
 	authMgr := auth.New(cfg, cipher).WithDB(db)
 	g, _ := geo.Open("")
 	h := New(cfg, db, cipher, authMgr, g, testQueue())
@@ -31,21 +29,14 @@ func newAITestHandler(t *testing.T) http.Handler {
 func TestAIStatusUnconfigured(t *testing.T) {
 	srv := newAITestHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/ai/assist/status", nil)
-	for _, c := range sessionCookies(t, 1, 1) {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	addCookies(req, sessionCookies(t, 1, 1))
+	rec := serve(srv, req)
+	requireStatus(t, rec, http.StatusOK)
 	var st struct {
 		Configured bool   `json:"configured"`
 		Provider   string `json:"provider"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &st))
 	if st.Configured {
 		t.Skip("OCTARQ_LLM_*/ANTHROPIC_API_KEY set in this environment")
 	}

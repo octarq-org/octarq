@@ -49,24 +49,16 @@ func TestPluginsMore(t *testing.T) {
 	memberCookies := sessionCookies(t, memberUser.ID, 1)
 
 	rec := do(srv, "GET", "/api/instance/plugins", nil, "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauth list instance plugins: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	rec = do(srv, "GET", "/api/instance/plugins", memberCookies, "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("member list instance plugins: got %d, want 403", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusForbidden)
 
 	rec = do(srv, "GET", "/api/instance/plugins", adminCookies, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin list instance plugins: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "PUT", "/api/plugins/nonexistent-feature", adminCookies, `{"enabled":true}`)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("update unknown plugin: got %d, want 404", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusNotFound)
 
 	depErr := &dependencyConflictError{
 		Feature:    "dns",
@@ -85,23 +77,15 @@ func TestPluginsMore(t *testing.T) {
 
 	h.plugins = []plugin.Plugin{depPluginA{}, depPluginB{}}
 	rec = do(srv, "PUT", "/api/plugins/pluginA", adminCookies, `{"enabled":false}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("expected 409 conflict when disabling plugin with enabled dependents, got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusConflict)
 
 	rec = do(srv, "PUT", "/api/plugins/pluginB", adminCookies, `{"enabled":false}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("disable pluginB: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "PUT", "/api/plugins/pluginA", adminCookies, `{"enabled":false}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("disable pluginA: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	rec = do(srv, "PUT", "/api/plugins/pluginB", adminCookies, `{"enabled":true}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("cascade enable pluginB: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	ctx := context.Background()
 	if _, err := h.listPlugins(ctx, &ListPluginsInput{Ctx: nil}); err == nil {

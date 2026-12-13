@@ -47,11 +47,8 @@ func do(srv http.Handler, method, path string, cookies []*http.Cookie, body stri
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, cookies)
+	rec := serve(srv, req)
 	return rec
 }
 
@@ -76,9 +73,7 @@ func TestOrgIsolation_Tokens(t *testing.T) {
 	org2 := sessionCookies(t, 2, 2)
 
 	rec := do(srv, http.MethodPost, "/api/tokens", org1, `{"name":"org1tok"}`)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create token: got %d — %s", rec.Code, rec.Body)
-	}
+	requireStatus(t, rec, http.StatusCreated)
 	var tok struct {
 		ID    uint   `json:"id"`
 		Token string `json:"token"`
@@ -118,8 +113,7 @@ func TestBearerTokenOrgIsolation(t *testing.T) {
 
 	req1 := httptest.NewRequest(http.MethodGet, "/api/tokens", nil)
 	req1.Header.Set("Authorization", "Bearer "+rawTok1)
-	rec1 := httptest.NewRecorder()
-	srv.ServeHTTP(rec1, req1)
+	rec1 := serve(srv, req1)
 
 	body1 := rec1.Body.String()
 	if !strings.Contains(body1, "bearer-test-1") {
@@ -131,8 +125,7 @@ func TestBearerTokenOrgIsolation(t *testing.T) {
 
 	req2 := httptest.NewRequest(http.MethodGet, "/api/tokens", nil)
 	req2.Header.Set("Authorization", "Bearer "+rawTok2)
-	rec2 := httptest.NewRecorder()
-	srv.ServeHTTP(rec2, req2)
+	rec2 := serve(srv, req2)
 
 	body2 := rec2.Body.String()
 	if !strings.Contains(body2, "bearer-test-2") {
@@ -148,16 +141,11 @@ func TestMCPTokenZeroOrgRejected(t *testing.T) {
 
 	rawTok := "oct_zeroorgtoken000000000000000000000"
 	tok := models.Token{OrgID: 1, Name: "zero-org", Hash: models.HashToken(rawTok), Prefix: rawTok[:8]}
-	if err := db.Create(&tok).Error; err != nil {
-		t.Fatalf("create token: %v", err)
-	}
-	if err := db.Model(&models.Token{}).Where("id = ?", tok.ID).Update("owner_id", 0).Error; err != nil {
-		t.Fatalf("force owner_id 0: %v", err)
-	}
+	must(t, db.Create(&tok).Error)
+	must(t, db.Model(&models.Token{}).Where("id = ?", tok.ID).Update("owner_id", 0).Error)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/mcp/sse?token="+rawTok, nil)
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	rec := serve(srv, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("zero-org MCP token: got %d, want 401", rec.Code)
 	}
@@ -173,9 +161,7 @@ func TestSessionRevocation(t *testing.T) {
 	}
 
 	rec := do(srv, http.MethodGet, "/api/auth/sessions", org1, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("list sessions: got %d — %s", rec.Code, rec.Body)
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var sessions []struct {
 		ID uint `json:"id"`
 	}

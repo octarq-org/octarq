@@ -15,42 +15,28 @@ func TestAdminLoginDoesNotDuplicateOrg(t *testing.T) {
 	h, srv, db := newTestHandlerRaw(t)
 
 	admin := models.User{Email: "admin", PasswordHash: "", IsInstanceAdmin: true, EmailVerified: true}
-	if err := db.Create(&admin).Error; err != nil {
-		t.Fatalf("preset admin user: %v", err)
-	}
+	must(t, db.Create(&admin).Error)
 	org := models.Org{Name: "admin", Slug: "preset-admin-org", InboundToken: "t"}
-	if err := db.Create(&org).Error; err != nil {
-		t.Fatalf("preset org: %v", err)
-	}
-	if err := db.Create(&models.OrgMember{OrgID: org.ID, UserID: admin.ID, Role: "owner"}).Error; err != nil {
-		t.Fatalf("preset membership: %v", err)
-	}
+	must(t, db.Create(&org).Error)
+	must(t, db.Create(&models.OrgMember{OrgID: org.ID, UserID: admin.ID, Role: "owner"}).Error)
 
 	var lastRec *httptest.ResponseRecorder
 	for i := 1; i <= 2; i++ {
 		rec := do(srv, "POST", "/api/auth/login", nil, `{"email":"admin","password":"pw"}`)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("admin login #%d: got %d (%s)", i, rec.Code, rec.Body.String())
-		}
+		requireStatus(t, rec, http.StatusOK)
 		lastRec = rec
 	}
 
 	var orgCount, memberCount, personalCount int64
-	if err := db.Model(&models.Org{}).Count(&orgCount).Error; err != nil {
-		t.Fatalf("count orgs: %v", err)
-	}
+	must(t, db.Model(&models.Org{}).Count(&orgCount).Error)
 	if orgCount != 2 {
 		t.Fatalf("orgs after two admin logins: got %d, want 2 (one team org plus one personal org, minted once)", orgCount)
 	}
-	if err := db.Model(&models.Org{}).Where("kind = ?", models.OrgKindPersonal).Count(&personalCount).Error; err != nil {
-		t.Fatalf("count personal orgs: %v", err)
-	}
+	must(t, db.Model(&models.Org{}).Where("kind = ?", models.OrgKindPersonal).Count(&personalCount).Error)
 	if personalCount != 1 {
 		t.Fatalf("personal orgs after two admin logins: got %d, want 1", personalCount)
 	}
-	if err := db.Model(&models.OrgMember{}).Count(&memberCount).Error; err != nil {
-		t.Fatalf("count memberships: %v", err)
-	}
+	must(t, db.Model(&models.OrgMember{}).Count(&memberCount).Error)
 	if memberCount != 2 {
 		t.Fatalf("org_members after two admin logins: got %d, want 2", memberCount)
 	}
@@ -59,15 +45,11 @@ func TestAdminLoginDoesNotDuplicateOrg(t *testing.T) {
 	}
 
 	me := do(srv, "GET", "/api/auth/me", lastRec.Result().Cookies(), "")
-	if me.Code != http.StatusOK {
-		t.Fatalf("me after second login: got %d (%s)", me.Code, me.Body.String())
-	}
+	requireStatus(t, me, http.StatusOK)
 	var body struct {
 		OrgID uint `json:"orgId"`
 	}
-	if err := json.Unmarshal(me.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode me body: %v", err)
-	}
+	must(t, json.Unmarshal(me.Body.Bytes(), &body))
 	if body.OrgID != org.ID {
 		t.Fatalf("session org after second login: got %d, want %d", body.OrgID, org.ID)
 	}
@@ -77,18 +59,12 @@ func TestLoginAuditCarriesActorAndOrg(t *testing.T) {
 	_, srv, db := newTestHandlerRaw(t)
 
 	rec := do(srv, "POST", "/api/auth/login", nil, `{"email":"admin","password":"pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("admin login: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	var user models.User
-	if err := db.Where("email = ?", "admin").First(&user).Error; err != nil {
-		t.Fatalf("load admin user: %v", err)
-	}
+	must(t, db.Where("email = ?", "admin").First(&user).Error)
 	var member models.OrgMember
-	if err := db.Where("user_id = ?", user.ID).First(&member).Error; err != nil {
-		t.Fatalf("load admin membership: %v", err)
-	}
+	must(t, db.Where("user_id = ?", user.ID).First(&member).Error)
 
 	log := waitForAudit(t, db, "user.login")
 	if log.OrgID != member.OrgID {

@@ -27,12 +27,8 @@ func oauthTestEnv(t *testing.T, h *Handler, db *gorm.DB, email string) []*http.C
 
 	db.Where("key LIKE ?", "oauth.%").Delete(&models.Setting{})
 	db.Create(&models.Setting{Key: "oauth.google.client_id", Value: "google-id"})
-	if err := h.setInstanceSecret(context.Background(), vaultKeyGoogleClientSecret, "Google OAuth", "clientSecret", "google-secret", 1); err != nil {
-		t.Fatalf("set google secret: %v", err)
-	}
-	if err := db.Create(&models.OrgHost{OrgID: 1, Host: "acme.example", Source: "test"}).Error; err != nil {
-		t.Fatalf("seed host: %v", err)
-	}
+	must(t, h.setInstanceSecret(context.Background(), vaultKeyGoogleClientSecret, "Google OAuth", "clientSecret", "google-secret", 1))
+	must(t, db.Create(&models.OrgHost{OrgID: 1, Host: "acme.example", Source: "test"}).Error)
 
 	origTransport := http.DefaultTransport
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -52,9 +48,7 @@ func oauthTestEnv(t *testing.T, h *Handler, db *gorm.DB, email string) []*http.C
 	const gothSessionJSON = `{"AccessToken":"test-access-token","AuthURL":"https://accounts.google.com/o/oauth2/auth"}`
 	seedRec := httptest.NewRecorder()
 	seedReq := httptest.NewRequest(http.MethodGet, "/", nil)
-	if err := gothic.StoreInSession(gothName, gothSessionJSON, seedReq, seedRec); err != nil {
-		t.Fatalf("store goth session: %v", err)
-	}
+	must(t, gothic.StoreInSession(gothName, gothSessionJSON, seedReq, seedRec))
 	return seedRec.Result().Cookies()
 }
 
@@ -62,11 +56,8 @@ func oauthCallbackAs(t *testing.T, srv http.Handler, cookies []*http.Cookie) *ht
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/auth/callback/google", nil)
 	req.Host = "app.acme.example"
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	addCookies(req, cookies)
+	rec := serve(srv, req)
 	return rec
 }
 
@@ -94,18 +85,12 @@ func TestOAuthCallbackRequiresTwoFactorForTOTPUsers(t *testing.T) {
 	enableMail(t, db)
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"bob@example.com","password":"secret-pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	rec = do(srv, "POST", "/api/auth/login", nil, `{"email":"bob@example.com","password":"secret-pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("login: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	regCookies := rec.Result().Cookies()
 	rec = do(srv, "POST", "/api/auth/2fa/setup", regCookies, `{"password":"secret-pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("2fa setup: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var setup struct {
 		Secret string `json:"secret"`
 	}
@@ -114,15 +99,11 @@ func TestOAuthCallbackRequiresTwoFactorForTOTPUsers(t *testing.T) {
 	}
 	code, _ := totp.GenerateCode(setup.Secret, time.Now())
 	rec = do(srv, "POST", "/api/auth/2fa/enable", regCookies, `{"code":"`+code+`"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("2fa enable: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	cb := oauthCallbackAs(t, srv, oauthTestEnv(t, h, db, "bob@example.com"))
 
-	if cb.Code != http.StatusFound {
-		t.Fatalf("oauth callback: got %d (%s), want a redirect to the 2FA page", cb.Code, cb.Body.String())
-	}
+	requireStatus(t, cb, http.StatusFound)
 	loc := cb.Header().Get("Location")
 	if !strings.Contains(loc, "twofa=1") {
 		t.Fatalf("callback did not send the browser to the 2FA page: %q", loc)
@@ -143,9 +124,7 @@ func TestOAuthCallbackRequiresTwoFactorForTOTPUsers(t *testing.T) {
 	}
 
 	rec = do(srv, "POST", "/api/auth/2fa/verify", []*http.Cookie{challenge}, `{"code":"000000"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("challenge without code: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 	if sess := sessionCookie(rec.Result().Cookies()); sess != nil {
 		t.Fatal("challenge without code set a session cookie")
 	}
@@ -155,15 +134,11 @@ func TestOAuthCallbackRequiresTwoFactorForTOTPUsers(t *testing.T) {
 
 	code, _ = totp.GenerateCode(setup.Secret, time.Now())
 	rec = do(srv, "POST", "/api/auth/2fa/verify", nil, `{"code":"`+code+`"}`)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("verify without challenge cookie: got %d, want 401", rec.Code)
-	}
+	requireStatus(t, rec, http.StatusUnauthorized)
 
 	code, _ = totp.GenerateCode(setup.Secret, time.Now())
 	rec = do(srv, "POST", "/api/auth/2fa/verify", []*http.Cookie{challenge}, `{"code":"`+code+`"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("2fa verify via challenge: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	sess := sessionCookie(rec.Result().Cookies())
 	if sess == nil {
 		t.Fatal("2fa verify via challenge set no session cookie")
@@ -184,15 +159,11 @@ func TestOAuthCallbackWithoutTwoFactorStillSignsIn(t *testing.T) {
 	enableMail(t, db)
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"carol@example.com","password":"secret-pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 
 	cb := oauthCallbackAs(t, srv, oauthTestEnv(t, h, db, "carol@example.com"))
 
-	if cb.Code != http.StatusFound {
-		t.Fatalf("oauth callback: got %d (%s), want 302", cb.Code, cb.Body.String())
-	}
+	requireStatus(t, cb, http.StatusFound)
 	if loc := cb.Header().Get("Location"); strings.Contains(loc, "twofa=") {
 		t.Fatalf("non-TOTP user was sent to the 2FA page: %q", loc)
 	}

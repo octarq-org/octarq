@@ -100,9 +100,7 @@ func TestVerificationEmailDeliveredWithoutOrgMembership(t *testing.T) {
 	host, port, got := captureSMTP(t)
 
 	cipher := crypto.New("secret")
-	if err := cipher.EnableEnvelope(apiEnvStore{db}); err != nil {
-		t.Fatalf("enable envelope: %v", err)
-	}
+	must(t, cipher.EnableEnvelope(apiEnvStore{db}))
 	enc, err := cipher.Encrypt([]byte("pw"))
 	if err != nil {
 		t.Fatalf("encrypt sender pass: %v", err)
@@ -111,21 +109,13 @@ func TestVerificationEmailDeliveredWithoutOrgMembership(t *testing.T) {
 		OrgID: 1, Name: "relay", Host: host, Port: port,
 		User: "u", Pass: string(enc), FromEmail: "noreply@example.com",
 	}
-	if err := db.Create(&sender).Error; err != nil {
-		t.Fatalf("seed sender: %v", err)
-	}
-	if err := h.setSetting("mail_system_sender_id", strconv.FormatUint(uint64(sender.ID), 10)); err != nil {
-		t.Fatalf("set system sender: %v", err)
-	}
+	must(t, db.Create(&sender).Error)
+	must(t, h.setSetting("mail_system_sender_id", strconv.FormatUint(uint64(sender.ID), 10)))
 
 	rec := do(srv, "POST", "/api/auth/register", nil, `{"email":"fresh@user.com","password":"hunter2pw"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("register: got %d (%s)", rec.Code, rec.Body.String())
-	}
+	requireStatus(t, rec, http.StatusOK)
 	var body registerBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode register response: %v (%s)", err, rec.Body.String())
-	}
+	must(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	if !body.OK {
 		t.Fatalf("register did not report success (%s)", rec.Body.String())
 	}

@@ -39,9 +39,7 @@ func TestNotificationChannelConfigEncryptedInDB(t *testing.T) {
 	}
 
 	var storedCh models.NotificationChannel
-	if err := db.Where("owner_id = ? AND name = ?", orgID, "Custom Channel").First(&storedCh).Error; err != nil {
-		t.Fatalf("failed to find channel in DB: %v", err)
-	}
+	must(t, db.Where("owner_id = ? AND name = ?", orgID, "Custom Channel").First(&storedCh).Error)
 	if strings.Contains(storedCh.Config, "my-super-secret-token") {
 		t.Fatalf("DB config column stored raw secret instead of moving it to Vault!")
 	}
@@ -62,13 +60,9 @@ func TestNotificationChannelConfigEncryptedInDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveChannelConfigJSON failed: %v", err)
 	}
-	if err := router.SendDirect(context.Background(), "custom", resolvedJSON, "hello test"); err != nil {
-		t.Fatalf("SendDirect failed: %v", err)
-	}
+	must(t, router.SendDirect(context.Background(), "custom", resolvedJSON, "hello test"))
 	var gotMap, wantMap map[string]any
-	if err := json.Unmarshal([]byte(receivedConfig), &gotMap); err != nil {
-		t.Fatalf("unmarshal receivedConfig: %v", err)
-	}
+	must(t, json.Unmarshal([]byte(receivedConfig), &gotMap))
 	_ = json.Unmarshal([]byte(plaintextConfig), &wantMap)
 	if gotMap["token"] != wantMap["token"] || gotMap["endpoint"] != wantMap["endpoint"] {
 		t.Errorf("expected resolved config %v, got %v", wantMap, gotMap)
