@@ -13,7 +13,6 @@ var archPathRe = regexp.MustCompile(`(?s)ARCH_PATH\s*=\s*\n?\s*"([^"]+)"`)
 var copies = []string{
 	"web/public/logo-mark.svg",
 	"web/public/logo-mark-mono.svg",
-	"website/src/components/Header.astro",
 }
 
 func repoRoot(t *testing.T) string {
