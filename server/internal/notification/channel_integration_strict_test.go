@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
@@ -17,16 +16,8 @@ import (
 
 func openChannelDB(t *testing.T, row *models.NotificationChannel) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := db.AutoMigrate(&models.NotificationChannel{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	if err := db.Create(row).Error; err != nil {
-		t.Fatalf("seed channel: %v", err)
-	}
+	db := openNotificationChannelDB(t)
+	mustCreateChannel(t, db, row)
 	return db
 }
 

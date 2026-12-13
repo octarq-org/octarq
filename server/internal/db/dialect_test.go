@@ -7,13 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/idempotency"
 	"github.com/octarq-org/octarq/server/internal/eventbus"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
 	gormschema "gorm.io/gorm/schema"
 )
 
@@ -25,13 +23,30 @@ func allAppTestModels() []any {
 	return all
 }
 
+func forEachParsedField(t *testing.T, fn func(schemaName, fieldName string, f *gormschema.Field)) {
+	t.Helper()
+	namer := gormschema.NamingStrategy{}
+	for _, model := range allAppTestModels() {
+		s, err := gormschema.Parse(model, &sync.Map{}, namer)
+		if err != nil {
+			t.Fatalf("failed to parse schema for model %T: %v", model, err)
+		}
+		for _, f := range s.Fields {
+			fn(s.Name, f.Name, f)
+		}
+	}
+}
+
+func isBinaryField(schemaName, fieldName string) bool {
+	return (schemaName == "Record" && fieldName == "ResponseBody") ||
+		(schemaName == "MailRawBlob" && fieldName == "Data") ||
+		(schemaName == "Email" && fieldName == "Raw")
+}
+
 func TestMigrateAllAppModelsInSQLite(t *testing.T) {
 	t.Parallel()
 
-	gdb, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
+	gdb := openMemoryGORM(t)
 
 	extraModels := append(eventbus.Models(), idempotency.Models()...)
 
@@ -76,32 +91,20 @@ func TestPostgresDialectDataTypeByteaAndNoBlob(t *testing.T) {
 	t.Parallel()
 
 	pgDialector := postgres.New(postgres.Config{})
-	namer := gormschema.NamingStrategy{}
 
-	for _, model := range allAppTestModels() {
-		s, err := gormschema.Parse(model, &sync.Map{}, namer)
-		if err != nil {
-			t.Fatalf("failed to parse schema for model %T: %v", model, err)
+	forEachParsedField(t, func(schemaName, fieldName string, f *gormschema.Field) {
+		dt := strings.ToLower(pgDialector.DataTypeOf(f))
+
+		if strings.Contains(dt, "blob") {
+			t.Errorf("model %s field %s resolves to invalid PostgreSQL type %q (must be bytea or text)",
+				schemaName, fieldName, dt)
 		}
 
-		for _, f := range s.Fields {
-			dt := strings.ToLower(pgDialector.DataTypeOf(f))
-
-			if strings.Contains(dt, "blob") {
-				t.Errorf("model %s field %s resolves to invalid PostgreSQL type %q (must be bytea or text)",
-					s.Name, f.Name, dt)
-			}
-
-			if (s.Name == "Record" && f.Name == "ResponseBody") ||
-				(s.Name == "MailRawBlob" && f.Name == "Data") ||
-				(s.Name == "Email" && f.Name == "Raw") {
-				if dt != "bytea" {
-					t.Errorf("model %s binary field %s expected type 'bytea' in PostgreSQL, got %q",
-						s.Name, f.Name, dt)
-				}
-			}
+		if isBinaryField(schemaName, fieldName) && dt != "bytea" {
+			t.Errorf("model %s binary field %s expected type 'bytea' in PostgreSQL, got %q",
+				schemaName, fieldName, dt)
 		}
-	}
+	})
 }
 
 func TestMySQLDialectDataTypeBlob(t *testing.T) {
@@ -111,48 +114,29 @@ func TestMySQLDialectDataTypeBlob(t *testing.T) {
 	myDialector := mysql.New(mysql.Config{
 		DefaultDatetimePrecision: &precision,
 	})
-	namer := gormschema.NamingStrategy{}
 
-	for _, model := range allAppTestModels() {
-		s, err := gormschema.Parse(model, &sync.Map{}, namer)
-		if err != nil {
-			t.Fatalf("failed to parse schema for model %T: %v", model, err)
+	forEachParsedField(t, func(schemaName, fieldName string, f *gormschema.Field) {
+		if !isBinaryField(schemaName, fieldName) {
+			return
 		}
-
-		for _, f := range s.Fields {
-			if (s.Name == "Record" && f.Name == "ResponseBody") ||
-				(s.Name == "MailRawBlob" && f.Name == "Data") ||
-				(s.Name == "Email" && f.Name == "Raw") {
-				dt := strings.ToLower(myDialector.DataTypeOf(f))
-				if !strings.Contains(dt, "blob") {
-					t.Errorf("model %s binary field %s expected blob type in MySQL, got %q",
-						s.Name, f.Name, dt)
-				}
-			}
+		dt := strings.ToLower(myDialector.DataTypeOf(f))
+		if !strings.Contains(dt, "blob") {
+			t.Errorf("model %s binary field %s expected blob type in MySQL, got %q",
+				schemaName, fieldName, dt)
 		}
-	}
+	})
 }
 
 func TestSQLiteDialectDataTypeBlob(t *testing.T) {
 	t.Parallel()
 
-	namer := gormschema.NamingStrategy{}
-
-	for _, model := range allAppTestModels() {
-		s, err := gormschema.Parse(model, &sync.Map{}, namer)
-		if err != nil {
-			t.Fatalf("failed to parse schema for model %T: %v", model, err)
+	forEachParsedField(t, func(schemaName, fieldName string, f *gormschema.Field) {
+		if !isBinaryField(schemaName, fieldName) {
+			return
 		}
-
-		for _, f := range s.Fields {
-			if (s.Name == "Record" && f.Name == "ResponseBody") ||
-				(s.Name == "MailRawBlob" && f.Name == "Data") ||
-				(s.Name == "Email" && f.Name == "Raw") {
-				if f.FieldType.Kind().String() != "slice" || f.FieldType.Elem().Kind().String() != "uint8" {
-					t.Errorf("model %s binary field %s expected []byte type, got %s",
-						s.Name, f.Name, f.FieldType.String())
-				}
-			}
+		if f.FieldType.Kind().String() != "slice" || f.FieldType.Elem().Kind().String() != "uint8" {
+			t.Errorf("model %s binary field %s expected []byte type, got %s",
+				schemaName, fieldName, f.FieldType.String())
 		}
-	}
+	})
 }

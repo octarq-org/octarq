@@ -9,10 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
-	"gorm.io/gorm"
 )
 
 func TestWebhookChannel_Basics(t *testing.T) {
@@ -132,15 +130,9 @@ func TestWebhookChannel_DBLookup(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := db.AutoMigrate(&models.NotificationChannel{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	db := openNotificationChannelDB(t)
 
-	db.Create(&models.NotificationChannel{
+	mustCreateChannel(t, db, &models.NotificationChannel{
 		OrgID:   1,
 		Type:    "webhook",
 		Config:  `{"url":"` + srv.URL + `"}`,
@@ -148,7 +140,7 @@ func TestWebhookChannel_DBLookup(t *testing.T) {
 	})
 
 	ch := NewWebhookChannel(db)
-	err = ch.Send(context.Background(), plugin.NotificationRecipient{
+	err := ch.Send(context.Background(), plugin.NotificationRecipient{
 		OrgID: "1",
 	}, plugin.NotificationPayload{Body: "from db lookup"})
 	if err != nil {

@@ -13,321 +13,105 @@ func mysqlCfg(dsn string) *config.Config {
 	return &config.Config{DBDriver: "mysql", DBDSN: dsn}
 }
 
+type mysqlWant struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	DBName   string
+	Protocol string
+	Socket   string
+}
+
+func (w mysqlWant) assert(t *testing.T, cfg MySQLConfig, emptyUser bool) {
+	t.Helper()
+	checks := []struct {
+		field     string
+		got, want string
+	}{
+		{"host", cfg.Host, w.Host},
+		{"port", cfg.Port, w.Port},
+		{"user", cfg.User, w.User},
+		{"password", cfg.Password, w.Password},
+		{"dbname", cfg.DBName, w.DBName},
+		{"protocol", cfg.Protocol, w.Protocol},
+		{"socket", cfg.Socket, w.Socket},
+	}
+	for _, c := range checks {
+		if c.want != "" && c.got != c.want {
+			t.Errorf("cfg.%s = %q, want %q", c.field, c.got, c.want)
+		}
+	}
+	if emptyUser && cfg.User != "" {
+		t.Errorf("cfg.user = %q, want empty", cfg.User)
+	}
+}
+
 func TestParseMySQLDSN(t *testing.T) {
-	t.Run("Standard Go DSN with TCP host and port", func(t *testing.T) {
-		dsn := "root:secret123@tcp(db.example.com:3307)/octarq_prod?charset=utf8mb4&parseTime=True&loc=Local"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "db.example.com" {
-			t.Errorf("expected host db.example.com, got %q", cfg.Host)
-		}
-		if cfg.Port != "3307" {
-			t.Errorf("expected port 3307, got %q", cfg.Port)
-		}
-		if cfg.User != "root" {
-			t.Errorf("expected user root, got %q", cfg.User)
-		}
-		if cfg.Password != "secret123" {
-			t.Errorf("expected password secret123, got %q", cfg.Password)
-		}
-		if cfg.DBName != "octarq_prod" {
-			t.Errorf("expected dbname octarq_prod, got %q", cfg.DBName)
-		}
-		if cfg.Protocol != "tcp" {
-			t.Errorf("expected protocol tcp, got %q", cfg.Protocol)
-		}
-	})
+	cases := []struct {
+		name      string
+		dsn       string
+		want      mysqlWant
+		wantErr   bool
+		emptyUser bool
+	}{
+		{
+			name: "Standard Go DSN with TCP host and port",
+			dsn:  "root:secret123@tcp(db.example.com:3307)/octarq_prod?charset=utf8mb4&parseTime=True&loc=Local",
+			want: mysqlWant{Host: "db.example.com", Port: "3307", User: "root", Password: "secret123", DBName: "octarq_prod", Protocol: "tcp"},
+		},
+		{
+			name: "Standard Go DSN with default localhost",
+			dsn:  "octarq:mypassword@/octarq_db",
+			want: mysqlWant{Host: "127.0.0.1", Port: "3306", User: "octarq", Password: "mypassword", DBName: "octarq_db"},
+		},
+		{
+			name: "Standard Go DSN with Unix socket",
+			dsn:  "octarq:mypass@unix(/var/run/mysqld/mysqld.sock)/octarq_db",
+			want: mysqlWant{Protocol: "unix", Socket: "/var/run/mysqld/mysqld.sock", DBName: "octarq_db"},
+		},
+		{
+			name: "URL format",
+			dsn:  "mysql://admin:pass456@dbhost:3308/octarq_test?charset=utf8mb4",
+			want: mysqlWant{Host: "dbhost", Port: "3308", User: "admin", Password: "pass456", DBName: "octarq_test"},
+		},
+		{name: "URL format parse error", dsn: "mysql://%zz", wantErr: true},
+		{name: "URL format missing dbname error", dsn: "mysql://127.0.0.1/", wantErr: true},
+		{name: "URL format empty host defaults to 127.0.0.1", dsn: "mysql:///dbname", want: mysqlWant{Host: "127.0.0.1", Port: "3306"}},
+		{name: "Standard Go DSN with tcp() and no port", dsn: "user:pass@tcp(192.168.1.1)/dbname", want: mysqlWant{Host: "192.168.1.1", Port: "3306"}},
+		{name: "Standard Go DSN with explicit tcp string no parenthesis", dsn: "tcp/dbname", want: mysqlWant{Host: "127.0.0.1", Port: "3306"}},
+		{name: "Standard Go DSN with empty tcp()", dsn: "user:pass@tcp()/dbname", want: mysqlWant{Host: "127.0.0.1", Port: "3306"}},
+		{name: "Standard Go DSN with implicit protocol host and port", dsn: "user:pass@192.168.1.1:3306/dbname", want: mysqlWant{Host: "192.168.1.1", Port: "3306"}},
+		{name: "Standard Go DSN with implicit protocol host no port", dsn: "user:pass@192.168.1.1/dbname", want: mysqlWant{Host: "192.168.1.1", Port: "3306"}},
+		{name: "Standard Go DSN with implicit protocol and port", dsn: "user:pass@192.168.1.1:3307/dbname", want: mysqlWant{Host: "192.168.1.1", Port: "3307"}},
+		{name: "Standard Go DSN with explicit tcp port", dsn: "user:pass@tcp(192.168.1.1:3308)/dbname", want: mysqlWant{Host: "192.168.1.1", Port: "3308"}},
+		{name: "Standard Go DSN with implicit protocol and invalid port format", dsn: "user:pass@192.168.1.1:abc/dbname", want: mysqlWant{Host: "192.168.1.1", Port: "abc"}},
+		{name: "Standard Go DSN with tcp() and host without port", dsn: "user:pass@tcp(localhost)/dbname", want: mysqlWant{Host: "localhost", Port: "3306"}},
+		{name: "Standard Go DSN with tcp() and invalid port format", dsn: "user:pass@tcp(192.168.1.1:abc)/dbname", want: mysqlWant{Host: "192.168.1.1", Port: "abc"}},
+		{name: "Standard Go DSN with query parameters", dsn: "user:pass@/dbname?param1=value1", want: mysqlWant{DBName: "dbname"}},
+		{name: "Standard Go DSN without user info", dsn: "tcp(192.168.1.1:3306)/dbname", want: mysqlWant{Host: "192.168.1.1"}, emptyUser: true},
+		{name: "Standard Go DSN with just host no port", dsn: "localhost/dbname", want: mysqlWant{Host: "localhost", Port: "3306"}},
+		{name: "Empty DSN error", dsn: "", wantErr: true},
+		{name: "Missing dbname error", dsn: "root:secret@tcp(127.0.0.1:3306)/", wantErr: true},
+		{name: "Missing slash and dbname error", dsn: "root:secret@tcp(127.0.0.1:3306)", wantErr: true},
+		{name: "Missing dbname with just slash", dsn: "user:pass@/", wantErr: true},
+	}
 
-	t.Run("Standard Go DSN with default localhost", func(t *testing.T) {
-		dsn := "octarq:mypassword@/octarq_db"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "127.0.0.1" {
-			t.Errorf("expected host 127.0.0.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected port 3306, got %q", cfg.Port)
-		}
-		if cfg.User != "octarq" {
-			t.Errorf("expected user octarq, got %q", cfg.User)
-		}
-		if cfg.Password != "mypassword" {
-			t.Errorf("expected password mypassword, got %q", cfg.Password)
-		}
-		if cfg.DBName != "octarq_db" {
-			t.Errorf("expected dbname octarq_db, got %q", cfg.DBName)
-		}
-	})
-
-	t.Run("Standard Go DSN with Unix socket", func(t *testing.T) {
-		dsn := "octarq:mypass@unix(/var/run/mysqld/mysqld.sock)/octarq_db"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Protocol != "unix" {
-			t.Errorf("expected protocol unix, got %q", cfg.Protocol)
-		}
-		if cfg.Socket != "/var/run/mysqld/mysqld.sock" {
-			t.Errorf("expected socket /var/run/mysqld/mysqld.sock, got %q", cfg.Socket)
-		}
-		if cfg.DBName != "octarq_db" {
-			t.Errorf("expected dbname octarq_db, got %q", cfg.DBName)
-		}
-	})
-
-	t.Run("URL format", func(t *testing.T) {
-		dsn := "mysql://admin:pass456@dbhost:3308/octarq_test?charset=utf8mb4"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "dbhost" {
-			t.Errorf("expected host dbhost, got %q", cfg.Host)
-		}
-		if cfg.Port != "3308" {
-			t.Errorf("expected port 3308, got %q", cfg.Port)
-		}
-		if cfg.User != "admin" {
-			t.Errorf("expected user admin, got %q", cfg.User)
-		}
-		if cfg.Password != "pass456" {
-			t.Errorf("expected password pass456, got %q", cfg.Password)
-		}
-		if cfg.DBName != "octarq_test" {
-			t.Errorf("expected dbname octarq_test, got %q", cfg.DBName)
-		}
-	})
-
-	t.Run("URL format parse error", func(t *testing.T) {
-		if _, err := ParseMySQLDSN("mysql://%zz"); err == nil {
-			t.Fatal("expected parse error for invalid URL, got nil")
-		}
-	})
-
-	t.Run("URL format missing dbname error", func(t *testing.T) {
-		if _, err := ParseMySQLDSN("mysql://127.0.0.1/"); err == nil {
-			t.Fatal("expected error for missing dbname in URL, got nil")
-		}
-	})
-
-	t.Run("URL format empty host defaults to 127.0.0.1", func(t *testing.T) {
-		cfg, err := ParseMySQLDSN("mysql:///dbname")
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "127.0.0.1" {
-			t.Errorf("expected host 127.0.0.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected default port 3306, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with tcp() and no port", func(t *testing.T) {
-		dsn := "user:pass@tcp(192.168.1.1)/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "192.168.1.1" {
-			t.Errorf("expected host 192.168.1.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected port 3306, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with explicit tcp string no parenthesis", func(t *testing.T) {
-		dsn := "tcp/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "127.0.0.1" {
-			t.Errorf("expected host 127.0.0.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected port 3306, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with empty tcp()", func(t *testing.T) {
-		dsn := "user:pass@tcp()/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "127.0.0.1" {
-			t.Errorf("expected host 127.0.0.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected port 3306, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with implicit protocol host and port", func(t *testing.T) {
-		dsn := "user:pass@192.168.1.1:3306/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "192.168.1.1" {
-			t.Errorf("expected host 192.168.1.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected port 3306, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with implicit protocol host no port", func(t *testing.T) {
-		dsn := "user:pass@192.168.1.1/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "192.168.1.1" {
-			t.Errorf("expected host 192.168.1.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected port 3306, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with implicit protocol and port", func(t *testing.T) {
-		dsn := "user:pass@192.168.1.1:3307/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "192.168.1.1" {
-			t.Errorf("expected host 192.168.1.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3307" {
-			t.Errorf("expected port 3307, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with explicit tcp port", func(t *testing.T) {
-		dsn := "user:pass@tcp(192.168.1.1:3308)/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "192.168.1.1" {
-			t.Errorf("expected host 192.168.1.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "3308" {
-			t.Errorf("expected port 3308, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with implicit protocol and invalid port format", func(t *testing.T) {
-		dsn := "user:pass@192.168.1.1:abc/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "192.168.1.1" {
-			t.Errorf("expected host 192.168.1.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "abc" {
-			t.Errorf("expected port abc, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with tcp() and host without port", func(t *testing.T) {
-		dsn := "user:pass@tcp(localhost)/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "localhost" {
-			t.Errorf("expected host localhost, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected port 3306, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with tcp() and invalid port format", func(t *testing.T) {
-		dsn := "user:pass@tcp(192.168.1.1:abc)/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "192.168.1.1" {
-			t.Errorf("expected host 192.168.1.1, got %q", cfg.Host)
-		}
-		if cfg.Port != "abc" {
-			t.Errorf("expected port abc, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Standard Go DSN with query parameters", func(t *testing.T) {
-		dsn := "user:pass@/dbname?param1=value1"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.DBName != "dbname" {
-			t.Errorf("expected dbname dbname, got %q", cfg.DBName)
-		}
-	})
-
-	t.Run("Standard Go DSN without user info", func(t *testing.T) {
-		dsn := "tcp(192.168.1.1:3306)/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "192.168.1.1" {
-			t.Errorf("expected host 192.168.1.1, got %q", cfg.Host)
-		}
-		if cfg.User != "" {
-			t.Errorf("expected empty user, got %q", cfg.User)
-		}
-	})
-
-	t.Run("Standard Go DSN with just host no port", func(t *testing.T) {
-		dsn := "localhost/dbname"
-		cfg, err := ParseMySQLDSN(dsn)
-		if err != nil {
-			t.Fatalf("unexpected parse error: %v", err)
-		}
-		if cfg.Host != "localhost" {
-			t.Errorf("expected host localhost, got %q", cfg.Host)
-		}
-		if cfg.Port != "3306" {
-			t.Errorf("expected port 3306, got %q", cfg.Port)
-		}
-	})
-
-	t.Run("Empty DSN error", func(t *testing.T) {
-		if _, err := ParseMySQLDSN(""); err == nil {
-			t.Fatal("expected error for empty DSN, got nil")
-			return
-		}
-	})
-
-	t.Run("Missing dbname error", func(t *testing.T) {
-		if _, err := ParseMySQLDSN("root:secret@tcp(127.0.0.1:3306)/"); err == nil {
-			t.Fatal("expected error for missing dbname, got nil")
-			return
-		}
-		if _, err := ParseMySQLDSN("root:secret@tcp(127.0.0.1:3306)"); err == nil {
-			t.Fatal("expected error for missing slash and dbname, got nil")
-			return
-		}
-		if _, err := ParseMySQLDSN("user:pass@/"); err == nil {
-			t.Fatal("expected error for missing dbname with just slash, got nil")
-			return
-		}
-	})
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := ParseMySQLDSN(tc.dsn)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error for %s, got nil", tc.name)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected parse error: %v", err)
+			}
+			tc.want.assert(t, cfg, tc.emptyUser)
+		})
+	}
 }
 
 func TestBackupMySQLRunsMysqldump(t *testing.T) {
@@ -348,22 +132,6 @@ func TestBackupMySQLRunsMysqldump(t *testing.T) {
 	}
 }
 
-func TestBackupMySQLToolFailure(t *testing.T) {
-	installFakeTool(t, "mysqldump", `echo "cannot connect" >&2; exit 1`)
-	err := Backup(mysqlCfg("root:pass@tcp(127.0.0.1:3306)/db"), filepath.Join(t.TempDir(), "out.sql"))
-	if err == nil || !strings.Contains(err.Error(), "mysqldump failed") {
-		t.Fatalf("expected mysqldump failure error, got %v", err)
-	}
-}
-
-func TestBackupMySQLToolMissing(t *testing.T) {
-	t.Setenv("PATH", "/nonexistent-bin")
-	err := Backup(mysqlCfg("root:pass@tcp(127.0.0.1:3306)/db"), "out.sql")
-	if err == nil || !strings.Contains(err.Error(), "mysqldump") {
-		t.Fatalf("expected missing-tool error, got %v", err)
-	}
-}
-
 func TestRestoreMySQLRunsClient(t *testing.T) {
 	envFile := filepath.Join(t.TempDir(), "env.txt")
 	t.Setenv("MYSQL_PWD_FILE", envFile)
@@ -380,24 +148,6 @@ func TestRestoreMySQLRunsClient(t *testing.T) {
 	}
 	if !strings.Contains(string(b), "MYSQL_PWD=sekrit") {
 		t.Errorf("MYSQL_PWD never reached mysql client: %q", string(b))
-	}
-}
-
-func TestRestoreMySQLToolFailure(t *testing.T) {
-	installFakeTool(t, "mysql", `echo "access denied" >&2; exit 1`)
-	input := restoreInput(t, "backup.sql", "SELECT 1;")
-	err := Restore(mysqlCfg("root:pass@tcp(127.0.0.1:3306)/db"), input)
-	if err == nil || !strings.Contains(err.Error(), "mysql restore failed") {
-		t.Fatalf("expected mysql restore failure error, got %v", err)
-	}
-}
-
-func TestRestoreMySQLToolMissing(t *testing.T) {
-	t.Setenv("PATH", "/nonexistent-bin")
-	input := restoreInput(t, "backup.sql", "SELECT 1;")
-	err := Restore(mysqlCfg("root:pass@tcp(127.0.0.1:3306)/db"), input)
-	if err == nil || !strings.Contains(err.Error(), "mysql") {
-		t.Fatalf("expected missing-tool error, got %v", err)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"gorm.io/gorm"
@@ -148,17 +147,13 @@ type domainProbeRow struct {
 func (domainProbeRow) TableName() string { return "domains" }
 
 func TestBackfillOrgHosts(t *testing.T) {
-	gdb, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := gdb.AutoMigrate(&models.Setting{}, &models.Org{}, &models.OrgHost{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-
-	gdb.Create(&models.Setting{Key: models.BaseDomainSetting, Value: "app.example.com"})
-	gdb.Create(&models.Org{ID: 1, Name: "Acme", Slug: "acme9x"})
-	gdb.Create(&models.Org{ID: 2, Name: "Globex", Slug: "globex"})
+	gdb := openMemoryGORM(t)
+	mustMigrate(t, gdb, &models.Setting{}, &models.Org{}, &models.OrgHost{})
+	mustCreate(t, gdb,
+		&models.Setting{Key: models.BaseDomainSetting, Value: "app.example.com"},
+		&models.Org{ID: 1, Name: "Acme", Slug: "acme9x"},
+		&models.Org{ID: 2, Name: "Globex", Slug: "globex"},
+	)
 
 	if err := backfillOrgHosts(gdb); err != nil {
 		t.Fatalf("backfill: %v", err)
@@ -202,14 +197,9 @@ func TestBackfillOrgHosts(t *testing.T) {
 }
 
 func TestBackfillOrgHostsSkipsOrgSlugsWithoutBase(t *testing.T) {
-	gdb, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := gdb.AutoMigrate(&models.Setting{}, &models.Org{}, &models.OrgHost{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	gdb.Create(&models.Org{ID: 1, Name: "Acme", Slug: "acme9x"})
+	gdb := openMemoryGORM(t)
+	mustMigrate(t, gdb, &models.Setting{}, &models.Org{}, &models.OrgHost{})
+	mustCreate(t, gdb, &models.Org{ID: 1, Name: "Acme", Slug: "acme9x"})
 
 	if err := backfillOrgHosts(gdb); err != nil {
 		t.Fatalf("backfill: %v", err)
@@ -275,14 +265,7 @@ func TestBackupAndRestoreSQLiteSuccess(t *testing.T) {
 	backupPath := filepath.Join(dir, "backup.db")
 	restorePath := filepath.Join(dir, "restored.db")
 
-	gdb, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	gdb.AutoMigrate(&models.Setting{})
-	gdb.Create(&models.Setting{Key: "k1", Value: "v1"})
-	sqlDB, _ := gdb.DB()
-	sqlDB.Close()
+	seedSQLiteFile(t, dbPath, []any{&models.Setting{}}, &models.Setting{Key: "k1", Value: "v1"})
 
 	cfg := &config.Config{DBDriver: "sqlite", DBDSN: dbPath}
 	if err := Backup(cfg, backupPath); err != nil {
@@ -298,10 +281,7 @@ func TestBackupAndRestoreSQLiteSuccess(t *testing.T) {
 		t.Fatalf("Restore failed: %v", err)
 	}
 
-	rdb, err := gorm.Open(sqlite.Open(restorePath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open restored db: %v", err)
-	}
+	rdb := openTestGORM(t, restorePath)
 	var s models.Setting
 	if err := rdb.Where("key = ?", "k1").First(&s).Error; err != nil || s.Value != "v1" {
 		t.Errorf("restored DB value mismatch: got %+v, err=%v", s, err)

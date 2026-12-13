@@ -55,6 +55,17 @@ func (c *customEntityReactor) EntityKey(env plugin.Envelope) string {
 	return env.EntityKey
 }
 
+func waitFor(t *testing.T, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestReactor_RegistrationValidation(t *testing.T) {
 	reg := eventbus.NewReactorRegistry()
 
@@ -116,13 +127,9 @@ func TestReactor_MultiReactorFanout(t *testing.T) {
 		EntityKey: "link:100",
 	})
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if atomic.LoadInt64(&r1.count) == 1 && atomic.LoadInt64(&r2.count) == 1 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitFor(t, 2*time.Second, func() bool {
+		return atomic.LoadInt64(&r1.count) == 1 && atomic.LoadInt64(&r2.count) == 1
+	})
 
 	if c1 := atomic.LoadInt64(&r1.count); c1 != 1 {
 		t.Errorf("r1 expected 1 event, got %d", c1)
@@ -160,13 +167,9 @@ func TestReactor_MinIntervalDebounce(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	eventbus.PublishEnvelope(eventbus.Envelope{OrgID: 1, Key: "link.click", EntityKey: "link:debounce-1"})
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if atomic.LoadInt64(&r.count) >= 3 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitFor(t, 2*time.Second, func() bool {
+		return atomic.LoadInt64(&r.count) >= 3
+	})
 
 	if got := atomic.LoadInt64(&r.count); got != 3 {
 		t.Errorf("expected 3 executed events, got %d", got)
@@ -202,13 +205,9 @@ func TestReactor_DebouncePerReactorIsolation(t *testing.T) {
 	eventbus.PublishEnvelope(eventbus.Envelope{OrgID: 1, Key: "link.anomaly", EntityKey: "link:iso-1"})
 	eventbus.PublishEnvelope(eventbus.Envelope{OrgID: 1, Key: "link.anomaly", EntityKey: "link:iso-1"})
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if atomic.LoadInt64(&rB.count) == 2 && atomic.LoadInt64(&rA.count) == 1 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitFor(t, 2*time.Second, func() bool {
+		return atomic.LoadInt64(&rB.count) == 2 && atomic.LoadInt64(&rA.count) == 1
+	})
 
 	if gotA := atomic.LoadInt64(&rA.count); gotA != 1 {
 		t.Errorf("rA expected 1 event, got %d", gotA)

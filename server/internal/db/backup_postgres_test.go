@@ -6,9 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/config"
-	"gorm.io/gorm"
+	"github.com/octarq-org/octarq/server/internal/models"
 )
 
 func installFakeTool(t *testing.T, name, script string) string {
@@ -44,27 +43,46 @@ func TestBackupPostgresRunsPgDump(t *testing.T) {
 	}
 }
 
-func TestBackupPostgresToolFailure(t *testing.T) {
-	installFakeTool(t, "pg_dump", `echo "cannot connect" >&2; exit 1`)
-	err := Backup(postgresCfg("postgres://u:p@h/db"), filepath.Join(t.TempDir(), "out.sql"))
-	if err == nil || !strings.Contains(err.Error(), "pg_dump failed") {
-		t.Fatalf("expected pg_dump failure error, got %v", err)
+func TestBackupAndRestoreToolErrors(t *testing.T) {
+	cases := []struct {
+		name    string
+		driver  string
+		binary  string
+		script  string
+		path    string
+		dsn     string
+		want    string
+		restore bool
+	}{
+		{"postgres backup tool failure", "postgres", "pg_dump", `echo "cannot connect" >&2; exit 1`, "", "postgres://u:p@h/db", "pg_dump failed", false},
+		{"postgres backup tool missing", "postgres", "", "", "/nonexistent-bin", "postgres://u:p@h/db", "pg_dump", false},
+		{"postgres backup invalid DSN", "postgres", "pg_dump", "exit 0", "", "host=localhost user=x", "invalid postgres DSN", false},
+		{"postgres restore tool failure", "postgres", "psql", `echo "syntax error" >&2; exit 1`, "", "postgres://u:p@h/db", "restore failed", true},
+		{"postgres restore tool missing", "postgres", "", "", "/nonexistent-bin", "postgres://u:p@h/db", "psql", true},
+		{"postgres restore invalid DSN", "postgres", "psql", "exit 0", "", "host=localhost user=x", "invalid postgres DSN", true},
+		{"mysql backup tool failure", "mysql", "mysqldump", `echo "cannot connect" >&2; exit 1`, "", "root:pass@tcp(127.0.0.1:3306)/db", "mysqldump failed", false},
+		{"mysql backup tool missing", "mysql", "", "", "/nonexistent-bin", "root:pass@tcp(127.0.0.1:3306)/db", "mysqldump", false},
+		{"mysql restore tool failure", "mysql", "mysql", `echo "access denied" >&2; exit 1`, "", "root:pass@tcp(127.0.0.1:3306)/db", "mysql restore failed", true},
+		{"mysql restore tool missing", "mysql", "", "", "/nonexistent-bin", "root:pass@tcp(127.0.0.1:3306)/db", "mysql", true},
 	}
-}
-
-func TestBackupPostgresToolMissing(t *testing.T) {
-	t.Setenv("PATH", "/nonexistent-bin")
-	err := Backup(postgresCfg("postgres://u:p@h/db"), "out.sql")
-	if err == nil || !strings.Contains(err.Error(), "pg_dump") {
-		t.Fatalf("expected missing-tool error, got %v", err)
-	}
-}
-
-func TestBackupPostgresInvalidDSN(t *testing.T) {
-	installFakeTool(t, "pg_dump", "exit 0")
-	err := Backup(postgresCfg("host=localhost user=x"), "out.sql")
-	if err == nil || !strings.Contains(err.Error(), "invalid postgres DSN") {
-		t.Fatalf("expected invalid-DSN error, got %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.path != "" {
+				t.Setenv("PATH", tc.path)
+			} else {
+				installFakeTool(t, tc.binary, tc.script)
+			}
+			cfg := &config.Config{DBDriver: tc.driver, DBDSN: tc.dsn}
+			var err error
+			if tc.restore {
+				err = Restore(cfg, restoreInput(t, "backup.sql", "SELECT 1;"))
+			} else {
+				err = Backup(cfg, filepath.Join(t.TempDir(), "out.sql"))
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
+			}
+		})
 	}
 }
 
@@ -93,33 +111,6 @@ func TestRestorePostgresDumpFile(t *testing.T) {
 	}
 }
 
-func TestRestorePostgresToolFailure(t *testing.T) {
-	installFakeTool(t, "psql", `echo "syntax error" >&2; exit 1`)
-	input := restoreInput(t, "backup.sql", "SELECT 1;")
-	err := Restore(postgresCfg("postgres://u:p@h/db"), input)
-	if err == nil || !strings.Contains(err.Error(), "restore failed") {
-		t.Fatalf("expected restore failure error, got %v", err)
-	}
-}
-
-func TestRestorePostgresToolMissing(t *testing.T) {
-	t.Setenv("PATH", "/nonexistent-bin")
-	input := restoreInput(t, "backup.sql", "SELECT 1;")
-	err := Restore(postgresCfg("postgres://u:p@h/db"), input)
-	if err == nil || !strings.Contains(err.Error(), "psql") {
-		t.Fatalf("expected missing-psql error, got %v", err)
-	}
-}
-
-func TestRestorePostgresInvalidDSN(t *testing.T) {
-	installFakeTool(t, "psql", "exit 0")
-	input := restoreInput(t, "backup.sql", "SELECT 1;")
-	err := Restore(postgresCfg("host=localhost user=x"), input)
-	if err == nil || !strings.Contains(err.Error(), "invalid postgres DSN") {
-		t.Fatalf("expected invalid-DSN error, got %v", err)
-	}
-}
-
 func TestRestorePostgresResetPasswordEnv(t *testing.T) {
 	envFile := filepath.Join(t.TempDir(), "env.txt")
 	t.Setenv("PG_ENV_FILE", envFile)
@@ -145,18 +136,11 @@ exit 0`)
 func TestBackupSQLiteWritesIntoNestedDir(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "src.db")
-	gdb, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
 	type Row struct {
 		ID   uint `gorm:"primaryKey"`
 		Name string
 	}
-	gdb.AutoMigrate(&Row{})
-	gdb.Create(&Row{Name: "nested"})
-	sqlDB, _ := gdb.DB()
-	sqlDB.Close()
+	seedSQLiteFile(t, dbPath, []any{&Row{}}, &Row{Name: "nested"})
 
 	out := filepath.Join(t.TempDir(), "sub/dir", "o'bri'en.db")
 	if err := Backup(&config.Config{DBDriver: "sqlite", DBDSN: dbPath}, out); err != nil {
@@ -189,15 +173,7 @@ func TestBackupSQLiteErrors(t *testing.T) {
 	defer os.Chmod(locked, 0o755)
 
 	src := filepath.Join(dir, "src.db")
-	gdb, err := gorm.Open(sqlite.Open(src), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	gdb.AutoMigrate(&struct {
-		ID uint `gorm:"primaryKey"`
-	}{})
-	sqlDB, _ := gdb.DB()
-	sqlDB.Close()
+	seedSQLiteFile(t, src, []any{&models.Setting{}})
 
 	err = backupSQLite(src, filepath.Join(locked, "out.db"))
 	if err == nil || !strings.Contains(err.Error(), "VACUUM INTO failed") {
@@ -207,18 +183,11 @@ func TestBackupSQLiteErrors(t *testing.T) {
 
 func TestRestoreSQLiteDSNWithParams(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "src.db")
-	gdb, err := gorm.Open(sqlite.Open(src), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
 	type Row struct {
 		ID   uint `gorm:"primaryKey"`
 		Name string
 	}
-	gdb.AutoMigrate(&Row{})
-	gdb.Create(&Row{Name: "v1"})
-	sqlDB, _ := gdb.DB()
-	sqlDB.Close()
+	seedSQLiteFile(t, src, []any{&Row{}}, &Row{Name: "v1"})
 
 	backupPath := filepath.Join(t.TempDir(), "backup.db")
 	if err := Backup(&config.Config{DBDriver: "sqlite", DBDSN: src}, backupPath); err != nil {
@@ -230,10 +199,7 @@ func TestRestoreSQLiteDSNWithParams(t *testing.T) {
 	if err := Restore(&config.Config{DBDriver: "sqlite", DBDSN: targetDSN}, backupPath); err != nil {
 		t.Fatalf("Restore with DSN params: %v", err)
 	}
-	rdb, err := gorm.Open(sqlite.Open(target), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	rdb := openTestGORM(t, target)
 	var r Row
 	if err := rdb.First(&r).Error; err != nil || r.Name != "v1" {
 		t.Errorf("restored row = %+v, err=%v", r, err)
@@ -242,15 +208,7 @@ func TestRestoreSQLiteDSNWithParams(t *testing.T) {
 
 func TestRestoreSQLiteCopyFailure(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "src.db")
-	gdb, err := gorm.Open(sqlite.Open(src), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	gdb.AutoMigrate(&struct {
-		ID uint `gorm:"primaryKey"`
-	}{})
-	sqlDB, _ := gdb.DB()
-	sqlDB.Close()
+	seedSQLiteFile(t, src, []any{&models.Setting{}})
 
 	backupPath := filepath.Join(t.TempDir(), "backup.db")
 	if err := Backup(&config.Config{DBDriver: "sqlite", DBDSN: src}, backupPath); err != nil {
@@ -261,7 +219,7 @@ func TestRestoreSQLiteCopyFailure(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	err = Restore(&config.Config{DBDriver: "sqlite", DBDSN: filepath.Join(blocker, "t.db")}, backupPath)
+	err := Restore(&config.Config{DBDriver: "sqlite", DBDSN: filepath.Join(blocker, "t.db")}, backupPath)
 	if err == nil {
 		t.Fatal("expected copy failure, got nil")
 		return
