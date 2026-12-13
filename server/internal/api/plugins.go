@@ -68,7 +68,7 @@ func (h *Handler) loadCapabilities(orgID uint) map[string]bool {
 		out[plugin.FeatureKey(p)] = plugin.Describe(p).EnabledByDefault
 	}
 	var rows []models.PluginSetting
-	if err := h.db.Where("org_id = ?", orgID).Find(&rows).Error; err != nil {
+	if err := h.orgScope(orgID).Find(&rows).Error; err != nil {
 		return map[string]bool{}
 	}
 	for _, row := range rows {
@@ -200,7 +200,7 @@ func (h *Handler) listPlugins(ctx context.Context, input *ListPluginsInput) (*Li
 
 	enabled := map[string]bool{}
 	var rows []models.PluginSetting
-	h.db.Where("org_id = ?", orgID).Find(&rows)
+	h.orgScope(orgID).Find(&rows)
 	for _, row := range rows {
 		enabled[row.Plugin] = row.Enabled
 	}

@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
@@ -37,13 +36,9 @@ func (h *Handler) testInstanceMail(ctx context.Context, input *TestInstanceMailI
 	if input.Ctx == nil {
 		return nil, huma.Error500InternalServerError("Request context is unavailable; retry the request")
 	}
-	r, _ := humago.Unwrap(input.Ctx)
-	r, ok := h.auth.AuthenticateRequest(r)
-	if !ok {
-		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
-	}
-	if !h.isInstanceAdmin(r) {
-		return nil, huma.Error403Forbidden("Instance administrator role required; contact an instance administrator")
+	r, err := h.authenticateInstanceAdmin(input.Ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	to := strings.ToLower(strings.TrimSpace(input.Body.To))

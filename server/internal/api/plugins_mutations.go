@@ -65,7 +65,7 @@ func (h *Handler) updatePlugin(ctx context.Context, input *UpdatePluginInput) (*
 
 	_, requires := h.getFeatureDeps()
 	var rows []models.PluginSetting
-	h.db.Where("org_id = ?", orgID).Find(&rows)
+	h.orgScope(orgID).Find(&rows)
 	enabledMap := make(map[string]bool)
 	for _, p := range h.plugins {
 		enabledMap[plugin.FeatureKey(p)] = h.FeatureDefaultEnabled(plugin.FeatureKey(p))

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/octarq-org/octarq/server/internal/readiness"
 	"github.com/octarq-org/octarq/server/origin"
 )
@@ -26,13 +25,8 @@ func (h *Handler) instanceReadiness(ctx context.Context, input *InstanceReadines
 	if input.Ctx == nil {
 		return nil, huma.Error500InternalServerError("Request context is unavailable; retry the request")
 	}
-	r, _ := humago.Unwrap(input.Ctx)
-	r, ok := h.auth.AuthenticateRequest(r)
-	if !ok {
-		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
-	}
-	if !h.isInstanceAdmin(r) {
-		return nil, huma.Error403Forbidden("Instance administrator role required; contact an instance administrator")
+	if _, err := h.authenticateInstanceAdmin(input.Ctx); err != nil {
+		return nil, err
 	}
 	checks := readiness.Evaluate(h.cfg, h.mailReady(), h.anyRegisteredHost() || origin.HasSharedHosts(h.db), h.requireEmailVerification())
 	for i := range checks {

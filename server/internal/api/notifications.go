@@ -10,7 +10,6 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/internal/notification"
-	"github.com/octarq-org/octarq/server/plugin"
 )
 
 type ListNotificationsInput struct {
@@ -50,8 +49,7 @@ func (h *Handler) listNotifications(ctx context.Context, input *ListNotification
 		q = q.Where("read_at IS NULL")
 	}
 
-	limit := plugin.PageLimit(input.Limit, 50, 500)
-	offset := plugin.PageOffset(input.Offset)
+	limit, offset := pageWindow(input.Limit, input.Offset)
 
 	var items []models.Notification
 	if err := q.Limit(limit).Offset(offset).Find(&items).Error; err != nil {

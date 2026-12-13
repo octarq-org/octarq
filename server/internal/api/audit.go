@@ -8,7 +8,6 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/octarq-org/octarq/server/internal/authz"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/plugin"
 )
 
 type ListAuditLogsInput struct {
@@ -47,7 +46,7 @@ func (h *Handler) listAuditLogs(ctx context.Context, input *ListAuditLogsInput) 
 	if err != nil {
 		return nil, err
 	}
-	q := h.db.Where("org_id = ?", orgID).Order("created_at DESC")
+	q := h.orgScope(orgID).Order("created_at DESC")
 	if input.Action != "" {
 		q = q.Where("action = ?", input.Action)
 	}
@@ -67,8 +66,7 @@ func (h *Handler) listAuditLogs(ctx context.Context, input *ListAuditLogsInput) 
 			q = q.Where("created_at <= ?", t)
 		}
 	}
-	limit := plugin.PageLimit(input.Limit, 50, 500)
-	offset := plugin.PageOffset(input.Offset)
+	limit, offset := pageWindow(input.Limit, input.Offset)
 	var logs []models.AuditLog
 	q.Limit(limit).Offset(offset).Find(&logs)
 	return &ListAuditLogsOutput{Body: logs}, nil
