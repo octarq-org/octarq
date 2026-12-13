@@ -7,7 +7,6 @@ export const UNTRANSLATED_ALLOWLIST = new Set<string>([
   "settings.telegramChatId",
 
   "nav.webhooks",
-  "settings.webhooksTitle",
   "settings.customHttpTargetUrl",
   "settings.instanceRlAuth",
   "settings.instanceRlApi",
@@ -17,8 +16,6 @@ export const UNTRANSLATED_ALLOWLIST = new Set<string>([
 
   "app.emailPlaceholder",
   "personal.newEmailPlaceholder",
-  "settings.apiKeysPlaceholderNew",
-  "settings.botAuthToken",
 
   "settings.instancePluginName",
   "settings.buildTitle",
