@@ -26,6 +26,10 @@
   <a href="README.md">English</a>
 </p>
 
+<p align="center">
+  <img src="assets/screenshot-overview.png" alt="Octarq 管理后台：侧栏中有短链、邮件与 DNS" width="880">
+</p>
+
 ---
 
 ## Octarq 是什么？
@@ -45,7 +49,7 @@ Octarq 是**一个由你自行组装的自托管后台**，面向独立开发者
 
 三种用法：
 
-1. **直接运行** —— `docker compose up -d --build`，然后登录。
+1. **先看演示** —— `docker compose -f docker-compose.demo.yml up --build`，写入演示数据后登录。短链、邮件与 DNS 已组合在内。
 2. **组装构建** —— `OCTARQ_PLUGINS='[...]' make plugin-build`，不改代码就能挑选插件。
 3. **编写插件** —— 三个 Go 方法加一个 React 页面，数据库、鉴权、审计、MCP 与后台外壳全都现成。
 
@@ -55,18 +59,24 @@ Octarq 是**一个由你自行组装的自托管后台**，面向独立开发者
 
 ## 快速开始
 
-Octarq 不发布容器镜像：有用的构建要带上你选的插件，所以由你自己构建。Docker Compose 会用这棵树构建二进制与管理后台：
+最快看到产品的方式：本地演示，含官方短链、邮件与 DNS 插件、演示数据和公开的演示密码。
 
 ```bash
 git clone https://github.com/octarq-org/octarq && cd octarq
-docker compose up -d --build
+docker compose -f docker-compose.demo.yml up --build
+deploy/demo/seed.sh
 ```
 
-不用 Docker 时直接构建二进制：
+打开 `http://localhost:18080/admin/`，用 `admin` / `octarq-demo-admin` 登录。
+
+演示仅供评估：无 TLS、无备份、不对外发信。详见 [deploy/demo/README.md](deploy/demo/README.md)。
+
+### 构建你自己的版本
+
+Octarq 不发布容器镜像：有用的构建要带上你选的插件，所以由你自己构建。只含基础设施的构建：
 
 ```bash
-make release                                                # 构建 ./octarq，管理后台已嵌入
-OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq        # 监听 :8080
+docker compose up -d --build
 ```
 
 未设置环境变量时，首次启动 Octarq 会生成密钥与初始 `admin` 密码，两者都保存在 `/data` 卷里。取出密码：
@@ -78,17 +88,39 @@ cat octarq-admin-password.txt
 
 打开 `http://localhost:8080` 登录。
 
+不用 Docker 时直接构建二进制：
+
+```bash
+make release                                                # 构建 ./octarq，管理后台已嵌入
+OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq        # 监听 :8080
+```
+
 默认构建只含基础设施。需要的业务插件从 [octarq-plugins](https://github.com/octarq-org/octarq-plugins) 加入后重新构建，见[插件扩展开发](#插件扩展开发编写一个插件)。只想打包现成二进制的最小镜像见 [`deploy/Dockerfile.binary`](deploy/Dockerfile.binary)。
 
 ---
 
 ## 为什么选择 Octarq
 
-- **一个二进制，一个下午。** 下载、运行、扩展。无需安装运行时，无需拼接服务，无 CGO。
+- **一个二进制，一个下午。** 构建、运行、扩展。无需安装运行时，无需拼接服务，无 CGO。
 - **核心是基础设施。** 鉴权、工作区、审计日志、通知、Webhooks、任务队列、MCP —— 每个后台都要用的部分，没有多余功能。
 - **业务功能是插件。** 短链、邮件、DNS 与 2FA 放在 [octarq-plugins](https://github.com/octarq-org/octarq-plugins)，构建时挂载。它们用的是和你一样的公开接口。
 - **原生面向 Agent。** 每个插件的能力无需额外胶水即可通过 MCP 交给你的 AI Agent 驱动。
 - **完全属于你。** 你的服务器、你的数据库、你的域名，MIT 协议。
+
+---
+
+## 与同类项目的比较
+
+| | Octarq | PocketBase | Supabase | Appwrite | NocoDB |
+| --- | --- | --- | --- | --- | --- |
+| 运行形态 | 单个 Go 二进制 | 单个 Go 二进制 | 托管平台；自托管为 Docker 栈 | Docker 栈 | Docker 或 Node 服务 |
+| 后台界面 | 内置，并承载你的业务功能 | 自身集合的管理界面 | SQL 编辑器与仪表盘 | 自身服务的控制台 | 基于 SQL 数据库的免代码表格 |
+| 扩展业务功能 | Go 接口 + React 页面，编译期组合 | Go 或 JS hooks | SQL、RLS 与 Edge Functions | Functions | 视图与自动化 |
+| AI Agent 接入 | 内置 MCP 服务器，工具按租户隔离 | 需另加 | MCP 服务器或客户端 | 需另加 | 需另加 |
+| 默认数据库 | SQLite（支持 Postgres） | SQLite | Postgres | MariaDB | 你现有的 SQL 数据库 |
+| 协议 | MIT | MIT | Apache-2.0 | BSD-3-Clause | AGPL-3.0 |
+
+Octarq 比这些项目小，开箱能力也更少，这是有意的：核心只是基础设施，每个业务功能都是你能读懂的插件。
 
 ---
 
@@ -104,15 +136,11 @@ cat octarq-admin-password.txt
 | **🔐 2FA 保险库** | 共享基础设施账号（云厂商、域名注册商、GitHub）的 TOTP 验证码，AES-256-GCM 静态加密，带审计轨迹与 MCP 工具。 |
 | **🧩 Mail Links** | 「看看插件能做什么」的演示：邮件到达后 Octarq 自动缩短其中第一个链接，AI Agent 经 MCP 取用。 |
 
-<details>
-<summary>看看短链与邮件插件的实际界面</summary>
-
 <p align="center">
   <img src="assets/screenshot-links.png" alt="短链插件 —— slug、路由域名、标签、点击上限与过期设置" width="880">
   <br><br>
   <img src="assets/screenshot-mail.png" alt="邮件插件 —— 跨自定义域名邮箱的收件箱" width="880">
 </p>
-</details>
 
 鉴权、工作区与 RBAC、审计日志、通知、任务队列、Webhooks、备份属于核心，且对你编写的每一个插件开放。
 

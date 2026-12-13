@@ -26,6 +26,10 @@
   <a href="README_ZH.md">简体中文</a>
 </p>
 
+<p align="center">
+  <img src="assets/screenshot-overview.png" alt="Octarq dashboard with Links, Mail and DNS in the sidebar" width="880">
+</p>
+
 ---
 
 ## What is Octarq?
@@ -45,7 +49,7 @@ Business features live in [octarq-plugins](https://github.com/octarq-org/octarq-
 
 Three ways to use it:
 
-1. **Run it** — `docker compose up -d --build`, then sign in.
+1. **Try the demo** — `docker compose -f docker-compose.demo.yml up --build`, seed it, and sign in. Links, Mail and DNS are already composed in.
 2. **Compose a build** — `OCTARQ_PLUGINS='[...]' make plugin-build` picks plugins without editing code.
 3. **Write a plugin** — three Go methods and a React page, and you get DB, auth, audit, MCP and the dashboard shell for free.
 
@@ -55,20 +59,25 @@ Three ways to use it:
 
 ## Quick start
 
-Octarq publishes no container image: a useful build carries the plugins you
-pick, so you build one. Docker Compose builds the binary and the dashboard from
-this tree:
+The fastest way to see the product: a local demo with the official Links, Mail and DNS plugins, seed data, and a public demo password.
 
 ```bash
 git clone https://github.com/octarq-org/octarq && cd octarq
-docker compose up -d --build
+docker compose -f docker-compose.demo.yml up --build
+deploy/demo/seed.sh
 ```
 
-Or build the binary without Docker:
+Open `http://localhost:18080/admin/` and sign in as `admin` with `octarq-demo-admin`.
+
+The demo is for evaluation only: no TLS, no backups, no outbound email. See [deploy/demo/README.md](deploy/demo/README.md).
+
+### Build your own
+
+Octarq publishes no container image: a useful build carries the plugins you
+pick, so you build one. The infrastructure-only build:
 
 ```bash
-make release                                                # builds ./octarq with the dashboard embedded
-OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq        # serves on :8080
+docker compose up -d --build
 ```
 
 Without environment variables, Octarq generates a secret key and an initial
@@ -82,6 +91,13 @@ cat octarq-admin-password.txt
 
 Open `http://localhost:8080` and sign in.
 
+Or build the binary without Docker:
+
+```bash
+make release                                                # builds ./octarq with the dashboard embedded
+OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq        # serves on :8080
+```
+
 The default build contains infrastructure only. Add the business plugins you
 want from [octarq-plugins](https://github.com/octarq-org/octarq-plugins), then
 rebuild — see [Extend it](#extend-it-write-a-plugin). A minimal image that
@@ -92,11 +108,26 @@ copies a finished binary lives in
 
 ## Why Octarq
 
-- **One binary, one afternoon.** Download it, run it, extend it. No runtime to install, no services to wire together, no CGO.
+- **One binary, one afternoon.** Build it, run it, extend it. No runtime to install, no services to wire together, no CGO.
 - **Core is infrastructure.** Auth, workspaces, audit log, notifications, webhooks, job queue, MCP — the parts every back office needs, and nothing you would replace.
 - **Business features are plugins.** Links, mail, DNS and 2FA ship in [octarq-plugins](https://github.com/octarq-org/octarq-plugins) and mount at build time. They use the same public interface you get.
 - **Agent-native by construction.** Every plugin's capabilities reach your AI agent over MCP without extra plumbing.
 - **Yours.** Your server, your database, your domain, MIT-licensed.
+
+---
+
+## How it compares
+
+| | Octarq | PocketBase | Supabase | Appwrite | NocoDB |
+| --- | --- | --- | --- | --- | --- |
+| What runs | one Go binary | one Go binary | hosted platform; Docker stack to self-host | Docker stack | Docker or Node service |
+| Back office | built in, and it hosts your business features | admin UI for its collections | SQL editor and dashboards | console for its own services | no-code grids over an SQL database |
+| Add a business feature | Go interface + React page, composed into the build | Go or JS hooks | SQL, RLS and Edge Functions | Functions | views and automations |
+| AI agent access | built-in MCP server with tenant-scoped tools | add-on | MCP server or client | add-on | add-on |
+| Default database | SQLite (Postgres supported) | SQLite | Postgres | MariaDB | your existing SQL database |
+| License | MIT | MIT | Apache-2.0 | BSD-3-Clause | AGPL-3.0 |
+
+Octarq is smaller than these projects and gives you less out of the box on purpose: the core is infrastructure, and every business feature is a plugin you can read.
 
 ---
 
@@ -112,15 +143,11 @@ Install these from [octarq-plugins](https://github.com/octarq-org/octarq-plugins
 | **🔐 2FA vault** | TOTP codes for shared infrastructure accounts (cloud, registrars, GitHub), encrypted at rest with AES-256-GCM, with an audit trail and MCP tools.                                                                           |
 | **🧩 Mail Links** | The "look what a plugin can do" demo: an email arrives, Octarq shortens the first link in it, your agent picks the link up over MCP.                                                                                     |
 
-<details>
-<summary>See the links and mail plugins in action</summary>
-
 <p align="center">
   <img src="assets/screenshot-links.png" alt="Links plugin — slug, routing host, tags, click limits and expiry" width="880">
   <br><br>
   <img src="assets/screenshot-mail.png" alt="Mail plugin — inbox across custom-domain mailboxes" width="880">
 </p>
-</details>
 
 Auth, orgs, audit log, notifications, job queue, webhooks and backups are core, and available to every plugin you write.
 
