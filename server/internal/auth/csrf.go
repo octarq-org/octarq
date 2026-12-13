@@ -1,4 +1,4 @@
-package csrf
+package auth
 
 import (
 	"crypto/hmac"

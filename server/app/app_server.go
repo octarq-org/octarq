@@ -17,7 +17,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/internal/api"
-	"github.com/octarq-org/octarq/server/internal/cleanup"
 	"github.com/octarq-org/octarq/server/internal/cron"
 	"github.com/octarq-org/octarq/server/internal/endpoint"
 	"github.com/octarq-org/octarq/server/internal/monitor"
@@ -121,8 +120,8 @@ func (a *App) serve(ctx context.Context, p serverRunParams) error {
 			cleanups = append(cleanups, fn)
 		}
 	}
-	go cleanup.Start(ctx, p.apiHandler.DataRetentionDays, cleanups...)
-	go cleanup.StartSessionCleanup(ctx, a.gdb, p.apiHandler.DataRetentionDays)
+	go Start(ctx, p.apiHandler.DataRetentionDays, cleanups...)
+	go StartSessionCleanup(ctx, a.gdb, p.apiHandler.DataRetentionDays)
 	p.healthCollector.Start(ctx)
 	defer p.healthCollector.Stop()
 

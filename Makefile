@@ -17,9 +17,9 @@ GIT_COMMIT  := $(shell git rev-parse --short=8 HEAD 2>/dev/null || echo unknown)
 GIT_VERSION := $(shell git describe --tags --exact-match 2>/dev/null || git rev-parse --short=8 HEAD 2>/dev/null || echo dev)
 BUILD_TIME  := $(shell date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
 LDFLAGS     := -s -w \
-	-X github.com/octarq-org/octarq/server/internal/buildinfo.Version=$(GIT_VERSION) \
-	-X github.com/octarq-org/octarq/server/internal/buildinfo.Commit=$(GIT_COMMIT) \
-	-X github.com/octarq-org/octarq/server/internal/buildinfo.BuiltAt=$(BUILD_TIME)
+	-X github.com/octarq-org/octarq/server/config.Version=$(GIT_VERSION) \
+	-X github.com/octarq-org/octarq/server/config.Commit=$(GIT_COMMIT) \
+	-X github.com/octarq-org/octarq/server/config.BuiltAt=$(BUILD_TIME)
 
 pricing:
 	cd server && go run ./cmd/pricinggen -out plugins/llmgateway/bundled/models.json.gz

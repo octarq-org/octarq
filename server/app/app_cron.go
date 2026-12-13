@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/octarq-org/octarq/server/internal/api"
-	"github.com/octarq-org/octarq/server/internal/cleanup"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
 )
@@ -40,7 +39,7 @@ func (a *App) setupBuiltinCron(pctx *plugin.Context, apiHandler *api.Handler) {
 		if days <= 0 {
 			return nil
 		}
-		_, err := cleanup.PruneAuditLogs(a.gdb, days)
+		_, err := PruneAuditLogs(a.gdb, days)
 		return err
 	}); err != nil {
 		slog.Warn("app: failed to register log_rotation cron", "error", err)

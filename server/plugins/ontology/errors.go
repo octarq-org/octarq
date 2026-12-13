@@ -5,7 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/octarq-org/octarq/server/internal/tenancy"
+	"github.com/octarq-org/octarq/server/internal/db"
 	core "github.com/octarq-org/octarq/server/ontology"
 	"github.com/octarq-org/octarq/server/plugin"
 )
@@ -102,7 +102,7 @@ func asFailure(err error) *failure {
 			message:    core.ErrBookkeepingMissing.Error(),
 			suggestion: "Start the server once so it applies the entity declarations.",
 		}
-	case tenancy.IsDuplicateKey(err):
+	case db.IsDuplicateKey(err):
 		return &failure{
 			status:  409,
 			code:    "CONFLICT",

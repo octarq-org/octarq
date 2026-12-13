@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/octarq-org/octarq/server/internal/apierror"
-	"github.com/octarq-org/octarq/server/internal/csrf"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/origin"
 )
 
@@ -22,7 +22,7 @@ func CSRFGuard(secret string, next http.Handler) http.Handler {
 
 		if !isMutating(r.Method) {
 			if sc, err := r.Cookie(sessionCookieName); err == nil && !hasValidToken(r, secret, sc.Value) {
-				http.SetCookie(w, csrf.NewCookie(secret, sc.Value, origin.Secure(r, trustProxy.Load())))
+				http.SetCookie(w, auth.NewCookie(secret, sc.Value, origin.Secure(r, trustProxy.Load())))
 			}
 			next.ServeHTTP(w, r)
 			return
@@ -34,7 +34,7 @@ func CSRFGuard(secret string, next http.Handler) http.Handler {
 		}
 
 		if sc, err := r.Cookie(sessionCookieName); err == nil {
-			if !hmac.Equal([]byte(r.Header.Get(csrf.HeaderName)), []byte(csrf.GenerateToken(secret, sc.Value))) {
+			if !hmac.Equal([]byte(r.Header.Get(auth.HeaderName)), []byte(auth.GenerateToken(secret, sc.Value))) {
 				writeErr(w, r, http.StatusForbidden, apierror.CodeCSRFTokenInvalid, "CSRF token is invalid or missing; reload the page and try again")
 				return
 			}
@@ -45,11 +45,11 @@ func CSRFGuard(secret string, next http.Handler) http.Handler {
 }
 
 func hasValidToken(r *http.Request, secret, sessionToken string) bool {
-	c, err := r.Cookie(csrf.CookieName)
+	c, err := r.Cookie(auth.CookieName)
 	if err != nil {
 		return false
 	}
-	return hmac.Equal([]byte(c.Value), []byte(csrf.GenerateToken(secret, sessionToken)))
+	return hmac.Equal([]byte(c.Value), []byte(auth.GenerateToken(secret, sessionToken)))
 }
 
 func isMutating(method string) bool {

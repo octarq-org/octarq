@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	dbrepo "github.com/octarq-org/octarq/server/internal/db"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/internal/tenancy"
 	"gorm.io/gorm"
 )
 
@@ -46,7 +46,7 @@ func UpsertUserByEmail(db *gorm.DB, email string, allowRegistration bool) (userI
 		if err := db.Create(&org).Error; err != nil {
 			return 0, 0, err
 		}
-		if _, _, err := tenancy.Provision(db, org.ID, org.Slug); err != nil {
+		if _, _, err := dbrepo.Provision(db, org.ID, org.Slug); err != nil {
 			return 0, 0, err
 		}
 		member = models.OrgMember{OrgID: org.ID, UserID: user.ID, Role: "owner"}
@@ -102,7 +102,7 @@ func EnsurePersonalOrg(db *gorm.DB, userID uint) (uint, error) {
 		if err := tx.Create(&org).Error; err != nil {
 			return err
 		}
-		if _, _, err := tenancy.Provision(tx, org.ID, org.Slug); err != nil {
+		if _, _, err := dbrepo.Provision(tx, org.ID, org.Slug); err != nil {
 			return err
 		}
 		if err := tx.Create(&models.OrgMember{OrgID: org.ID, UserID: userID, Role: "owner"}).Error; err != nil {

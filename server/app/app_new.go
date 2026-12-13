@@ -7,7 +7,6 @@ import (
 
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/internal/auth"
-	"github.com/octarq-org/octarq/server/internal/buildinfo"
 	"github.com/octarq-org/octarq/server/internal/cache"
 	"github.com/octarq-org/octarq/server/internal/crypto"
 	"github.com/octarq-org/octarq/server/internal/db"
@@ -44,7 +43,7 @@ func New() (*App, error) {
 		return nil, fmt.Errorf("open geoip database %q: %w", cfg.GeoIPDB, err)
 	}
 
-	telCfg := telemetry.ConfigFromEnv(config.DefaultAppName, buildinfo.Get().Version)
+	telCfg := telemetry.ConfigFromEnv(config.DefaultAppName, config.Get().Version)
 	tel, err := telemetry.Init(context.Background(), telCfg)
 	if err != nil {
 		slog.Warn("telemetry init failed", "err", err)

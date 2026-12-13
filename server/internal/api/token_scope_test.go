@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/octarq-org/octarq/server/internal/auth"
-	"github.com/octarq-org/octarq/server/internal/authz"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"gorm.io/gorm"
 )
@@ -187,7 +186,7 @@ func TestMCPAuthStampsTokenIdentity(t *testing.T) {
 	probe := h.mcpAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotID = auth.TokenIDFromContext(r.Context())
 		gotRole = auth.TokenRoleFromContext(r.Context())
-		gotHoldsAdmin = h.callerHoldsRole(r, authz.RoleAdmin)
+		gotHoldsAdmin = h.callerHoldsRole(r, auth.RoleAdmin)
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -253,7 +252,7 @@ func TestMemberTokensAreTheirOwn(t *testing.T) {
 
 	var mine models.Token
 	must(t, db.Where("user_id = ?", 21).First(&mine).Error)
-	if mine.Role != string(authz.RoleMember) {
+	if mine.Role != string(auth.RoleMember) {
 		t.Errorf("minted token role = %q, want member", mine.Role)
 	}
 

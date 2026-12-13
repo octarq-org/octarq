@@ -6,7 +6,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/models"
 )
 
@@ -39,7 +39,7 @@ func (h *Handler) listAuditLogs(ctx context.Context, input *ListAuditLogsInput) 
 	if !ok {
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 	orgID, err := h.requireOrg(r)

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	dbrepo "github.com/octarq-org/octarq/server/internal/db"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/internal/tenancy"
 	"github.com/octarq-org/octarq/server/origin"
 	"gorm.io/gorm"
 )
@@ -116,7 +116,7 @@ func TestRegisterProvisionsTenantSubdomain(t *testing.T) {
 func TestRenameMovesTenantSubdomain(t *testing.T) {
 	db, do, owner, _, _ := orgSlugFixture(t)
 	setBaseDomain(t, db, "app.example.com")
-	if _, _, err := tenancy.Provision(db, 1, "owner-example-com"); err != nil {
+	if _, _, err := dbrepo.Provision(db, 1, "owner-example-com"); err != nil {
 		t.Fatalf("provision org 1: %v", err)
 	}
 
@@ -139,7 +139,7 @@ func TestRenameMovesTenantSubdomain(t *testing.T) {
 func TestRenameCollisionOnSubdomainRollsBack(t *testing.T) {
 	db, do, owner, _, _ := orgSlugFixture(t)
 	setBaseDomain(t, db, "app.example.com")
-	if _, _, err := tenancy.Provision(db, 1, "owner-example-com"); err != nil {
+	if _, _, err := dbrepo.Provision(db, 1, "owner-example-com"); err != nil {
 		t.Fatalf("provision org 1: %v", err)
 	}
 	must(t, db.Create(&models.OrgHost{OrgID: 2, Host: "ghost.app.example.com", Source: "dns"}).Error)

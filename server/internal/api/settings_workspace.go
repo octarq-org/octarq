@@ -8,9 +8,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/google/uuid"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
+	"github.com/octarq-org/octarq/server/internal/db"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/internal/tenancy"
 )
 
 func (h *Handler) currentOrg(r *http.Request) (models.Org, error) {
@@ -27,7 +27,7 @@ func (h *Handler) currentOrg(r *http.Request) (models.Org, error) {
 }
 
 func (h *Handler) tenantSubdomain(slug string) string {
-	name, _ := tenancy.Subdomain(h.db, slug)
+	name, _ := db.Subdomain(h.db, slug)
 	return name
 }
 
@@ -65,7 +65,7 @@ func (h *Handler) getSettings(ctx context.Context, input *GetSettingsInput) (*Ge
 		"tenantSubdomain": h.tenantSubdomain(org.Slug),
 		"isInstanceAdmin": h.isInstanceAdmin(r),
 	}
-	if h.callerHoldsRole(r, authz.RoleAdmin) {
+	if h.callerHoldsRole(r, auth.RoleAdmin) {
 		body["inboundTokenSet"] = org.InboundToken != ""
 	}
 	out := &GetSettingsOutput{
@@ -100,7 +100,7 @@ func (h *Handler) getInboundToken(ctx context.Context, input *GetInboundTokenInp
 	if !ok {
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
-	if !h.callerHoldsRole(r, authz.RoleAdmin) {
+	if !h.callerHoldsRole(r, auth.RoleAdmin) {
 		return nil, huma.Error403Forbidden("Workspace owner or administrator role required; contact a workspace administrator")
 	}
 	if _, err := h.requireOrg(r); err != nil {
@@ -142,7 +142,7 @@ func (h *Handler) updateSettings(ctx context.Context, input *UpdateSettingsInput
 	if !ok {
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, huma.Error403Forbidden("Workspace owner or administrator role required; contact a workspace administrator")
 	}
 	orgID, err := h.requireOrg(r)

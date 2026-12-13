@@ -10,7 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/eventbus"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
@@ -71,7 +71,7 @@ func (h *Handler) createWebhook(ctx context.Context, input *CreateWebhookInput) 
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 
@@ -151,7 +151,7 @@ func (h *Handler) updateWebhook(ctx context.Context, input *UpdateWebhookInput) 
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 
@@ -261,7 +261,7 @@ func (h *Handler) deleteWebhook(ctx context.Context, input *DeleteWebhookInput) 
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 
@@ -305,7 +305,7 @@ func (h *Handler) testWebhook(ctx context.Context, input *TestWebhookInput) (*Te
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 

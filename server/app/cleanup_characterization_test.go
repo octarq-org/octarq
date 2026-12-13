@@ -1,4 +1,4 @@
-package cleanup_test
+package app_test
 
 import (
 	"fmt"
@@ -6,13 +6,13 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
-	"github.com/octarq-org/octarq/server/internal/cleanup"
+	"github.com/octarq-org/octarq/server/app"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"gorm.io/gorm"
 )
 
 func TestCleanupCharacterizationEdgeCases(t *testing.T) {
-	purged, err := cleanup.PruneAuditLogs(nil, 30)
+	purged, err := app.PruneAuditLogs(nil, 30)
 	if err != nil || purged != 0 {
 		t.Fatalf("expected (0, nil) on nil DB, got (%d, %v)", purged, err)
 	}
@@ -25,12 +25,12 @@ func TestCleanupCharacterizationEdgeCases(t *testing.T) {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	purged, err = cleanup.PruneAuditLogs(db, 0)
+	purged, err = app.PruneAuditLogs(db, 0)
 	if err != nil || purged != 0 {
 		t.Fatalf("expected (0, nil) on days=0, got (%d, %v)", purged, err)
 	}
 
-	purged, err = cleanup.PruneAuditLogs(db, -5)
+	purged, err = app.PruneAuditLogs(db, -5)
 	if err != nil || purged != 0 {
 		t.Fatalf("expected (0, nil) on days=-5, got (%d, %v)", purged, err)
 	}
