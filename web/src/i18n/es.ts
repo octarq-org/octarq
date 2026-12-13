@@ -129,7 +129,6 @@ export const es = {
     before: "Antes",
     after: "Después",
     unsupported: "Componente no soportado",
-    approval: "Aprobación de acción",
     empty: "Sin datos de gráfico",
   },
   areas: {
@@ -192,7 +191,6 @@ export const es = {
     downloading: "Empaquetando ZIP…",
   },
   footer: {
-    help: "Acerca de Octarq",
     docs: "Documentación para desarrolladores",
     about: "Sitio web",
     github: "GitHub",
