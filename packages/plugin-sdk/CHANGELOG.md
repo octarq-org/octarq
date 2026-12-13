@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.27.0
+
+### Minor Changes
+
+- 57ddb59: Add the `FormDialog` primitive and the `useFormDialog` hook so plugins can share the dashboard's form-dialog scaffolding.
+
 ## 0.26.0
 
 ### Minor Changes
