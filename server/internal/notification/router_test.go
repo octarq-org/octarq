@@ -330,34 +330,16 @@ func TestNewRouter(t *testing.T) {
 	customDisp := NewDispatcher()
 	rCustom := NewRouter(db, WithDispatcher(customDisp))
 	if rCustom.Dispatcher() != customDisp {
-		t.Error("expected custom dispatcher to be set via WithDispatcher option")
+		t.Error("WithDispatcher should set the custom dispatcher")
 	}
 
 	rNilDisp := NewRouter(db, WithDispatcher(nil))
 	if rNilDisp.Dispatcher() == nil {
 		t.Error("expected dispatcher not to be nil when WithDispatcher(nil) is passed")
 	}
-}
 
-func TestWithDispatcher(t *testing.T) {
-	db := setupTestDB(t)
-
-	rDefault := NewRouter(db)
-	if rDefault.Dispatcher() == nil {
-		t.Error("NewRouter should initialize a default dispatcher")
-	}
-
-	customDispatcher := NewDispatcher()
-	rCustom := NewRouter(db, WithDispatcher(customDispatcher))
-	if rCustom.Dispatcher() != customDispatcher {
-		t.Error("WithDispatcher should set the custom dispatcher")
-	}
-
-	rNil := NewRouter(db, WithDispatcher(customDispatcher), WithDispatcher(nil))
-	if rNil.Dispatcher() != customDispatcher {
+	rNil := NewRouter(db, WithDispatcher(customDisp), WithDispatcher(nil))
+	if rNil.Dispatcher() != customDisp {
 		t.Error("WithDispatcher(nil) should not overwrite an existing dispatcher")
-	}
-	if rNil.Dispatcher() == nil {
-		t.Error("dispatcher should not be nil")
 	}
 }

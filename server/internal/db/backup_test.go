@@ -7,9 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/config"
-	"gorm.io/gorm"
 )
 
 func TestParsePostgresDSN(t *testing.T) {
@@ -136,22 +134,11 @@ func TestSQLiteBackupAndRestore(t *testing.T) {
 	backupPath := filepath.Join(tempDir, "backup.db")
 	restoredDBPath := filepath.Join(tempDir, "restored.db")
 
-	gdb, err := gorm.Open(sqlite.Open(sourceDBPath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open source db: %v", err)
-	}
-
 	type TestItem struct {
 		ID   uint   `gorm:"primaryKey"`
 		Name string `gorm:"size:255"`
 	}
-	if err := gdb.AutoMigrate(&TestItem{}); err != nil {
-		t.Fatalf("failed to migrate test table: %v", err)
-	}
-	gdb.Create(&TestItem{Name: "BackupTestItem"})
-
-	sqlDB, _ := gdb.DB()
-	sqlDB.Close()
+	seedSQLiteFile(t, sourceDBPath, []any{&TestItem{}}, &TestItem{Name: "BackupTestItem"})
 
 	cfg := &config.Config{
 		DBDriver: "sqlite",
@@ -182,10 +169,7 @@ func TestSQLiteBackupAndRestore(t *testing.T) {
 		t.Fatalf("Restore failed: %v", err)
 	}
 
-	restoredDB, err := gorm.Open(sqlite.Open(restoredDBPath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open restored db: %v", err)
-	}
+	restoredDB := openTestGORM(t, restoredDBPath)
 	defer func() {
 		db, _ := restoredDB.DB()
 		db.Close()
@@ -198,28 +182,6 @@ func TestSQLiteBackupAndRestore(t *testing.T) {
 	if item.Name != "BackupTestItem" {
 		t.Errorf("expected item name BackupTestItem, got %q", item.Name)
 	}
-}
-
-func TestVerifySQLiteIntegrity_Errors(t *testing.T) {
-	tempDir := t.TempDir()
-
-	t.Run("Non-existent file", func(t *testing.T) {
-		err := VerifySQLiteIntegrity(filepath.Join(tempDir, "missing.db"))
-		if err == nil {
-			t.Fatal("expected error for non-existent file")
-			return
-		}
-	})
-
-	t.Run("Empty file", func(t *testing.T) {
-		emptyPath := filepath.Join(tempDir, "empty.db")
-		os.WriteFile(emptyPath, []byte{}, 0644)
-		err := VerifySQLiteIntegrity(emptyPath)
-		if err == nil {
-			t.Fatal("expected error for 0-byte file")
-			return
-		}
-	})
 }
 
 func TestDefaultBackupFilename(t *testing.T) {

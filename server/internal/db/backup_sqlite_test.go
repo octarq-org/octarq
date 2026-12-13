@@ -21,10 +21,6 @@ func TestVerifySQLiteIntegrity(t *testing.T) {
 	}
 	db.Close()
 
-	if err := VerifySQLiteIntegrity(validDBPath); err != nil {
-		t.Errorf("Expected valid DB to pass, got error: %v", err)
-	}
-
 	corruptDBPath := filepath.Join(tempDir, "corrupt.db")
 	corruptData := make([]byte, 100)
 	for i := range corruptData {
@@ -34,8 +30,27 @@ func TestVerifySQLiteIntegrity(t *testing.T) {
 		t.Fatalf("Failed to create corrupt db file: %v", err)
 	}
 
-	err = VerifySQLiteIntegrity(corruptDBPath)
-	if err == nil {
-		t.Errorf("Expected corrupt DB to fail integrity check, got nil")
+	emptyDBPath := filepath.Join(tempDir, "empty.db")
+	if err := os.WriteFile(emptyDBPath, []byte{}, 0644); err != nil {
+		t.Fatalf("Failed to create empty db file: %v", err)
+	}
+
+	cases := []struct {
+		name    string
+		path    string
+		wantErr bool
+	}{
+		{"valid database", validDBPath, false},
+		{"corrupt database", corruptDBPath, true},
+		{"non-existent file", filepath.Join(tempDir, "missing.db"), true},
+		{"empty file", emptyDBPath, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := VerifySQLiteIntegrity(tc.path)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("VerifySQLiteIntegrity() error = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
 	}
 }

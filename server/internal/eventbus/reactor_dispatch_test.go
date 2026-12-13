@@ -75,13 +75,9 @@ func TestReactor_EntityKeySerialization(t *testing.T) {
 	}
 	pubWg.Wait()
 
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if atomic.LoadInt64(&r.count) == totalEvents {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitFor(t, 5*time.Second, func() bool {
+		return atomic.LoadInt64(&r.count) == totalEvents
+	})
 
 	if got := atomic.LoadInt64(&r.count); got != totalEvents {
 		t.Fatalf("expected %d events, got %d", totalEvents, got)
@@ -117,13 +113,9 @@ func TestReactor_CustomEntityKeyReactor(t *testing.T) {
 		ID:        "custom-id-99",
 	})
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if atomic.LoadInt64(&r.count) == 1 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitFor(t, 2*time.Second, func() bool {
+		return atomic.LoadInt64(&r.count) == 1
+	})
 
 	if got := atomic.LoadInt64(&r.count); got != 1 {
 		t.Fatalf("expected 1 event, got %d", got)
@@ -185,13 +177,9 @@ func TestReactor_ErrorAndPanicResilience(t *testing.T) {
 	eventbus.PublishEnvelope(eventbus.Envelope{OrgID: 1, Key: "fault.event", EntityKey: "panic"})
 	eventbus.PublishEnvelope(eventbus.Envelope{OrgID: 1, Key: "fault.event", EntityKey: "ok"})
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if atomic.LoadInt64(&okCount) == 1 && atomic.LoadInt64(&errCount) == 1 && atomic.LoadInt64(&panicCount) == 1 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitFor(t, 2*time.Second, func() bool {
+		return atomic.LoadInt64(&okCount) == 1 && atomic.LoadInt64(&errCount) == 1 && atomic.LoadInt64(&panicCount) == 1
+	})
 
 	if atomic.LoadInt64(&errCount) != 1 {
 		t.Errorf("expected 1 err, got %d", atomic.LoadInt64(&errCount))
@@ -220,13 +208,9 @@ func TestReactor_DefaultRegistryHelpers(t *testing.T) {
 
 	eventbus.PublishEnvelope(eventbus.Envelope{OrgID: 1, Key: "default.test"})
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if atomic.LoadInt64(&r.count) == 1 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitFor(t, 2*time.Second, func() bool {
+		return atomic.LoadInt64(&r.count) == 1
+	})
 
 	if got := atomic.LoadInt64(&r.count); got != 1 {
 		t.Errorf("expected 1 event on default registry, got %d", got)

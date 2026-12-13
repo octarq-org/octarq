@@ -10,10 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
-	"gorm.io/gorm"
 )
 
 func TestSlackChannel_Metadata(t *testing.T) {
@@ -70,11 +68,7 @@ func TestSlackChannel_SendSuccess(t *testing.T) {
 }
 
 func TestSlackChannel_DatabaseFallback(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("gorm.Open: %v", err)
-	}
-	_ = db.AutoMigrate(&models.NotificationChannel{})
+	db := openNotificationChannelDB(t)
 
 	var receivedBody string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +78,7 @@ func TestSlackChannel_DatabaseFallback(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	_ = db.Create(&models.NotificationChannel{
+	mustCreateChannel(t, db, &models.NotificationChannel{
 		OrgID:       1,
 		Type:        "slack",
 		Name:        "Slack Channel",
@@ -108,7 +102,7 @@ func TestSlackChannel_DatabaseFallback(t *testing.T) {
 		Body:  "Database fallback message",
 	}
 
-	err = ch.Send(context.Background(), rec, payload)
+	err := ch.Send(context.Background(), rec, payload)
 	if err != nil {
 		t.Fatalf("Send with db fallback failed: %v", err)
 	}

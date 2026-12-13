@@ -7,10 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
-	"gorm.io/gorm"
 )
 
 func TestTelegramChannel_Basics(t *testing.T) {
@@ -123,13 +121,9 @@ func TestTelegramChannel_ConfigFormats(t *testing.T) {
 }
 
 func TestTelegramChannel_DBLookup(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	_ = db.AutoMigrate(&models.NotificationChannel{})
+	db := openNotificationChannelDB(t)
 
-	db.Create(&models.NotificationChannel{
+	mustCreateChannel(t, db, &models.NotificationChannel{
 		OrgID:       1,
 		Type:        "telegram",
 		VaultItemID: 1,
@@ -141,7 +135,7 @@ func TestTelegramChannel_DBLookup(t *testing.T) {
 	ch.SetVaultService(&stubVaultService{secrets: map[uint]map[string]any{
 		1: {"botToken": "invalid-token"},
 	}})
-	err = ch.Send(context.Background(), plugin.NotificationRecipient{
+	err := ch.Send(context.Background(), plugin.NotificationRecipient{
 		OrgID: "1",
 	}, plugin.NotificationPayload{Body: "hello"})
 	if err == nil || !strings.Contains(err.Error(), "failed to initialize telegram notifier") {
@@ -157,11 +151,7 @@ func TestTelegramChannel_DBLookup(t *testing.T) {
 }
 
 func TestTelegramChannel_HostSPILookup(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	_ = db.AutoMigrate(&models.NotificationChannel{})
+	db := openNotificationChannelDB(t)
 
 	th := &plugin.TestHost{
 		LookupCredentialMock: func(ctx context.Context, orgID uint, query plugin.CredentialQuery) (*plugin.Credential, error) {
@@ -183,7 +173,7 @@ func TestTelegramChannel_HostSPILookup(t *testing.T) {
 	ch := NewTelegramChannel(db)
 	ch.SetHost(th)
 
-	err = ch.Send(context.Background(), plugin.NotificationRecipient{
+	err := ch.Send(context.Background(), plugin.NotificationRecipient{
 		OrgID: "1",
 		Config: map[string]any{
 			"integrationId": 55,

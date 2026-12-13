@@ -7,10 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"gorm.io/gorm"
 )
 
 func TestCoverageLiftBackupDefaultPath(t *testing.T) {
@@ -177,17 +175,13 @@ func TestCoverageLiftRestoreErrors(t *testing.T) {
 
 func TestCoverageLiftMigrateAndBackfill(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "migrate.db")
-	gdb, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
+	gdb := openTestGORM(t, dbPath)
 
-	if err := gdb.AutoMigrate(&models.Setting{}, &models.WorkspaceSetting{}, &models.Org{}); err != nil {
-		t.Fatalf("auto-migrate: %v", err)
-	}
-
-	gdb.Create(&models.Setting{Key: models.BaseDomainSetting, Value: "example.com"})
-	gdb.Create(&models.Org{Slug: "myorg"})
+	mustMigrate(t, gdb, &models.Setting{}, &models.WorkspaceSetting{}, &models.Org{})
+	mustCreate(t, gdb,
+		&models.Setting{Key: models.BaseDomainSetting, Value: "example.com"},
+		&models.Org{Slug: "myorg"},
+	)
 
 	if err := Migrate(gdb); err != nil {
 		t.Fatalf("Migrate failed: %v", err)
