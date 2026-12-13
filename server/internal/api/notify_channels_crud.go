@@ -142,7 +142,7 @@ func (h *Handler) updateNotificationChannel(ctx context.Context, input *UpdateNo
 	}
 	var ch models.NotificationChannel
 	if h.db.Where("id = ? AND owner_id = ?", input.ID, orgID).First(&ch).Error != nil {
-		return nil, huma.Error404NotFound("Notification channel not found; verify the channel identifier and try again")
+		return nil, notFound("Notification channel", "verify the channel identifier and try again")
 	}
 	d := input.Body
 	if d.Name != nil {
@@ -261,10 +261,10 @@ func (h *Handler) deleteNotificationChannel(ctx context.Context, input *DeleteNo
 	}
 	var ch models.NotificationChannel
 	if h.db.Where("id = ? AND owner_id = ?", input.ID, orgID).First(&ch).Error != nil {
-		return nil, huma.Error404NotFound("Notification channel not found; verify the channel identifier and try again")
+		return nil, notFound("Notification channel", "verify the channel identifier and try again")
 	}
 	if res := h.db.Where("id = ? AND owner_id = ?", input.ID, orgID).Delete(&models.NotificationChannel{}); res.RowsAffected == 0 {
-		return nil, huma.Error404NotFound("Notification channel not found; verify the channel identifier and try again")
+		return nil, notFound("Notification channel", "verify the channel identifier and try again")
 	}
 	if ch.VaultItemID > 0 {
 		if vs := h.vault(); vs != nil {
@@ -308,7 +308,7 @@ func (h *Handler) testNotificationChannel(ctx context.Context, input *TestNotifi
 	}
 	var ch models.NotificationChannel
 	if h.db.Where("id = ? AND owner_id = ?", input.ID, orgID).First(&ch).Error != nil {
-		return nil, huma.Error404NotFound("Notification channel not found; verify the channel identifier and try again")
+		return nil, notFound("Notification channel", "verify the channel identifier and try again")
 	}
 	ctxTimeout, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
