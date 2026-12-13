@@ -11,7 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/models"
 )
 
@@ -75,9 +75,9 @@ func (h *Handler) createToken(ctx context.Context, input *CreateTokenInput) (*Cr
 	if err != nil {
 		return nil, err
 	}
-	role := authz.Role(strings.TrimSpace(input.Body.Role))
+	role := auth.Role(strings.TrimSpace(input.Body.Role))
 	if role == "" {
-		role = authz.RoleMember
+		role = auth.RoleMember
 	}
 	if !validTokenRole(role) {
 		return nil, huma.Error400BadRequest("Role must be one of: member, admin, owner")
@@ -270,7 +270,7 @@ func (h *Handler) updateToken(ctx context.Context, input *UpdateTokenInput) (*Up
 	}
 
 	if input.Body.Role != nil {
-		role := authz.Role(strings.TrimSpace(*input.Body.Role))
+		role := auth.Role(strings.TrimSpace(*input.Body.Role))
 		if !validTokenRole(role) {
 			return nil, huma.Error400BadRequest("Role must be one of: member, admin, owner")
 		}

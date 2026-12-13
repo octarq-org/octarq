@@ -10,7 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/eventbus"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"gorm.io/gorm"
@@ -123,7 +123,7 @@ func (h *Handler) addOrgMember(ctx context.Context, input *AddOrgMemberInput) (*
 	if role != "owner" && role != "admin" && role != "member" {
 		role = "member"
 	}
-	if authz.Role(role) == authz.RoleOwner && !authz.AtLeast(authz.Role(callerRole), authz.RoleOwner) {
+	if auth.Role(role) == auth.RoleOwner && !auth.AtLeast(auth.Role(callerRole), auth.RoleOwner) {
 		return nil, huma.Error403Forbidden("Workspace owner role required to grant owner permissions")
 	}
 
@@ -153,10 +153,10 @@ func (h *Handler) addOrgMember(ctx context.Context, input *AddOrgMemberInput) (*
 	var existing models.OrgMember
 	memErr := h.db.Where("org_id = ? AND user_id = ?", orgID, user.ID).First(&existing).Error
 	if memErr == nil {
-		if authz.Role(existing.Role) == authz.RoleOwner && !authz.AtLeast(authz.Role(callerRole), authz.RoleOwner) {
+		if auth.Role(existing.Role) == auth.RoleOwner && !auth.AtLeast(auth.Role(callerRole), auth.RoleOwner) {
 			return nil, huma.Error403Forbidden("Workspace owner role required to modify an owner's role")
 		}
-		if authz.Role(existing.Role) == authz.RoleOwner && authz.Role(role) != authz.RoleOwner {
+		if auth.Role(existing.Role) == auth.RoleOwner && auth.Role(role) != auth.RoleOwner {
 			if err := h.requireAnotherOwner(orgID, user.ID); err != nil {
 				return nil, err
 			}

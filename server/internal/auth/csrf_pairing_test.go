@@ -4,13 +4,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/octarq-org/octarq/server/internal/csrf"
 )
 
 func TestCSRFCookieTTLMatchesSessionTTL(t *testing.T) {
-	if csrf.CookieTTL != sessionTTL {
-		t.Fatalf("csrf.CookieTTL = %v, sessionTTL = %v — the token must live exactly as long as the session it is derived from", csrf.CookieTTL, sessionTTL)
+	if CookieTTL != sessionTTL {
+		t.Fatalf("CookieTTL = %v, sessionTTL = %v — the token must live exactly as long as the session it is derived from", CookieTTL, sessionTTL)
 	}
 }
 
@@ -24,7 +22,7 @@ func TestSetCookieIssuesBothHalves(t *testing.T) {
 		switch c.Name {
 		case cookieName:
 			session = c
-		case csrf.CookieName:
+		case CookieName:
 			token = c
 		}
 	}
@@ -32,12 +30,12 @@ func TestSetCookieIssuesBothHalves(t *testing.T) {
 		t.Error("no session cookie, or session cookie lost HttpOnly")
 	}
 	if token == nil || token.HttpOnly {
-		t.Errorf("no %s cookie beside the session, or it is HttpOnly — the frontend cannot read it, so it can never be echoed back", csrf.CookieName)
+		t.Errorf("no %s cookie beside the session, or it is HttpOnly — the frontend cannot read it, so it can never be echoed back", CookieName)
 	}
 	if token == nil || token.Secure != session.Secure {
 		t.Errorf("Secure mismatch: session %v, token %v", session != nil, token != nil)
 	}
-	if token == nil || token.Value != csrf.GenerateToken(m.cfg.SecretKey, "tok") {
+	if token == nil || token.Value != GenerateToken(m.cfg.SecretKey, "tok") {
 		t.Errorf("no token cookie, or token %v is not the HMAC of the session token", token)
 	}
 }
@@ -53,7 +51,7 @@ func TestClearExpiresBothHalves(t *testing.T) {
 			cleared[c.Name] = true
 		}
 	}
-	for _, name := range []string{cookieName, csrf.CookieName} {
+	for _, name := range []string{cookieName, CookieName} {
 		if !cleared[name] {
 			t.Errorf("%s was not expired on logout", name)
 		}

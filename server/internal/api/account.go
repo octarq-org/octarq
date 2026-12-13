@@ -10,7 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
@@ -47,7 +47,7 @@ func (h *Handler) purgeAccount(ctx context.Context, input *PurgeAccountInput) (*
 	if !ok {
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
-	if err := h.requireRole(r, authz.RoleOwner); err != nil {
+	if err := h.requireRole(r, auth.RoleOwner); err != nil {
 		return nil, err
 	}
 	if input.Body.Confirm != "DELETE MY DATA" {

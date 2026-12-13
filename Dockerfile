@@ -30,9 +30,9 @@ ARG COMMIT=unknown
 ARG BUILD_TIME=unknown
 WORKDIR /src/server
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w \
-  -X github.com/octarq-org/octarq/server/internal/buildinfo.Version=${VERSION} \
-  -X github.com/octarq-org/octarq/server/internal/buildinfo.Commit=${COMMIT} \
-  -X github.com/octarq-org/octarq/server/internal/buildinfo.BuiltAt=${BUILD_TIME}" -o /octarq .
+  -X github.com/octarq-org/octarq/server/config.Version=${VERSION} \
+  -X github.com/octarq-org/octarq/server/config.Commit=${COMMIT} \
+  -X github.com/octarq-org/octarq/server/config.BuiltAt=${BUILD_TIME}" -o /octarq .
 # Runtime data dir, owned by the container UID 65532. Created in this
 # shell-capable stage — the distroless runtime has no shell — then copied into
 # the final image (below) so a Docker-created volume over /data inherits the

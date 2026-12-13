@@ -6,7 +6,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/models"
 )
 
@@ -58,9 +58,9 @@ func (i *UpdateTokenInput) Resolve(ctx huma.Context) []error {
 	return nil
 }
 
-func validTokenRole(role authz.Role) bool {
+func validTokenRole(role auth.Role) bool {
 	switch role {
-	case authz.RoleMember, authz.RoleAdmin, authz.RoleOwner:
+	case auth.RoleMember, auth.RoleAdmin, auth.RoleOwner:
 		return true
 	}
 	return false

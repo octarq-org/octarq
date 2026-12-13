@@ -28,9 +28,9 @@ builds:
     ldflags:
       - -s -w
       # Same injection set as the Makefile's LDFLAGS / old Dockerfile build.
-      - -X github.com/octarq-org/octarq/server/internal/buildinfo.Version={{ .Version }}
-      - -X github.com/octarq-org/octarq/server/internal/buildinfo.Commit={{ .ShortCommit }}
-      - -X github.com/octarq-org/octarq/server/internal/buildinfo.BuiltAt={{ .Date }}
+      - -X github.com/octarq-org/octarq/server/config.Version={{ .Version }}
+      - -X github.com/octarq-org/octarq/server/config.Commit={{ .ShortCommit }}
+      - -X github.com/octarq-org/octarq/server/config.BuiltAt={{ .Date }}
 
 # Upload raw binaries instead of archives, named like the assets this project
 # already publishes elsewhere: octarq-linux-amd64 / octarq-linux-arm64.

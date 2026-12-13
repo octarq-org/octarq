@@ -9,7 +9,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/octarq-org/octarq/server/internal/auth"
-	"github.com/octarq-org/octarq/server/internal/authz"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
@@ -65,34 +64,34 @@ func (h *Handler) requireOrg(r *http.Request) (uint, error) {
 	return id, nil
 }
 
-func (h *Handler) requireRole(r *http.Request, min authz.Role) error {
+func (h *Handler) requireRole(r *http.Request, min auth.Role) error {
 	if h.callerHoldsRole(r, min) {
 		return nil
 	}
 	return huma.Error403Forbidden("Workspace permission denied; higher workspace role required")
 }
 
-func (h *Handler) effectiveRole(r *http.Request) authz.Role {
-	role := authz.Role(h.callerOrgRole(r))
+func (h *Handler) effectiveRole(r *http.Request) auth.Role {
+	role := auth.Role(h.callerOrgRole(r))
 	if auth.TokenIDFromContext(r.Context()) == 0 {
 		return role
 	}
-	cap := authz.Role(auth.TokenRoleFromContext(r.Context()))
+	cap := auth.Role(auth.TokenRoleFromContext(r.Context()))
 	if cap == "" {
-		cap = authz.RoleMember
+		cap = auth.RoleMember
 	}
-	if authz.AtLeast(role, cap) {
+	if auth.AtLeast(role, cap) {
 		return cap
 	}
 	return role
 }
 
-func (h *Handler) callerHoldsRole(r *http.Request, min authz.Role) bool {
-	return authz.AtLeast(h.effectiveRole(r), min)
+func (h *Handler) callerHoldsRole(r *http.Request, min auth.Role) bool {
+	return auth.AtLeast(h.effectiveRole(r), min)
 }
 
 func (h *Handler) RequireRole(r *http.Request, min string) bool {
-	return h.callerHoldsRole(r, authz.Role(min))
+	return h.callerHoldsRole(r, auth.Role(min))
 }
 
 func (h *Handler) RequirePerm(r *http.Request, permKey, minRole string) bool {
@@ -103,7 +102,7 @@ func (h *Handler) RequirePerm(r *http.Request, permKey, minRole string) bool {
 		if h == nil {
 			return false
 		}
-		if !h.callerHoldsRole(r, authz.Role(minRole)) {
+		if !h.callerHoldsRole(r, auth.Role(minRole)) {
 			return false
 		}
 	}

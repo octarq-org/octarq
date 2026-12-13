@@ -1,4 +1,4 @@
-package buildinfo
+package config
 
 var Version = "dev"
 

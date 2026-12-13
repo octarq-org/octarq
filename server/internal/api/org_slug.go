@@ -9,9 +9,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
+	"github.com/octarq-org/octarq/server/internal/db"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/internal/tenancy"
 	"gorm.io/gorm"
 )
 
@@ -40,7 +40,7 @@ func (h *Handler) getOrgSlug(ctx context.Context, input *GetOrgSlugInput) (*GetO
 	if !ok {
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, huma.Error403Forbidden("Workspace administrator role required; contact a workspace administrator")
 	}
 
@@ -75,7 +75,7 @@ func (h *Handler) updateOrgSlug(ctx context.Context, input *UpdateOrgSlugInput) 
 	if !ok {
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
-	if err := h.requireRole(r, authz.RoleOwner); err != nil {
+	if err := h.requireRole(r, auth.RoleOwner); err != nil {
 		return nil, huma.Error403Forbidden("Workspace owner role required to change the workspace slug")
 	}
 
@@ -120,16 +120,16 @@ func (h *Handler) updateOrgSlug(ctx context.Context, input *UpdateOrgSlugInput) 
 		if err := tx.Where("slug = ?", slug).Delete(&models.OrgSlugHistory{}).Error; err != nil {
 			return err
 		}
-		if err := tenancy.Retire(tx, oid, old); err != nil {
+		if err := db.Retire(tx, oid, old); err != nil {
 			return err
 		}
-		if _, _, err := tenancy.Provision(tx, oid, slug); err != nil {
+		if _, _, err := db.Provision(tx, oid, slug); err != nil {
 			return err
 		}
 		return nil
 	})
 	if err != nil {
-		if errors.Is(err, tenancy.ErrNameTaken) {
+		if errors.Is(err, db.ErrNameTaken) {
 			return nil, huma.Error409Conflict("Workspace slug is already in use; choose a different slug")
 		}
 		return nil, huma.Error409Conflict("Workspace slug is already in use; choose a different slug")

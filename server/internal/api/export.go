@@ -19,7 +19,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/crypto"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
@@ -117,7 +117,7 @@ func (h *Handler) exportAccount(ctx context.Context, input *ExportAccountInput) 
 		if !ok {
 			return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 		}
-		if err := h.requireRole(r2, authz.RoleAdmin); err != nil {
+		if err := h.requireRole(r2, auth.RoleAdmin); err != nil {
 			return nil, err
 		}
 		var err error

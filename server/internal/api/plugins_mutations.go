@@ -7,7 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
@@ -41,7 +41,7 @@ func (h *Handler) updatePlugin(ctx context.Context, input *UpdatePluginInput) (*
 	if !ok {
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, huma.Error403Forbidden("Workspace owner or administrator role required; contact a workspace administrator")
 	}
 	key := input.Name

@@ -13,8 +13,8 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/google/uuid"
 	"github.com/octarq-org/octarq/server/internal/auth"
+	"github.com/octarq-org/octarq/server/internal/db"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/internal/tenancy"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -123,11 +123,11 @@ func (h *Handler) register(ctx context.Context, input *RegisterInput) (*Register
 		if err := tx.Create(&models.OrgMember{OrgID: org.ID, UserID: user.ID, Role: "owner"}).Error; err != nil {
 			return err
 		}
-		_, _, err := tenancy.Provision(tx, org.ID, org.Slug)
+		_, _, err := db.Provision(tx, org.ID, org.Slug)
 		return err
 	})
 	if err != nil {
-		if errors.Is(err, tenancy.ErrNameTaken) {
+		if errors.Is(err, db.ErrNameTaken) {
 			return nil, huma.NewError(http.StatusConflict, "Workspace address could not be claimed; try a different workspace name")
 		}
 		return nil, huma.Error500InternalServerError("Could not create workspace; retry the request")

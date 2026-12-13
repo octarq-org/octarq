@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/octarq-org/octarq/server/internal/csrf"
+	"github.com/octarq-org/octarq/server/internal/auth"
 )
 
 func TestCSRFGuard(t *testing.T) {
@@ -17,7 +17,7 @@ func TestCSRFGuard(t *testing.T) {
 	const host = "app.example.com"
 	sessionCookie := &http.Cookie{Name: sessionCookieName, Value: "x"}
 	customerCookie := &http.Cookie{Name: "octarq_customer", Value: "y"}
-	validCSRFToken := csrf.GenerateToken(secret, "x")
+	validCSRFToken := auth.GenerateToken(secret, "x")
 
 	cases := []struct {
 		name       string
@@ -68,7 +68,7 @@ func TestCSRFGuard(t *testing.T) {
 				req.Header.Set("Referer", c.referer)
 			}
 			if c.header != "" {
-				req.Header.Set(csrf.HeaderName, c.header)
+				req.Header.Set(auth.HeaderName, c.header)
 			}
 			rec := httptest.NewRecorder()
 			guarded.ServeHTTP(rec, req)
@@ -78,7 +78,7 @@ func TestCSRFGuard(t *testing.T) {
 
 			hasHealCookie := false
 			for _, cookie := range rec.Result().Cookies() {
-				if cookie.Name == csrf.CookieName {
+				if cookie.Name == auth.CookieName {
 					hasHealCookie = true
 					if cookie.Value != validCSRFToken && c.wantCookie {
 						t.Errorf("healed token = %q, want %q", cookie.Value, validCSRFToken)

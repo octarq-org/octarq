@@ -12,7 +12,6 @@ import (
 	"github.com/octarq-org/octarq/server/app"
 	"github.com/octarq-org/octarq/server/cli"
 	"github.com/octarq-org/octarq/server/config"
-	"github.com/octarq-org/octarq/server/internal/buildinfo"
 	"github.com/octarq-org/octarq/server/internal/ipc"
 	"github.com/octarq-org/octarq/server/internal/mcp"
 	"github.com/octarq-org/octarq/server/internal/monitor"
@@ -38,7 +37,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return cli.Execute(ctx, args, stdout, stderr, cli.Deps{
 		Name: "octarq",
 		PrintVersion: func(w io.Writer) {
-			info := buildinfo.Get()
+			info := config.Get()
 			fmt.Fprintf(w, "octarq %s (commit %s, built %s)\n", info.Version, info.Commit, info.BuiltAt)
 		},
 		Boot:    bootServer,
@@ -139,7 +138,7 @@ func bootServer(ctx context.Context) int {
 	for _, p := range customPlugins() {
 		a.Use(p)
 	}
-	startIPCDaemon(ctx, buildinfo.Get().Version, a.HealthCollector)
+	startIPCDaemon(ctx, config.Get().Version, a.HealthCollector)
 	if err := a.Run(ctx); err != nil {
 		slog.Error("run failed", "err", err)
 		return 1

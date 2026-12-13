@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/octarq-org/octarq/server/internal/authz"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
@@ -189,10 +188,10 @@ func joinOrg(db *gorm.DB, userID uint, id plugin.ExternalIdentity) (uint, uint, 
 
 func jitRole(role string) string {
 	switch strings.ToLower(strings.TrimSpace(role)) {
-	case string(authz.RoleAdmin):
-		return string(authz.RoleAdmin)
+	case string(RoleAdmin):
+		return string(RoleAdmin)
 	default:
-		return string(authz.RoleMember)
+		return string(RoleMember)
 	}
 }
 

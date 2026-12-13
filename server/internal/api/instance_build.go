@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/octarq-org/octarq/server/internal/buildinfo"
+	"github.com/octarq-org/octarq/server/config"
 )
 
 type InstanceBuildInput struct {
@@ -17,7 +17,7 @@ func (i *InstanceBuildInput) Resolve(ctx huma.Context) []error {
 }
 
 type InstanceBuildOutput struct {
-	Body buildinfo.Info
+	Body config.Info
 }
 
 func (h *Handler) instanceBuild(ctx context.Context, input *InstanceBuildInput) (*InstanceBuildOutput, error) {
@@ -27,5 +27,5 @@ func (h *Handler) instanceBuild(ctx context.Context, input *InstanceBuildInput) 
 	if _, err := h.authenticateInstanceAdmin(input.Ctx); err != nil {
 		return nil, err
 	}
-	return &InstanceBuildOutput{Body: buildinfo.Get()}, nil
+	return &InstanceBuildOutput{Body: config.Get()}, nil
 }

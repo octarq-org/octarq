@@ -13,7 +13,6 @@ import (
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/internal/cache"
 	"github.com/octarq-org/octarq/server/internal/crypto"
-	"github.com/octarq-org/octarq/server/internal/csrf"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/origin"
 	"github.com/octarq-org/octarq/server/plugin"
@@ -152,7 +151,7 @@ func (m *Manager) setCookie(w http.ResponseWriter, r *http.Request, token string
 		MaxAge:   int(sessionTTL.Seconds()),
 	})
 
-	http.SetCookie(w, csrf.NewCookie(m.cfg.SecretKey, token, secure))
+	http.SetCookie(w, NewCookie(m.cfg.SecretKey, token, secure))
 }
 
 func (m *Manager) sessionByToken(token string) *models.Session {
@@ -273,7 +272,7 @@ func (m *Manager) Clear(r *http.Request, w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: "", Path: "/", HttpOnly: true, MaxAge: -1,
 	})
-	http.SetCookie(w, csrf.ClearCookie())
+	http.SetCookie(w, ClearCookie())
 }
 
 func (m *Manager) RevokeUserOrgSessions(userID, orgID uint) int {

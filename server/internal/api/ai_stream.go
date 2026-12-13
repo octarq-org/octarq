@@ -19,7 +19,7 @@ import (
 	"github.com/octarq-org/octarq/server/agent/agui"
 	"github.com/octarq-org/octarq/server/agent/harness"
 	"github.com/octarq-org/octarq/server/internal/apierror"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/plugin"
 )
 
@@ -180,7 +180,7 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 	ledger := h.spend()
 	billingAccount := req.AccountID
 	if billingAccount != "" {
-		if !h.callerHoldsRole(r, authz.RoleAdmin) {
+		if !h.callerHoldsRole(r, auth.RoleAdmin) {
 			writeErr(w, r, http.StatusForbidden, "", "Workspace permission denied; higher workspace role required")
 			return
 		}

@@ -10,9 +10,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/octarq-org/octarq/server/internal/auth"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/db"
 	"github.com/octarq-org/octarq/server/internal/models"
-	"github.com/octarq-org/octarq/server/internal/tenancy"
 	"gorm.io/gorm"
 )
 
@@ -177,11 +176,11 @@ func (h *Handler) createOrg(ctx context.Context, input *CreateOrgInput) (*Create
 		if err := tx.Create(&mem).Error; err != nil {
 			return err
 		}
-		_, _, err = tenancy.Provision(tx, org.ID, org.Slug)
+		_, _, err = db.Provision(tx, org.ID, org.Slug)
 		return err
 	})
 	if err != nil {
-		if errors.Is(err, tenancy.ErrNameTaken) {
+		if errors.Is(err, db.ErrNameTaken) {
 			return nil, huma.NewError(http.StatusConflict, "Workspace address could not be claimed; retry the request")
 		}
 		return nil, huma.Error500InternalServerError("Could not create workspace; retry the request")
@@ -220,7 +219,7 @@ func (h *Handler) updateOrg(ctx context.Context, input *UpdateOrgInput) (*Update
 
 	oid := h.auth.OrgID(r)
 
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, huma.Error403Forbidden("Workspace owner or administrator role required to rename workspace")
 	}
 

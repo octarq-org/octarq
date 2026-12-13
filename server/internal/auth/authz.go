@@ -1,4 +1,4 @@
-package authz
+package auth
 
 type Role string
 

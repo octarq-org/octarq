@@ -9,7 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/octarq-org/octarq/server/internal/authz"
+	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/internal/notification"
 	"github.com/octarq-org/octarq/server/plugin"
@@ -40,7 +40,7 @@ func (h *Handler) createNotificationChannel(ctx context.Context, input *CreateNo
 	if !ok {
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 	name := strings.TrimSpace(input.Body.Name)
@@ -137,7 +137,7 @@ func (h *Handler) updateNotificationChannel(ctx context.Context, input *UpdateNo
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 	var ch models.NotificationChannel
@@ -256,7 +256,7 @@ func (h *Handler) deleteNotificationChannel(ctx context.Context, input *DeleteNo
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 	var ch models.NotificationChannel
@@ -303,7 +303,7 @@ func (h *Handler) testNotificationChannel(ctx context.Context, input *TestNotifi
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireRole(r, authz.RoleAdmin); err != nil {
+	if err := h.requireRole(r, auth.RoleAdmin); err != nil {
 		return nil, err
 	}
 	var ch models.NotificationChannel
