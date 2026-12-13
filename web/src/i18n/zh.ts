@@ -131,6 +131,7 @@ export const zh: Resources = {
     before: "变更前",
     after: "变更后",
     unsupported: "未支持的组件",
+    approval: "操作确认",
     empty: "暂无图表数据",
   },
   areas: {
@@ -193,6 +194,7 @@ export const zh: Resources = {
     downloading: "正在打包 ZIP…",
   },
   footer: {
+    help: "关于 Octarq",
     docs: "开发者文档",
     about: "官网",
     github: "GitHub",

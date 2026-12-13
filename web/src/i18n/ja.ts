@@ -129,6 +129,7 @@ export const ja = {
     before: "変更前",
     after: "変更後",
     unsupported: "未対応のウィジェット",
+    approval: "アクション承認",
     empty: "グラフデータがありません",
   },
   areas: {
@@ -191,6 +192,7 @@ export const ja = {
     downloading: "ZIPパッケージを生成中…",
   },
   footer: {
+    help: "Octarq について",
     docs: "開発者ドキュメント",
     about: "公式サイト",
     github: "GitHub",
