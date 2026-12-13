@@ -1,0 +1,23 @@
+name: octarq-demo
+
+services:
+  octarq-demo:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.demo
+      args:
+        GOPROXY: ${OCTARQ_DEMO_GOPROXY:-https://proxy.golang.org,direct}
+    ports:
+      - "${OCTARQ_DEMO_PORT:-18080}:8080"
+    environment:
+      OCTARQ_ADMIN_USER: ${OCTARQ_DEMO_ADMIN_USER:-admin}
+      # DEMO ONLY. This password is public and must never reach production.
+      OCTARQ_ADMIN_PASSWORD: ${OCTARQ_DEMO_PASSWORD:-octarq-demo-admin}
+      OCTARQ_DB_DRIVER: sqlite
+      OCTARQ_DB_DSN: /data/octarq.db
+    volumes:
+      - octarq-demo-data:/data
+    restart: unless-stopped
+
+volumes:
+  octarq-demo-data:

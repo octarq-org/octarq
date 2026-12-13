@@ -1,4 +1,4 @@
-.PHONY: all web build run dev docker clean tidy plugin-build plugin-build-reset test lint vulncheck openapi release pricing
+.PHONY: all web build run dev docker clean tidy plugin-build plugin-build-reset test lint vulncheck openapi release pricing demo demo-seed demo-reset
 
 BINARY := octarq
 AIR    := $(shell go env GOPATH)/bin/air
@@ -60,6 +60,15 @@ dev:
 
 docker:
 	docker build -t octarq:latest .
+
+demo:
+	docker compose -f docker-compose.demo.yml up --build
+
+demo-seed:
+	deploy/demo/seed.sh
+
+demo-reset:
+	docker compose -f docker-compose.demo.yml down -v
 
 # Build a custom binary with third-party plugins composed in (xcaddy-style).
 # Set OCTARQ_PLUGINS to a JSON array of {go, gomod, npm} entries, e.g.
