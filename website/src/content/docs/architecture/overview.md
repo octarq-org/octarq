@@ -91,6 +91,5 @@ Core codebase layout:
 - `web/plugins-manifest.ts` — Vite plugin generating `#octarq-plugins`.
 - `web/src/plugins/PluginRoutes.tsx` — Route renderer & degradation boundary.
 - `web/src/plugins/core/` — Built-in core feature UI plugins.
-- `server/examples/plugin-hello/` — Reference plugin implementation.
-- `server/examples/plugin-notes/` — Reference plugin whose whole feature is one declared entity.
+- `octarq-plugins/notes/` — Reference plugin whose whole feature is one declared entity.
 - `website/src/content/docs/` — Documentation site source.

@@ -35,7 +35,7 @@ func (h *Handler) listInstanceMenus(ctx context.Context, input *ListInstanceMenu
 		return nil, huma.Error403Forbidden("Instance administrator role required; contact an instance administrator")
 	}
 
-	var menus []MenuItem
+	menus := []MenuItem{}
 	for _, p := range h.plugins {
 		mp, ok := p.(plugin.InstanceMenuProvider)
 		if !ok {

@@ -11,7 +11,6 @@ WORKDIR /app/web
 RUN pnpm install --frozen-lockfile || pnpm install
 WORKDIR /app
 COPY packages/ ./packages/
-COPY server/examples/ ./server/examples/
 COPY web/ ./web/
 WORKDIR /app/web
 RUN pnpm build
