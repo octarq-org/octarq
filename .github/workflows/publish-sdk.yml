@@ -104,6 +104,9 @@ jobs:
         with:
           version: pnpm run version-packages
           publish: pnpm run release
+          # A package version is not a product release. Creating a GitHub Release
+          # here moves the repo's "Latest" badge from the binary to the SDK tag.
+          createGithubReleases: false
         env:
           GITHUB_TOKEN: ${{ secrets.PAT_GITHUB || secrets.GITHUB_TOKEN }}
 
