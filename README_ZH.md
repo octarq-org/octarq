@@ -49,7 +49,7 @@ Octarq 是**一个由你自行组装的自托管后台**，面向独立开发者
 
 三种用法：
 
-1. **先看演示** —— `docker compose -f docker-compose.demo.yml up --build`，写入演示数据后登录。短链、邮件与 DNS 已组合在内。
+1. **先看演示** —— `docker compose -f docker-compose.demo.yml up -d --build`，写入演示数据后登录。短链、邮件与 DNS 已组合在内。
 2. **组装构建** —— `OCTARQ_PLUGINS='[...]' make plugin-build`，不改代码就能挑选插件。
 3. **编写插件** —— 三个 Go 方法加一个 React 页面，数据库、鉴权、审计、MCP 与后台外壳全都现成。
 

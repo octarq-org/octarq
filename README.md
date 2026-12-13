@@ -49,7 +49,7 @@ Business features live in [octarq-plugins](https://github.com/octarq-org/octarq-
 
 Three ways to use it:
 
-1. **Try the demo** — `docker compose -f docker-compose.demo.yml up --build`, seed it, and sign in. Links, Mail and DNS are already composed in.
+1. **Try the demo** — `docker compose -f docker-compose.demo.yml up -d --build`, seed it, and sign in. Links, Mail and DNS are already composed in.
 2. **Compose a build** — `OCTARQ_PLUGINS='[...]' make plugin-build` picks plugins without editing code.
 3. **Write a plugin** — three Go methods and a React page, and you get DB, auth, audit, MCP and the dashboard shell for free.
 
