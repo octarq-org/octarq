@@ -18,7 +18,7 @@ Demo login:
 
 Set a different password with `OCTARQ_DEMO_PASSWORD`. Use 12 characters or more.
 
-Change the host port with `OCTARQ_DEMO_PORT`.
+Change the host port with `OCTARQ_DEMO_PORT`. Set `OCTARQ_DEMO_VERSION` to show a version in the dashboard footer.
 
 If Go module downloads fail, set `OCTARQ_DEMO_GOPROXY`. For example: `OCTARQ_DEMO_GOPROXY=https://goproxy.cn,direct`.
 
