@@ -27,6 +27,9 @@ RUN front="$(cat frontend-plugins.json)" && OCTARQ_PLUGINS="$front" pnpm install
 
 FROM golang:1.27.3-alpine AS build
 ARG GOPROXY=https://proxy.golang.org,direct
+ARG VERSION=dev
+ARG COMMIT=unknown
+ARG BUILD_TIME=unknown
 ENV GOPROXY=${GOPROXY}
 WORKDIR /src
 COPY server/go.mod server/go.sum ./server/
@@ -41,7 +44,7 @@ RUN go mod download
 RUN rm -rf webembed/dist
 COPY --from=web /app/server/webembed/dist ./webembed/dist
 COPY deploy/demo/healthcheck.go /tmp/healthcheck.go
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /octarq . \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/octarq-org/octarq/server/config.Version=${VERSION} -X github.com/octarq-org/octarq/server/config.Commit=${COMMIT} -X github.com/octarq-org/octarq/server/config.BuiltAt=${BUILD_TIME}" -o /octarq . \
  && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /healthcheck /tmp/healthcheck.go
 RUN mkdir -p /data && touch /data/.keep && chown -R 65532:65532 /data
 

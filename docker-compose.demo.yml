@@ -7,6 +7,9 @@ services:
       dockerfile: deploy/Dockerfile.demo
       args:
         GOPROXY: ${OCTARQ_DEMO_GOPROXY:-https://proxy.golang.org,direct}
+        VERSION: ${OCTARQ_DEMO_VERSION:-dev}
+        COMMIT: ${OCTARQ_DEMO_COMMIT:-unknown}
+        BUILD_TIME: ${OCTARQ_DEMO_BUILD_TIME:-unknown}
     ports:
       - "${OCTARQ_DEMO_PORT:-18080}:8080"
     environment:
