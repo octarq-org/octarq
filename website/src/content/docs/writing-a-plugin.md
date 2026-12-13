@@ -169,7 +169,7 @@ Rules:
 - **The entity follows your feature switch.** Turning the plugin off in Settings → Plugins hides the page, its sidebar entry and its agent tools, and the data API answers `404`. Turning it back on restores them; no row is deleted. An entity declared in the operator's file has no owner and no switch.
 - **Keep the hard half in Go.** Relations, lifecycle hooks, computed fields and row-level ACLs are not in the declaration language. A table that needs them stays a GORM model in `Models()`, with your own routes.
 
-The complete file is [`server/examples/plugin-notes`](https://github.com/octarq-org/octarq/tree/main/server/examples/plugin-notes).
+The complete file is [`octarq-plugins/notes`](https://github.com/octarq-org/octarq-plugins/tree/main/notes).
 
 <Aside type="tip" title="Success check">
 Verify the declared entity:
@@ -417,9 +417,8 @@ before you send it does not. See the package documentation for the details.
 A plugin is **one repo** with the two halves: the Go module is `go get`-able, and
 the `web/` package publishes to npm with `@octarq/plugin-sdk` and `react` as
 **peer** dependencies. The working reference is
-[`examples/plugin-hello`](https://github.com/octarq-org/octarq/tree/main/server/examples/plugin-hello);
-[`examples/plugin-notes`](https://github.com/octarq-org/octarq/tree/main/server/examples/plugin-notes)
-is the same shape for a plugin whose whole feature is a declared entity.
+[`octarq-plugins/notes`](https://github.com/octarq-org/octarq-plugins/tree/main/notes),
+for a plugin whose whole feature is a declared entity.
 For publishing the SDK itself, see [Publishing the SDK](/guides/publishing/).
 
 ---

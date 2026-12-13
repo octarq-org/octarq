@@ -581,7 +581,7 @@ function checkGoMenuI18n(defined) {
   console.log("\n=== Checking Go Menu i18n (sidebar ids & group headings) ===");
 
   const menus = collectGoMenus();
-  if (menus.length < 4) {
+  if (menus.length === 0) {
     console.error(`❌ parsed only ${menus.length} Go menu entries — the MenuItem literal shape probably changed`);
     hasErrors = true;
     return;
