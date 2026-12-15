@@ -64,6 +64,7 @@ func NewRootCmd(d Deps) *cobra.Command {
 		newReloadCommand(),
 		newTopCommand(),
 		newSetupCommand(),
+		newDoctorCommand(),
 		newVersionCommand(d),
 		newCompletionCommand(name),
 	)
