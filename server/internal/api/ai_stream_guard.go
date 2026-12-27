@@ -56,6 +56,17 @@ func composeToolFilter(policy harness.ToolFilter, spec harness.HarnessSpec) harn
 	}
 }
 
+func buildStreamGuardAndCatalog(src harness.EndpointSource, spec harness.HarnessSpec, allowApproval bool) (harness.Guard, harness.Catalog) {
+	if allowApproval && src != nil {
+		guard := harness.ComposeGuards(harness.NewRiskGuard(src), harness.NewSpecGuard(spec))
+		catalog := harness.BuildCatalog(src, spec.ToolFilter())
+		return guard, catalog
+	}
+	guard := harness.ComposeGuards(newReadOnlyGuard(src), harness.NewSpecGuard(spec))
+	catalog := harness.BuildCatalog(src, composeToolFilter(readOnlyTool, spec))
+	return guard, catalog
+}
+
 func (h *Handler) harnessSpec(ctx context.Context, orgID uint) (harness.HarnessSpec, error) {
 	if h == nil || h.host == nil {
 		return harness.HarnessSpec{}, errors.New("the agent harness is not configured on this instance")
