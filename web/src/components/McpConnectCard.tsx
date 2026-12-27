@@ -1,9 +1,9 @@
 import { PageCard, Badge, Button, toast } from "@octarq/plugin-sdk";
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Token } from "../api";
+import { api, Token } from "../api";
 import { useTranslation } from "../i18n";
-import { Bot, Copy, Check, Terminal, Code2, ExternalLink, Sparkles } from "lucide-react";
+import { Bot, Copy, Check, Terminal, Code2, ExternalLink, Sparkles, KeyRound, Loader2 } from "lucide-react";
 
 export type McpClientType = "cursor" | "claude-desktop" | "claude-code" | "http";
 
@@ -12,14 +12,24 @@ export interface McpConnectCardProps {
   className?: string;
 }
 
-export function McpConnectCard({ tokens = [], className = "" }: McpConnectCardProps) {
+export function McpConnectCard({ className = "" }: McpConnectCardProps) {
   const { t } = useTranslation();
   const [selectedClient, setSelectedClient] = useState<McpClientType>("cursor");
-  const [selectedTokenPrefix, setSelectedTokenPrefix] = useState<string>("");
+  const [mintedToken, setMintedToken] = useState<string | null>(null);
+  const [creatingToken, setCreatingToken] = useState(false);
   const [copied, setCopied] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      setMintedToken(null);
+    };
+  }, []);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:8080";
-  const tokenPlaceholder = selectedTokenPrefix ? `${selectedTokenPrefix}…` : t("personal.mcpPlaceholderToken");
+  const tokenPlaceholder = mintedToken ?? t("personal.mcpPlaceholderToken");
 
   const configSnippet = useMemo(() => {
     const sseUrl = `${origin}/api/mcp/sse`;
@@ -66,6 +76,28 @@ export function McpConnectCard({ tokens = [], className = "" }: McpConnectCardPr
     }
   }, [selectedClient, origin, tokenPlaceholder]);
 
+  async function handleCreateMcpToken() {
+    if (creatingToken) return;
+    setCreatingToken(true);
+    try {
+      const res = await api.createToken({
+        name: `mcp-${new Date().toISOString().slice(0, 10)}`,
+        note: t("personal.mcpTokenNote"),
+        role: "member",
+      });
+      if (!mountedRef.current) return;
+      setMintedToken(res.token);
+      toast.success(t("personal.mcpTokenCreated"));
+    } catch (err) {
+      if (!mountedRef.current) return;
+      toast.error(err instanceof Error ? err.message : t("personal.mcpTokenCreateFailed"));
+    } finally {
+      if (mountedRef.current) {
+        setCreatingToken(false);
+      }
+    }
+  }
+
   async function copyConfig() {
     try {
       await navigator.clipboard.writeText(configSnippet);
@@ -73,16 +105,16 @@ export function McpConnectCard({ tokens = [], className = "" }: McpConnectCardPr
       toast.success(t("personal.mcpCopied"));
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Failed to copy");
+      toast.error(t("personal.mcpCopyFailed"));
     }
   }
 
   async function copyPrompt(prompt: string) {
     try {
       await navigator.clipboard.writeText(prompt);
-      toast.success(t("personal.tokenCopied"));
+      toast.success(t("personal.mcpPromptCopied"));
     } catch {
-      toast.error("Failed to copy");
+      toast.error(t("personal.mcpCopyFailed"));
     }
   }
 
@@ -149,21 +181,29 @@ export function McpConnectCard({ tokens = [], className = "" }: McpConnectCardPr
           })}
         </div>
 
-        {tokens.length > 0 && selectedClient !== "claude-desktop" && (
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted-foreground shrink-0">{t("personal.mcpSelectToken")}:</span>
-            <select
-              className="input py-1 px-2 text-xs"
-              value={selectedTokenPrefix}
-              onChange={(e) => setSelectedTokenPrefix(e.target.value)}
+        {selectedClient !== "claude-desktop" && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {mintedToken && <Badge tone="success">{t("personal.mcpTokenInjected")}</Badge>}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={creatingToken}
+              onClick={() => void handleCreateMcpToken()}
+              className="gap-1.5"
             >
-              <option value="">{t("personal.mcpSelectTokenDefault")}</option>
-              {tokens.map((tok) => (
-                <option key={tok.id} value={tok.prefix}>
-                  {`${tok.name} (${tok.prefix}…)`}
-                </option>
-              ))}
-            </select>
+              {creatingToken ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  {t("personal.mcpCreatingToken")}
+                </>
+              ) : (
+                <>
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("personal.mcpCreateToken")}
+                </>
+              )}
+            </Button>
           </div>
         )}
       </div>
@@ -171,10 +211,10 @@ export function McpConnectCard({ tokens = [], className = "" }: McpConnectCardPr
       <div className="relative rounded-xl bg-well border border-border overflow-hidden">
         <div className="flex items-center justify-between px-4 py-2 bg-well border-b border-border text-[11px] text-muted-foreground">
           <span className="font-mono">
-            {selectedClient === "cursor" && ".cursor/mcp.json"}
-            {selectedClient === "claude-desktop" && "claude_desktop_config.json"}
-            {selectedClient === "claude-code" && "Terminal Command"}
-            {selectedClient === "http" && "cURL / HTTP Endpoint"}
+            {selectedClient === "cursor" && t("personal.mcpHeaderCursor")}
+            {selectedClient === "claude-desktop" && t("personal.mcpHeaderClaudeDesktop")}
+            {selectedClient === "claude-code" && t("personal.mcpHeaderClaudeCode")}
+            {selectedClient === "http" && t("personal.mcpHeaderHttp")}
           </span>
           <Button
             variant="secondary"
@@ -182,7 +222,7 @@ export function McpConnectCard({ tokens = [], className = "" }: McpConnectCardPr
             className="text-xs py-1 px-2.5 h-auto min-h-0 gap-1 border-0"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-success-fg" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? "Copied" : t("personal.mcpCopyConfig")}
+            {copied ? t("personal.mcpCopiedShort") : t("personal.mcpCopyConfig")}
           </Button>
         </div>
         <pre className="p-4 font-mono text-xs text-foreground overflow-x-auto select-all leading-relaxed whitespace-pre-wrap">

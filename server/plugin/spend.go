@@ -21,6 +21,7 @@ type SpendLedger interface {
 	RecordSpend(ctx context.Context, orgID uint, spend TurnSpend) (*SpendRecord, error)
 	IsVirtualKey(rawToken string) bool
 	ResolveVirtualKey(ctx context.Context, rawToken string) (*SpendAccountAuth, error)
+	DefaultAccount(ctx context.Context, orgID uint) (string, error)
 }
 
 type SpendAccountAuth struct {

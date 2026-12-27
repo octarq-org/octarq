@@ -40,6 +40,10 @@ func (s *stubSpendLedger) ResolveVirtualKey(context.Context, string) (*plugin.Sp
 	return &plugin.SpendAccountAuth{OrgID: 1, AccountID: "acc", Status: "active"}, nil
 }
 
+func (s *stubSpendLedger) DefaultAccount(context.Context, uint) (string, error) {
+	return "acc", nil
+}
+
 func TestTestHostSpendLedgerUsesTheMock(t *testing.T) {
 	mock := &stubSpendLedger{}
 	th := &plugin.TestHost{SpendLedgerMock: mock}

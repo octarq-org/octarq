@@ -93,51 +93,53 @@ export function TopBar({
         <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
       </button>
 
-      <nav aria-label={t("topbar.breadcrumb", "Breadcrumb")} className="flex min-w-0 items-center gap-1 text-[13px]">
-        {crumbs.map((crumb, idx) => {
-          const isLast = idx === crumbs.length - 1;
-          return (
-            <Fragment key={`${crumb.label}-${idx}`}>
-              {idx > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />}
-              {isLast || !crumb.path ? (
-                <span
-                  aria-current={isLast ? "page" : undefined}
-                  className={cn(
-                    "truncate",
-                    isLast ? "font-medium text-foreground" : "text-muted-foreground",
-                  )}
-                >
-                  {crumb.label}
-                </span>
-              ) : (
-                <NavLink
-                  to={crumb.path}
-                  className="truncate text-muted-foreground transition-colors duration-100 hover:text-foreground"
-                >
-                  {crumb.label}
-                </NavLink>
-              )}
-            </Fragment>
-          );
-        })}
-      </nav>
+      <div className="flex min-w-0 flex-1 items-center gap-2 md:gap-3">
+        <nav aria-label={t("topbar.breadcrumb", "Breadcrumb")} className="flex min-w-0 flex-1 items-center gap-1 text-[13px]">
+          {crumbs.map((crumb, idx) => {
+            const isLast = idx === crumbs.length - 1;
+            return (
+              <Fragment key={`${crumb.label}-${idx}`}>
+                {idx > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />}
+                {isLast || !crumb.path ? (
+                  <span
+                    aria-current={isLast ? "page" : undefined}
+                    className={cn(
+                      "truncate",
+                      isLast ? "font-medium text-foreground md:shrink-0" : "text-muted-foreground",
+                    )}
+                  >
+                    {crumb.label}
+                  </span>
+                ) : (
+                  <NavLink
+                    to={crumb.path}
+                    className="truncate text-muted-foreground transition-colors duration-100 hover:text-foreground"
+                  >
+                    {crumb.label}
+                  </NavLink>
+                )}
+              </Fragment>
+            );
+          })}
+        </nav>
 
-      <div className="flex flex-1 items-center justify-end sm:justify-center">
-        <button
-          type="button"
-          onClick={onOpenCommand}
-          aria-label={t("common.search")}
-          className={cn(
-            ACTION_BUTTON,
-            "tap-expand group flex h-8 items-center justify-between gap-2 px-2.5 sm:w-56 md:w-64",
-          )}
-        >
-          <span className="flex items-center gap-2 truncate">
-            <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true" />
-            <span className="hidden truncate text-xs sm:inline">{t("common.search")}</span>
-          </span>
-          <kbd className="hidden rounded border border-border bg-well px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground sm:inline">⌘K</kbd>
-        </button>
+        <div className="flex shrink-0 items-center">
+          <button
+            type="button"
+            onClick={onOpenCommand}
+            aria-label={t("common.search")}
+            className={cn(
+              ACTION_BUTTON,
+              "tap-expand group flex h-8 items-center justify-between gap-2 px-2.5 sm:w-48 md:w-56",
+            )}
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true" />
+              <span className="hidden truncate text-xs sm:inline">{t("common.search")}</span>
+            </span>
+            <kbd className="hidden rounded border border-border bg-well px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground sm:inline">⌘K</kbd>
+          </button>
+        </div>
       </div>
 
       <ExtensionSlot name="topbar-right" />

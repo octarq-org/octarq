@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import * as ui from "@octarq/plugin-sdk";
 import { api } from "../../api";
 import { GatewaySettings } from "./gateway";
 import { renderWithProviders } from "../../test/render";
@@ -175,5 +176,137 @@ describe("GatewaySettings", () => {
 
     const load = screen.getByRole("button", { name: "Load models" }) as HTMLButtonElement;
     expect(load.disabled).toBe(true);
+  });
+
+  it("renders list skeletons during the initial load", () => {
+    vi.spyOn(api, "llmProviders").mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, "modelPrices").mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, "llmBackends").mockReturnValue(new Promise(() => {}));
+
+    renderGateway();
+
+    const statuses = screen.getAllByRole("status");
+    expect(statuses.length).toBe(2);
+    expect(statuses.every((el) => el.getAttribute("aria-busy") === "true")).toBe(true);
+  });
+
+  it("gates provider deletion behind confirmDialog", async () => {
+    vi.spyOn(api, "llmProviders").mockResolvedValue([provider]);
+    const deleteSpy = vi.spyOn(api, "deleteLLMProvider").mockResolvedValue({ ok: true });
+    const confirmSpy = vi.spyOn(ui, "confirmDialog").mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    renderGateway();
+
+    const deleteBtn = await screen.findByRole("button", { name: "Delete" });
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(1));
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(deleteBtn);
+    await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(1));
+  });
+
+  it("disables the Test button and shows a loading label while testing a provider", async () => {
+    vi.spyOn(api, "llmProviders").mockResolvedValue([provider]);
+    let resolveTest!: (v: { ok: boolean; model: string }) => void;
+    vi.spyOn(api, "testLLMProvider").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveTest = resolve;
+        }),
+    );
+
+    renderGateway();
+
+    const testBtn = (await screen.findByRole("button", { name: "Test" })) as HTMLButtonElement;
+    fireEvent.click(testBtn);
+
+    await waitFor(() => {
+      const testingBtn = screen.getByRole("button", { name: "Testing…" }) as HTMLButtonElement;
+      expect(testingBtn.disabled).toBe(true);
+    });
+
+    resolveTest({ ok: true, model: "gpt-selected" });
+
+    await waitFor(() => {
+      const readyBtn = screen.getByRole("button", { name: "Test" }) as HTMLButtonElement;
+      expect(readyBtn.disabled).toBe(false);
+    });
+  });
+
+  it("shows title tooltips, all price columns, and formatted prices for long model labels", async () => {
+    const longModel = "very-long-model-identifier-for-desktop-viewport-fitting";
+    const longDisplayName = "Very Long Model Display Name For Viewport Fitting";
+    vi.spyOn(api, "modelPrices").mockResolvedValue([
+      {
+        model: longModel,
+        displayName: longDisplayName,
+        providerId: "anthropic",
+        input: 3,
+        output: 15,
+        reasoning: 15,
+        cacheRead: 0.3,
+        cacheWrite: 3.75,
+      },
+      {
+        model: "short-model",
+        displayName: "",
+        providerId: "openai",
+        input: 1,
+        output: 2,
+        reasoning: 2,
+        cacheRead: 0.5,
+        cacheWrite: 1,
+      },
+    ]);
+
+    renderGateway();
+
+    const longIdCell = await screen.findByText(`anthropic/${longModel}`);
+    expect(longIdCell.getAttribute("title")).toBe(`anthropic/${longModel}`);
+
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Model",
+      "Name",
+      "Input",
+      "Cache read",
+      "Cache write",
+      "Output",
+      "Reasoning",
+    ]);
+
+    const longNameCell = screen.getByText(longDisplayName);
+    expect(longNameCell.getAttribute("title")).toBe(longDisplayName);
+
+    const shortIdCell = screen.getByText("openai/short-model");
+    expect(shortIdCell.getAttribute("title")).toBe("openai/short-model");
+
+    const emptyNameCell = screen.getByText("—");
+    expect(emptyNameCell.getAttribute("title")).toBeNull();
+
+    const longRow = longIdCell.closest("tr");
+    expect(longRow).not.toBeNull();
+    expect(within(longRow!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      `anthropic/${longModel}`,
+      longDisplayName,
+      "3",
+      "0.3",
+      "3.75",
+      "15",
+      "15",
+    ]);
+
+    const shortRow = shortIdCell.closest("tr");
+    expect(shortRow).not.toBeNull();
+    expect(within(shortRow!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "openai/short-model",
+      "—",
+      "1",
+      "0.5",
+      "1",
+      "2",
+      "2",
+    ]);
   });
 });

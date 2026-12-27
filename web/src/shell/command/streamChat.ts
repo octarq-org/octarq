@@ -1,4 +1,5 @@
-import type { ToolPayload } from "./types";
+import type { A2UIWidget } from "../../components/a2ui";
+import type { ChatContextEntry, ToolPayload } from "./types";
 
 export interface ChatFailure {
   status: number;
@@ -24,6 +25,7 @@ interface ChatStreamEvent {
   delta?: unknown;
   message?: unknown;
   code?: unknown;
+  content?: unknown;
   toolCallId?: string;
   toolCallName?: string;
 }
@@ -33,9 +35,11 @@ export async function streamChatResponse({
   threadId,
   runId,
   accountId,
+  context,
   signal,
   onThinking,
   onText,
+  onToolStart,
   onTool,
   onError,
   onDone,
@@ -44,9 +48,11 @@ export async function streamChatResponse({
   threadId?: string;
   runId?: string;
   accountId?: string;
+  context?: ChatContextEntry[];
   signal?: AbortSignal;
   onThinking: (delta: string, tokens?: number) => void;
   onText: (delta: string) => void;
+  onToolStart?: (toolPayload: ToolPayload) => void;
   onTool: (toolPayload: ToolPayload) => void;
   onError: (err: string, failure?: ChatFailure) => void;
   onDone: () => void;
@@ -55,11 +61,13 @@ export async function streamChatResponse({
     const res = await fetch("/api/ai/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      credentials: "same-origin",
       body: JSON.stringify({
         threadId: threadId ?? newChatThreadId(),
         runId: runId ?? newChatRunId(),
         messages,
         ...(accountId ? { accountId } : {}),
+        ...(context && context.length > 0 ? { context } : {}),
       }),
       signal,
     });
@@ -110,11 +118,15 @@ export async function streamChatResponse({
         case "TEXT_MESSAGE_CONTENT":
           onText(String(event.delta ?? ""));
           return;
-        case "TOOL_CALL_START":
+        case "TOOL_CALL_START": {
+          const id = event.toolCallId ?? "";
+          const name = String(event.toolCallName ?? "");
           if (event.toolCallId) {
-            calls.set(event.toolCallId, { name: String(event.toolCallName ?? ""), args: "" });
+            calls.set(event.toolCallId, { name, args: "" });
           }
+          onToolStart?.({ id, name, status: "running" });
           return;
+        }
         case "TOOL_CALL_ARGS": {
           const call = event.toolCallId ? calls.get(event.toolCallId) : undefined;
           if (call) call.args += String(event.delta ?? "");
@@ -123,7 +135,9 @@ export async function streamChatResponse({
         case "TOOL_CALL_RESULT": {
           const call = event.toolCallId ? calls.get(event.toolCallId) : undefined;
           if (event.toolCallId) calls.delete(event.toolCallId);
-          if (call) onTool(toolPayload(event.toolCallId ?? "", call.name, call.args));
+          if (call) {
+            onTool(buildToolPayload(event.toolCallId ?? "", call.name, call.args, event.content));
+          }
           return;
         }
         case "RUN_ERROR": {
@@ -167,15 +181,46 @@ export async function streamChatResponse({
   }
 }
 
-function toolPayload(id: string, name: string, rawArgs: string): ToolPayload {
-  let args: unknown = {};
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function extractA2UI(content: unknown): A2UIWidget | undefined {
+  let parsed: unknown = content;
+  if (typeof content === "string") {
+    const trimmed = content.trim();
+    if (!trimmed.startsWith("{")) return undefined;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!isPlainObject(parsed)) return undefined;
+  const candidate = parsed.a2ui;
+  if (!isPlainObject(candidate)) return undefined;
+  if (typeof candidate.kind !== "string" || candidate.kind.length === 0) return undefined;
+  return candidate as A2UIWidget;
+}
+
+function parseToolArgs(rawArgs: string): unknown {
+  if (!rawArgs) return {};
   try {
-    args = rawArgs ? JSON.parse(rawArgs) : {};
+    return JSON.parse(rawArgs);
   } catch {
-    args = { args: rawArgs };
+    return rawArgs;
   }
-  if (args && typeof args === "object" && !Array.isArray(args)) {
-    return { ...(args as Record<string, unknown>), id, name } as ToolPayload;
-  }
-  return { id, name, args } as ToolPayload;
+}
+
+function buildToolPayload(id: string, name: string, rawArgs: string, content: unknown): ToolPayload {
+  const args = parseToolArgs(rawArgs);
+  const a2ui = extractA2UI(content);
+  return {
+    id,
+    name,
+    args,
+    result: content,
+    status: "done",
+    ...(a2ui ? { a2ui } : {}),
+  };
 }

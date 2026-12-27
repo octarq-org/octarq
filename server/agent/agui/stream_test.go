@@ -190,3 +190,98 @@ func TestStream_SayEmitsOneCompleteMessage(t *testing.T) {
 		t.Fatalf("delta = %q", rec.events[1].(*agui.TextMessageContentEvent).Delta)
 	}
 }
+
+func TestStream_EmitApproval(t *testing.T) {
+	s, rec := newRecorded()
+	s.OnThinking("let me check")
+	s.OnText("Proposing action")
+	s.EmitApproval("create_link", `{"url":"https://example.com","slug":"ex"}`, 42, "pending")
+
+	want := []string{
+		"THINKING_START",
+		"THINKING_TEXT_MESSAGE_START",
+		"THINKING_TEXT_MESSAGE_CONTENT",
+		"THINKING_TEXT_MESSAGE_END",
+		"THINKING_END",
+		"TEXT_MESSAGE_START",
+		"TEXT_MESSAGE_CONTENT",
+		"TEXT_MESSAGE_END",
+		"TOOL_CALL_START",
+		"TOOL_CALL_ARGS",
+		"TOOL_CALL_END",
+		"TOOL_CALL_RESULT",
+	}
+	if strings.Join(rec.types, ",") != strings.Join(want, ",") {
+		t.Fatalf("events = %v, want %v", rec.types, want)
+	}
+
+	start := jsonOf(t, rec.events[8])
+	args := jsonOf(t, rec.events[9])
+	end := jsonOf(t, rec.events[10])
+	result := jsonOf(t, rec.events[11])
+
+	callID, _ := start["toolCallId"].(string)
+	if callID == "" || start["toolCallName"] != "create_link" {
+		t.Fatalf("TOOL_CALL_START = %v", start)
+	}
+	if args["toolCallId"] != callID || args["delta"] != `{"url":"https://example.com","slug":"ex"}` {
+		t.Fatalf("TOOL_CALL_ARGS = %v", args)
+	}
+	if end["toolCallId"] != callID {
+		t.Fatalf("TOOL_CALL_END = %v", end)
+	}
+	if result["toolCallId"] != callID {
+		t.Fatalf("TOOL_CALL_RESULT = %v", result)
+	}
+
+	var payload struct {
+		A2UI struct {
+			Kind       string         `json:"kind"`
+			Tool       string         `json:"tool"`
+			Args       map[string]any `json:"args"`
+			ApprovalID uint           `json:"approvalId"`
+			Status     string         `json:"status"`
+		} `json:"a2ui"`
+	}
+	content, _ := result["content"].(string)
+	if err := json.Unmarshal([]byte(content), &payload); err != nil {
+		t.Fatalf("unmarshal approval content %q: %v", content, err)
+	}
+	if payload.A2UI.Kind != "approval" ||
+		payload.A2UI.Tool != "create_link" ||
+		payload.A2UI.ApprovalID != 42 ||
+		payload.A2UI.Status != "pending" ||
+		payload.A2UI.Args["url"] != "https://example.com" ||
+		payload.A2UI.Args["slug"] != "ex" {
+		t.Fatalf("unexpected a2ui payload: %+v", payload.A2UI)
+	}
+}
+
+func TestStream_EmitApprovalEmptyOrInvalidArgs(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		argsJSON  string
+		wantDelta string
+	}{
+		{name: "empty", argsJSON: "", wantDelta: "{}"},
+		{name: "invalid", argsJSON: "{bad", wantDelta: "{bad"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, rec := newRecorded()
+			s.EmitApproval("delete_link", tc.argsJSON, 7, "pending")
+			want := []string{"TOOL_CALL_START", "TOOL_CALL_ARGS", "TOOL_CALL_END", "TOOL_CALL_RESULT"}
+			if strings.Join(rec.types, ",") != strings.Join(want, ",") {
+				t.Fatalf("events = %v, want %v", rec.types, want)
+			}
+			args := jsonOf(t, rec.events[1])
+			if args["delta"] != tc.wantDelta {
+				t.Fatalf("delta = %v, want %q", args["delta"], tc.wantDelta)
+			}
+			result := jsonOf(t, rec.events[3])
+			content, _ := result["content"].(string)
+			if !strings.Contains(content, `"args":{}`) {
+				t.Fatalf("expected empty args object in %q", content)
+			}
+		})
+	}
+}

@@ -53,6 +53,10 @@ func (unavailableSpendLedger) ResolveVirtualKey(context.Context, string) (*Spend
 	return nil, ErrSpendUnavailable
 }
 
+func (unavailableSpendLedger) DefaultAccount(context.Context, uint) (string, error) {
+	return "", ErrSpendUnavailable
+}
+
 type noopSession struct{}
 
 func (noopSession) UserID(*http.Request) uint                      { return 0 }

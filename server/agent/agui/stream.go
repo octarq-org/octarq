@@ -1,12 +1,25 @@
 package agui
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	agui "github.com/ag-ui-protocol/ag-ui/sdks/community/go/pkg/core/events"
 	"github.com/octarq-org/octarq/server/llmprovider"
 )
+
+type approvalA2UIPayload struct {
+	Kind       string         `json:"kind"`
+	Tool       string         `json:"tool"`
+	Args       map[string]any `json:"args"`
+	ApprovalID uint           `json:"approvalId"`
+	Status     string         `json:"status"`
+}
+
+type approvalResultContent struct {
+	A2UI approvalA2UIPayload `json:"a2ui"`
+}
 
 const maxToolResultBytes = 16 << 10
 
@@ -123,6 +136,40 @@ func (s *Stream) OnToolEnd(_ int, tool, output string, err error) {
 	content = truncate(content, maxToolResultBytes)
 	s.emit(agui.NewToolCallResultEvent(s.resultMessageID(), s.lastCallID, content))
 	s.lastCallID = ""
+}
+
+func (s *Stream) EmitApproval(tool, argsJSON string, approvalID uint, status string) {
+	s.closeThinking()
+	s.closeText()
+	callID := s.nextID("call")
+	argsDelta := argsJSON
+	if strings.TrimSpace(argsDelta) == "" {
+		argsDelta = "{}"
+	}
+	argsMap := map[string]any{}
+	if strings.TrimSpace(argsJSON) != "" {
+		var parsed map[string]any
+		if err := json.Unmarshal([]byte(argsJSON), &parsed); err == nil && parsed != nil {
+			argsMap = parsed
+		}
+	}
+	raw, err := json.Marshal(approvalResultContent{
+		A2UI: approvalA2UIPayload{
+			Kind:       "approval",
+			Tool:       tool,
+			Args:       argsMap,
+			ApprovalID: approvalID,
+			Status:     status,
+		},
+	})
+	if err != nil {
+		s.err = err
+		return
+	}
+	s.emit(agui.NewToolCallStartEvent(callID, tool))
+	s.emit(agui.NewToolCallArgsEvent(callID, argsDelta))
+	s.emit(agui.NewToolCallEndEvent(callID))
+	s.emit(agui.NewToolCallResultEvent(s.resultMessageID(), callID, string(raw)))
 }
 
 func (s *Stream) Finish(provider, model string, inputTokens, outputTokens, reasoningTokens int) {
