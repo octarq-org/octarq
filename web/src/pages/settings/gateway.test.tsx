@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import * as ui from "@octarq/plugin-sdk";
 import { api } from "../../api";
 import { GatewaySettings } from "./gateway";
 import { renderWithProviders } from "../../test/render";
@@ -175,5 +176,62 @@ describe("GatewaySettings", () => {
 
     const load = screen.getByRole("button", { name: "Load models" }) as HTMLButtonElement;
     expect(load.disabled).toBe(true);
+  });
+
+  it("renders list skeletons during the initial load", () => {
+    vi.spyOn(api, "llmProviders").mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, "modelPrices").mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, "llmBackends").mockReturnValue(new Promise(() => {}));
+
+    renderGateway();
+
+    const statuses = screen.getAllByRole("status");
+    expect(statuses.length).toBe(2);
+    expect(statuses.every((el) => el.getAttribute("aria-busy") === "true")).toBe(true);
+  });
+
+  it("gates provider deletion behind confirmDialog", async () => {
+    vi.spyOn(api, "llmProviders").mockResolvedValue([provider]);
+    const deleteSpy = vi.spyOn(api, "deleteLLMProvider").mockResolvedValue({ ok: true });
+    const confirmSpy = vi.spyOn(ui, "confirmDialog").mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    renderGateway();
+
+    const deleteBtn = await screen.findByRole("button", { name: "Delete" });
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(1));
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(deleteBtn);
+    await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(1));
+  });
+
+  it("disables the Test button and shows a loading label while testing a provider", async () => {
+    vi.spyOn(api, "llmProviders").mockResolvedValue([provider]);
+    let resolveTest!: (v: { ok: boolean; model: string }) => void;
+    vi.spyOn(api, "testLLMProvider").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveTest = resolve;
+        }),
+    );
+
+    renderGateway();
+
+    const testBtn = (await screen.findByRole("button", { name: "Test" })) as HTMLButtonElement;
+    fireEvent.click(testBtn);
+
+    await waitFor(() => {
+      const testingBtn = screen.getByRole("button", { name: "Testing…" }) as HTMLButtonElement;
+      expect(testingBtn.disabled).toBe(true);
+    });
+
+    resolveTest({ ok: true, model: "gpt-selected" });
+
+    await waitFor(() => {
+      const readyBtn = screen.getByRole("button", { name: "Test" }) as HTMLButtonElement;
+      expect(readyBtn.disabled).toBe(false);
+    });
   });
 });

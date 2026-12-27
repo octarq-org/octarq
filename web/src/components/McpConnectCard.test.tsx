@@ -4,7 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { McpConnectCard } from "./McpConnectCard";
-import { Token } from "../api";
+import { api, Token } from "../api";
 import { I18nProvider } from "../i18n";
 
 // @ts-ignore
@@ -94,7 +94,14 @@ describe("McpConnectCard component", () => {
     expect(container?.textContent).toContain('"OCTARQ_DB_DSN": "/path/to/octarq.db"');
   });
 
-  it("injects selected token prefix into config", async () => {
+  it("shows explicit placeholder and mints a full one-time token on click, clearing it on unmount", async () => {
+    const createSpy = vi.spyOn(api, "createToken").mockResolvedValue({
+      ...mockTokens[0],
+      id: 99,
+      name: "mcp-2026-12-27",
+      token: "oct_full_secret_token",
+    });
+
     await act(async () => {
       root?.render(
         <I18nProvider>
@@ -105,16 +112,44 @@ describe("McpConnectCard component", () => {
       );
     });
 
-    const select = container?.querySelector("select");
-    expect(select).toBeDefined();
+    expect(container?.querySelector("select")).toBeNull();
+    expect(container?.textContent).toContain("Bearer <YOUR_API_TOKEN>");
+
+    const createBtn = Array.from(container?.querySelectorAll("button") || []).find((b) =>
+      b.textContent?.includes("Create MCP Token")
+    );
+    expect(createBtn).toBeDefined();
 
     await act(async () => {
-      if (select) {
-        select.value = "oct_abc123";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+      createBtn?.click();
     });
 
-    expect(container?.textContent).toContain("Bearer oct_abc123…");
+    expect(createSpy).toHaveBeenCalledWith({
+      name: expect.stringMatching(/^mcp-\d{4}-\d{2}-\d{2}$/),
+      note: "Created from MCP quick setup",
+      role: "member",
+    });
+    expect(container?.textContent).toContain("Bearer oct_full_secret_token");
+    expect(container?.textContent).not.toContain("oct_abc123…");
+
+    act(() => {
+      root?.unmount();
+    });
+
+    if (container) {
+      root = createRoot(container);
+      await act(async () => {
+        root?.render(
+          <I18nProvider>
+            <MemoryRouter>
+              <McpConnectCard tokens={mockTokens} />
+            </MemoryRouter>
+          </I18nProvider>
+        );
+      });
+    }
+
+    expect(container?.textContent).toContain("Bearer <YOUR_API_TOKEN>");
+    expect(container?.textContent).not.toContain("oct_full_secret_token");
   });
 });

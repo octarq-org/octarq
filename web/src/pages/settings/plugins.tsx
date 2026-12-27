@@ -1,4 +1,4 @@
-import { Switch, PageShell, PageCard, PageEmpty, Badge, StatusBadge, Alert, Tooltip, confirmDialog, Input, TabBar, type BadgeTone } from "@octarq/plugin-sdk";
+import { Switch, PageShell, PageCard, PageEmpty, Badge, Skeleton, StatusBadge, Alert, Tooltip, confirmDialog, Input, TabBar, type BadgeTone } from "@octarq/plugin-sdk";
 import { useEffect, useState } from "react";
 import { api, ApiError, PluginCategoryInfo, PluginInfo } from "../../api";
 import { ShieldAlert, Puzzle, Search, Tag, Info } from "lucide-react";
@@ -209,7 +209,36 @@ export function PluginsSettings() {
       )}
 
       {plugins === null ? (
-        <PageCard className="p-8 text-sm text-center text-muted-foreground">{t("settings.loadingPlugins")}</PageCard>
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={t("settings.loadingPlugins")}
+          className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+        >
+          {Array.from({ length: 6 }).map((_, i) => (
+            <PageCard key={i} className="mt-0 p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Skeleton className="h-10 w-10 shrink-0 rounded-lg" />
+                    <div className="min-w-0">
+                      <Skeleton className="h-4 w-28" />
+                      <Skeleton className="mt-1.5 h-3 w-20" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+                </div>
+                <Skeleton className="mt-3 h-4 w-16 rounded-full" />
+                <Skeleton className="mt-3 h-3 w-full" />
+                <Skeleton className="mt-1.5 h-3 w-4/5" />
+              </div>
+              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between gap-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-12 rounded-full" />
+              </div>
+            </PageCard>
+          ))}
+        </div>
       ) : plugins.length === 0 ? (
         <PageEmpty title={t("settings.noPlugins")} />
       ) : filteredPlugins.length === 0 ? (
