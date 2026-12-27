@@ -26,17 +26,6 @@ import type { ChatContextEntry, ChatMessage, ToolPayload } from "./command/types
 import { A2UIRenderer, ToolCallPill, type A2UIWidget } from "../components/a2ui";
 import { resolveAgentFailure, type AgentFailureAction } from "./agentFailureText";
 
-const COPY = {
-  streaming: "Streaming",
-  setupRequired: "Setup Required",
-  setupDesc: "Add an LLM provider in Model Gateway to use AI Copilot.",
-  configureGateway: "Open Model Gateway",
-  clearChatConfirm: "Clear all messages in this chat? This cannot be undone.",
-  codeFallback: "code",
-  routeDescription: "Current route path",
-  titleDescription: "Current page title",
-} as const;
-
 export interface AICopilotUIState {
   isOpen: boolean;
   threadId: string;
@@ -256,7 +245,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
     <div className="my-2 overflow-hidden rounded-lg border border-border bg-well">
       <div className="flex items-center justify-between border-b border-border bg-card px-2.5 py-1">
         <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-accent-fg">
-          {language || COPY.codeFallback}
+          {language || t("copilot.codeFallback", "code")}
         </span>
         <button
           type="button"
@@ -447,10 +436,10 @@ export function AICopilotButton({ className }: { className?: string }) {
       type="button"
       onClick={toggleDrawer}
       aria-label={t("copilot.drawerTitle", "AI Copilot")}
-      title={`${t("copilot.drawerTitle", "AI Copilot")} (⌘J)`}
+      title={`${t("copilot.drawerTitle", "AI Copilot")} (${t("copilot.shortcutKey", "⌘J")})`}
       aria-pressed={isOpen}
       className={cn(
-        "group tap-expand relative flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-border",
+        "group tap-expand relative flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-border",
         isOpen
           ? "border-primary/40 bg-accent-soft text-accent-fg ring-1 ring-accent-border/30"
           : "border-border bg-surface-hover/50 hover:bg-surface-hover hover:border-border-strong text-muted-foreground hover:text-foreground",
@@ -461,7 +450,7 @@ export function AICopilotButton({ className }: { className?: string }) {
       <div className="relative flex items-center justify-center">
         <Sparkles className="h-4 w-4 text-accent-fg transition-transform group-hover:scale-110" aria-hidden="true" />
       </div>
-      <span className="hidden sm:inline font-medium group-hover:text-foreground">
+      <span className="hidden whitespace-nowrap font-medium group-hover:text-foreground sm:inline">
         {t("copilot.drawerTitle", "AI Copilot")}
       </span>
       <kbd className="hidden rounded-md border border-border bg-muted px-1 py-0.5 text-[10px] font-mono font-medium text-muted-foreground md:block">
@@ -554,11 +543,11 @@ export function AICopilotDrawer() {
           ? window.location.pathname
           : "";
     if (pathname) {
-      entries.push({ description: COPY.routeDescription, value: pathname });
+      entries.push({ description: "Current route path", value: pathname });
     }
     const title = typeof document !== "undefined" ? document.title.trim() : "";
     if (title) {
-      entries.push({ description: COPY.titleDescription, value: title });
+      entries.push({ description: "Current page title", value: title });
     }
     return entries;
   }, [inRouter]);
@@ -624,7 +613,7 @@ export function AICopilotDrawer() {
   const handleClearChat = useCallback(async () => {
     const ok = await confirmDialog({
       title: t("copilot.clearChat", "Clear chat"),
-      message: COPY.clearChatConfirm,
+      message: t("copilot.clearChatConfirm", "Clear all messages in this chat? This cannot be undone."),
       confirmLabel: t("copilot.clearChat", "Clear chat"),
       cancelLabel: t("common.cancel", "Cancel"),
       danger: true,
@@ -810,9 +799,9 @@ export function AICopilotDrawer() {
               <h2 className="flex items-center gap-2 font-display text-[15px] font-semibold tracking-[-0.01em] text-foreground">
                 {t("copilot.drawerTitle", "AI Copilot")}
                 {isStreaming ? (
-                  <StatusBadge tone="running">{COPY.streaming}</StatusBadge>
+                  <StatusBadge tone="running">{t("copilot.streaming", "Streaming")}</StatusBadge>
                 ) : assistStatus === "unconfigured" ? (
-                  <StatusBadge tone="warning">{COPY.setupRequired}</StatusBadge>
+                  <StatusBadge tone="warning">{t("copilot.setupRequired", "Setup Required")}</StatusBadge>
                 ) : (
                   <StatusBadge tone="success">{t("copilot.ready", "Ready")}</StatusBadge>
                 )}
@@ -853,15 +842,15 @@ export function AICopilotDrawer() {
               className="rounded-xl border border-warning-border bg-warning-bg/30 p-3.5 text-left space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-foreground">{COPY.setupRequired}</span>
+                <span className="text-xs font-semibold text-foreground">{t("copilot.setupRequired", "Setup Required")}</span>
               </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">{COPY.setupDesc}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("copilot.setupDesc", "Add an LLM provider in Model Gateway to use AI Copilot.")}</p>
               <Button
                 variant="primary"
                 className="text-xs py-1 px-2.5"
                 onClick={() => navigateTo("/settings/gateway")}
               >
-                <span>{COPY.configureGateway}</span>
+                <span>{t("copilot.openGateway", "Open Model Gateway")}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             </div>

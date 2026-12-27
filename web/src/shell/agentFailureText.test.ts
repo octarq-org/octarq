@@ -60,4 +60,23 @@ describe("agentFailureText", () => {
       "HTTP 503: Service Unavailable",
     );
   });
+
+  it("resolves action and fallback labels through t() rather than hardcoded English", () => {
+    const keyT: TFunc = (key) => `[${key}]`;
+
+    expect(resolveAgentFailure(keyT, { status: 409, code: "spend_account_paused" }, "err")).toEqual({
+      message: "[copilot.agentPaused]",
+      actions: [{ kind: "navigate", to: "/spend", label: "[copilot.openSpend]" }],
+    });
+
+    expect(resolveAgentFailure(keyT, { status: 400, code: "llm_not_configured" }, "")).toEqual({
+      message: "[copilot.llmUnconfigured]",
+      actions: [{ kind: "navigate", to: "/settings/gateway", label: "[nav.gateway]" }],
+    });
+
+    expect(resolveAgentFailure(keyT, { status: 503 }, "HTTP 503")).toEqual({
+      message: "HTTP 503",
+      actions: [{ kind: "retry", label: "[common.retry]" }],
+    });
+  });
 });

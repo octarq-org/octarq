@@ -10,11 +10,6 @@ export interface AgentFailureInfo {
   actions: AgentFailureAction[];
 }
 
-const COPY = {
-  openSpend: "Open Spend",
-  llmUnconfigured: "AI is not configured. Add an LLM provider in Model Gateway.",
-} as const;
-
 const UNCONFIGURED_PATTERN = /not configured|add an llm provider|model gateway/i;
 
 export function resolveAgentFailure(
@@ -30,7 +25,7 @@ export function resolveAgentFailure(
   const spendAction: AgentFailureAction = {
     kind: "navigate",
     to: "/spend",
-    label: COPY.openSpend,
+    label: t("copilot.openSpend", "Open Spend"),
   };
 
   switch (failure?.code) {
@@ -71,7 +66,7 @@ export function resolveAgentFailure(
     case "llm_not_configured":
     case "provider_not_configured":
       return {
-        message: fallback.trim() || COPY.llmUnconfigured,
+        message: fallback.trim() || t("copilot.llmUnconfigured", "AI is not configured. Add an LLM provider in Model Gateway."),
         actions: [gatewayAction],
       };
   }
@@ -85,7 +80,7 @@ export function resolveAgentFailure(
 
   if (UNCONFIGURED_PATTERN.test(fallback)) {
     return {
-      message: fallback.trim() || COPY.llmUnconfigured,
+      message: fallback.trim() || t("copilot.llmUnconfigured", "AI is not configured. Add an LLM provider in Model Gateway."),
       actions: [gatewayAction],
     };
   }

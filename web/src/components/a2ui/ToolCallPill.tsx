@@ -16,15 +16,6 @@ export interface ToolCallPillProps {
   defaultOpen?: boolean;
 }
 
-const COPY = {
-  running: "Running",
-  failed: "Failed",
-  args: "Arguments",
-  result: "Result",
-  waiting: "Waiting for result…",
-  toolFallback: "tool",
-} as const;
-
 function formatPayload(value: unknown): string {
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -82,14 +73,14 @@ export function ToolCallPill({ tool, defaultOpen = false }: ToolCallPillProps) {
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success-fg" aria-hidden="true" />
           )}
           <span className="truncate font-mono text-[11px] font-medium text-foreground">
-            {tool.name || COPY.toolFallback}
+            {tool.name || t("copilot.toolFallback", "tool")}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {status === "running" ? (
-            <StatusBadge tone="running">{COPY.running}</StatusBadge>
+            <StatusBadge tone="running">{t("copilot.toolRunning", "Running")}</StatusBadge>
           ) : status === "error" ? (
-            <StatusBadge tone="error">{COPY.failed}</StatusBadge>
+            <StatusBadge tone="error">{t("copilot.toolFailed", "Failed")}</StatusBadge>
           ) : (
             <StatusBadge tone="done">{t("common.done", "Done")}</StatusBadge>
           )}
@@ -108,7 +99,7 @@ export function ToolCallPill({ tool, defaultOpen = false }: ToolCallPillProps) {
           {showArgs && (
             <div className="space-y-1">
               <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                {COPY.args}
+                {t("copilot.toolArgs", "Arguments")}
               </div>
               <pre className="max-h-40 overflow-x-auto rounded-md border border-border bg-well p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap break-words">
                 {formatPayload(tool.args)}
@@ -118,7 +109,7 @@ export function ToolCallPill({ tool, defaultOpen = false }: ToolCallPillProps) {
           {showResult && (
             <div className="space-y-1">
               <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                {COPY.result}
+                {t("copilot.toolResult", "Result")}
               </div>
               <pre className="max-h-48 overflow-x-auto rounded-md border border-border bg-well p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap break-words">
                 {formatPayload(tool.result)}
@@ -126,7 +117,7 @@ export function ToolCallPill({ tool, defaultOpen = false }: ToolCallPillProps) {
             </div>
           )}
           {!showResult && status === "running" && (
-            <div className="text-[11px] text-muted-foreground">{COPY.waiting}</div>
+            <div className="text-[11px] text-muted-foreground">{t("copilot.toolWaiting", "Waiting for result…")}</div>
           )}
         </div>
       )}

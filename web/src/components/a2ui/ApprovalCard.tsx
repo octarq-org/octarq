@@ -5,13 +5,6 @@ import { getAppLang } from "../../api";
 import { useTranslation } from "../../i18n";
 import { ApprovalWidget } from "./types";
 
-const COPY = {
-  conflict: "This approval is already resolved.",
-  expired: "This approval has expired.",
-  serverError: "The server failed to process this approval. Try again.",
-  badgeExpired: "Expired",
-} as const;
-
 type LocalApprovalStatus = "pending" | "approved" | "rejected" | "expired";
 
 interface ErrorResponseBody {
@@ -71,11 +64,20 @@ export function ApprovalCard({ widget }: { widget: ApprovalWidget }) {
         const errData = (await res.json().catch(() => ({}))) as ErrorResponseBody;
         const detail = extractDetail(errData);
 
+        if (res.status === 402) {
+          const base = t("copilot.approvalLicenseRequired", "Action approvals require an Elite license.");
+          const msg = detail && detail !== base ? `${base} ${detail}` : base;
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+
         if (res.status === 409) {
           if (errData.status === "approved" || errData.status === "rejected") {
             setStatus(errData.status);
           }
-          const msg = detail && detail !== COPY.conflict ? `${COPY.conflict} ${detail}` : COPY.conflict;
+          const base = t("copilot.approvalConflict", "This approval is already resolved.");
+          const msg = detail && detail !== base ? `${base} ${detail}` : base;
           setErrorMsg(msg);
           toast.error(msg);
           return;
@@ -83,15 +85,16 @@ export function ApprovalCard({ widget }: { widget: ApprovalWidget }) {
 
         if (res.status === 410) {
           setStatus("expired");
-          const msg = detail && detail !== COPY.expired ? `${COPY.expired} ${detail}` : COPY.expired;
+          const base = t("copilot.approvalExpired", "This approval has expired.");
+          const msg = detail && detail !== base ? `${base} ${detail}` : base;
           setErrorMsg(msg);
           toast.error(msg);
           return;
         }
 
         if (res.status >= 500) {
-          const msg =
-            detail && detail !== COPY.serverError ? `${COPY.serverError} ${detail}` : COPY.serverError;
+          const base = t("copilot.approvalServerError", "The server failed to process this approval. Try again.");
+          const msg = detail && detail !== base ? `${base} ${detail}` : base;
           setErrorMsg(msg);
           toast.error(msg);
           return;
@@ -181,7 +184,7 @@ export function ApprovalCard({ widget }: { widget: ApprovalWidget }) {
         ) : status === "expired" ? (
           <StatusBadge tone="warning">
             <Clock className="h-3 w-3" aria-hidden="true" />
-            <span>{COPY.badgeExpired}</span>
+            <span>{t("copilot.badgeExpired", "Expired")}</span>
           </StatusBadge>
         ) : (
           <div className="flex items-center gap-1.5 text-danger-fg font-medium text-xs">
