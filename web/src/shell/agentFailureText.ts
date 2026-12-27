@@ -1,24 +1,101 @@
 import type { TFunc } from "../i18n";
 import type { ChatFailure } from "./command/streamChat";
 
-export function agentFailureText(t: TFunc, failure: ChatFailure | undefined, fallback: string): string {
+export type AgentFailureAction =
+  | { kind: "navigate"; to: string; label: string }
+  | { kind: "retry"; label: string };
+
+export interface AgentFailureInfo {
+  message: string;
+  actions: AgentFailureAction[];
+}
+
+const COPY = {
+  openSpend: "Open Spend",
+  llmUnconfigured: "AI is not configured. Add an LLM provider in Model Gateway.",
+} as const;
+
+const UNCONFIGURED_PATTERN = /not configured|add an llm provider|model gateway/i;
+
+export function resolveAgentFailure(
+  t: TFunc,
+  failure: ChatFailure | undefined,
+  fallback: string,
+): AgentFailureInfo {
+  const gatewayAction: AgentFailureAction = {
+    kind: "navigate",
+    to: "/settings/gateway",
+    label: t("nav.gateway", "Model Gateway"),
+  };
+  const spendAction: AgentFailureAction = {
+    kind: "navigate",
+    to: "/spend",
+    label: COPY.openSpend,
+  };
+
   switch (failure?.code) {
     case "spend_account_paused":
-      return t("copilot.agentPaused", "This account is paused. Resume it in Spend.");
+      return {
+        message: t("copilot.agentPaused", "This account is paused. Resume it in Spend."),
+        actions: [spendAction],
+      };
     case "spend_budget_exceeded":
-      return t(
-        "copilot.agentBudgetExceeded",
-        "This account reached its monthly budget limit. Raise the limit in Spend.",
-      );
+      return {
+        message: t(
+          "copilot.agentBudgetExceeded",
+          "This account reached its monthly budget limit. Raise the limit in Spend.",
+        ),
+        actions: [spendAction],
+      };
     case "spend_model_price_missing":
-      return t("copilot.agentPriceMissing", "The pricing dataset has no price for this model. Choose another model.");
+      return {
+        message: t(
+          "copilot.agentPriceMissing",
+          "The pricing dataset has no price for this model. Choose another model.",
+        ),
+        actions: [gatewayAction],
+      };
     case "spend_not_recorded":
-      return t("copilot.agentSpendNotRecorded", "The turn finished. Its spend was not saved. Check the billing setup.");
+      return {
+        message: t(
+          "copilot.agentSpendNotRecorded",
+          "The turn finished. Its spend was not saved. Check the billing setup.",
+        ),
+        actions: [spendAction],
+      };
     case "spend_account_not_found":
-      return t("copilot.agentNotFound", "This account no longer exists. Select another account.");
+      return {
+        message: t("copilot.agentNotFound", "This account no longer exists. Select another account."),
+        actions: [spendAction],
+      };
+    case "llm_not_configured":
+    case "provider_not_configured":
+      return {
+        message: fallback.trim() || COPY.llmUnconfigured,
+        actions: [gatewayAction],
+      };
   }
+
   if (failure?.status === 403 && failure.code === "forbidden") {
-    return t("copilot.agentForbidden", "Only an admin can bill a turn to an account.");
+    return {
+      message: t("copilot.agentForbidden", "Only an admin can bill a turn to an account."),
+      actions: [],
+    };
   }
-  return fallback;
+
+  if (UNCONFIGURED_PATTERN.test(fallback)) {
+    return {
+      message: fallback.trim() || COPY.llmUnconfigured,
+      actions: [gatewayAction],
+    };
+  }
+
+  return {
+    message: fallback,
+    actions: [{ kind: "retry", label: t("common.retry", "Retry") }],
+  };
+}
+
+export function agentFailureText(t: TFunc, failure: ChatFailure | undefined, fallback: string): string {
+  return resolveAgentFailure(t, failure, fallback).message;
 }

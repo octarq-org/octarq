@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { CommandPalette, ThinkingCollapsible } from "./CommandPalette";
+import { AICopilotDrawer, useAICopilotStore } from "./AICopilotDrawer";
 import { Area } from "./areas";
 import { Action } from "../api";
 
@@ -62,11 +63,13 @@ describe("CommandPalette", () => {
   };
 
   beforeEach(() => {
+    useAICopilotStore.getState().resetDrawer();
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
     cleanup();
+    useAICopilotStore.getState().resetDrawer();
     vi.restoreAllMocks();
   });
 
@@ -94,7 +97,7 @@ describe("CommandPalette", () => {
     expect(onNavigate).toHaveBeenCalledWith("/links");
   });
 
-  it("2. switches to chat mode when search input begins with / or ?", () => {
+  it("2. hands off to AICopilotDrawer store when search input begins with / or ?", () => {
     const onNavigate = vi.fn();
     const onClose = vi.fn();
 
@@ -114,12 +117,12 @@ describe("CommandPalette", () => {
     const input = screen.getByPlaceholderText("Search pages…");
     fireEvent.change(input, { target: { value: "/help me configure DNS" } });
 
-    expect(screen.getByText("AI Chat")).not.toBeNull();
-    const textarea = screen.getByLabelText("AI chat message input") as HTMLTextAreaElement;
-    expect(textarea.value).toBe("help me configure DNS");
+    expect(onClose).toHaveBeenCalled();
+    expect(useAICopilotStore.getState().isOpen).toBe(true);
+    expect(useAICopilotStore.getState().input).toBe("help me configure DNS");
   });
 
-  it("3. switches to chat mode via Ask AI button and supports Esc to return to search", () => {
+  it("3. hands off to AICopilotDrawer via Ask AI button", () => {
     const onNavigate = vi.fn();
     const onClose = vi.fn();
 
@@ -136,37 +139,56 @@ describe("CommandPalette", () => {
       </I18nProvider>,
     );
 
+    const input = screen.getByPlaceholderText("Search pages…");
+    fireEvent.change(input, { target: { value: "Show link stats" } });
+
     const askAiBtn = screen.getByRole("button", { name: "Ask AI" });
     fireEvent.click(askAiBtn);
 
-    expect(screen.getByText("AI Chat")).not.toBeNull();
-
-    const textarea = screen.getByLabelText("AI chat message input");
-    fireEvent.keyDown(textarea, { key: "Escape" });
-
-    expect(screen.getByPlaceholderText("Search pages…")).not.toBeNull();
+    expect(onClose).toHaveBeenCalled();
+    expect(useAICopilotStore.getState().isOpen).toBe(true);
+    expect(useAICopilotStore.getState().pendingPrompt).toBe("Show link stats");
   });
 
-  it("4. sends message, streams SSE (thinking, text, A2UI tool), and renders content", async () => {
+  it("4. Ask AI entry hands off prompt to AICopilotDrawer, streams SSE, and renders A2UI widget", async () => {
     const onNavigate = vi.fn();
     const onClose = vi.fn();
+
+    const chartContent = JSON.stringify({
+      a2ui: {
+        kind: "chart",
+        title: "Visit Stats",
+        data: {
+          labels: ["Mon", "Tue"],
+          series: [{ name: "Visits", values: [120, 250] }],
+        },
+      },
+    });
 
     const streamChunks = [
       'data: {"type":"THINKING_TEXT_MESSAGE_CONTENT","delta":"Analyzing traffic data..."}\n\n',
       'data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m1","delta":"Here is the summary of link visits:"}\n\n',
       'data: {"type":"TOOL_CALL_START","toolCallId":"c1","toolCallName":"render_chart"}\n\n',
-      'data: {"type":"TOOL_CALL_ARGS","toolCallId":"c1","delta":"{\\"kind\\":\\"chart\\",\\"title\\":\\"Visit Stats\\",\\"data\\":{\\"labels\\":[\\"Mon\\",\\"Tue\\"],\\"series\\":[{\\"name\\":\\"Visits\\",\\"values\\":[120,250]}]}}"}\n\n',
-      'data: {"type":"TOOL_CALL_RESULT","messageId":"m1","toolCallId":"c1","content":"ok"}\n\n',
+      'data: {"type":"TOOL_CALL_ARGS","toolCallId":"c1","delta":"{}"}\n\n',
+      `data: ${JSON.stringify({ type: "TOOL_CALL_RESULT", messageId: "m1", toolCallId: "c1", content: chartContent })}\n\n`,
       'data: {"type":"RUN_FINISHED","threadId":"t1","runId":"r1"}\n\n',
     ];
 
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      body: createMockSSEStream(streamChunks),
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url === "/api/ai/assist/status") {
+        return new Response(JSON.stringify({ configured: true, provider: "openai" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return {
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        body: createMockSSEStream(streamChunks),
+      };
     });
-    global.fetch = mockFetch;
+    global.fetch = mockFetch as unknown as typeof fetch;
 
     render(
       <I18nProvider>
@@ -178,14 +200,15 @@ describe("CommandPalette", () => {
           onNavigate={onNavigate}
           actions={dummyActions}
         />
+        <AICopilotDrawer />
       </I18nProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    const input = screen.getByPlaceholderText("Search pages…");
+    fireEvent.change(input, { target: { value: "Show link stats" } });
+    fireEvent.click(screen.getByText(/Ask AI: “Show link stats”/));
 
-    const textarea = screen.getByLabelText("AI chat message input");
-    fireEvent.change(textarea, { target: { value: "Show link stats" } });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    expect(onClose).toHaveBeenCalled();
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith(
@@ -206,83 +229,7 @@ describe("CommandPalette", () => {
     });
   });
 
-  it("5. handles stream error gracefully", async () => {
-    const onNavigate = vi.fn();
-    const onClose = vi.fn();
-
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 500,
-      statusText: "Internal Server Error",
-    });
-    global.fetch = mockFetch;
-
-    render(
-      <I18nProvider>
-        <CommandPalette
-          open={true}
-          onClose={onClose}
-          areas={dummyAreas}
-          settingsArea={dummySettingsArea}
-          onNavigate={onNavigate}
-          actions={dummyActions}
-        />
-      </I18nProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
-
-    const textarea = screen.getByLabelText("AI chat message input");
-    fireEvent.change(textarea, { target: { value: "Trigger error" } });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).not.toBeNull();
-      expect(screen.getByText(/Failed to get response from AI/)).not.toBeNull();
-    });
-  });
-
-  it("6. aborts in-flight request when component unmounts or dialog closes", async () => {
-    const onNavigate = vi.fn();
-    const onClose = vi.fn();
-
-    let streamSignal: AbortSignal | undefined;
-    const mockFetch = vi.fn().mockImplementation((_url, opts) => {
-      streamSignal = opts?.signal;
-      return new Promise(() => {});
-    });
-    global.fetch = mockFetch;
-
-    const { unmount } = render(
-      <I18nProvider>
-        <CommandPalette
-          open={true}
-          onClose={onClose}
-          areas={dummyAreas}
-          settingsArea={dummySettingsArea}
-          onNavigate={onNavigate}
-          actions={dummyActions}
-        />
-      </I18nProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
-
-    const textarea = screen.getByLabelText("AI chat message input");
-    fireEvent.change(textarea, { target: { value: "Slow stream" } });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-
-    await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalled();
-    });
-
-    expect(streamSignal?.aborted).toBe(false);
-
-    unmount();
-    expect(streamSignal?.aborted).toBe(true);
-  });
-
-  it("7. executes actionHandler on Enter for quick action items and closes dialog without calling onNavigate", () => {
+  it("5. executes actionHandler on Enter for quick action items and closes dialog without calling onNavigate", () => {
     const onNavigate = vi.fn();
     const onClose = vi.fn();
 
@@ -314,7 +261,7 @@ describe("CommandPalette", () => {
     window.removeEventListener("octarq:export-data", customListener);
   });
 
-  it("8. executes actionHandler on click for quick action items", () => {
+  it("6. executes actionHandler on click for quick action items", () => {
     const onNavigate = vi.fn();
     const onClose = vi.fn();
 
@@ -347,7 +294,7 @@ describe("CommandPalette", () => {
     window.removeEventListener("octarq:export-data", customListener);
   });
 
-  it("9. triggers open-copilot event when action.ask_copilot is executed", () => {
+  it("7. triggers open-copilot event when action.ask_copilot is executed", () => {
     const onNavigate = vi.fn();
     const onClose = vi.fn();
 
@@ -379,56 +326,7 @@ describe("CommandPalette", () => {
     window.removeEventListener("octarq:open-copilot", customListener);
   });
 
-  it("10. leaves attribution to the server and explains a billing refusal", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 409,
-      statusText: "Conflict",
-      headers: { get: () => "application/json" },
-      json: async () => ({
-        code: "spend_budget_exceeded",
-        message: "The account budget is exhausted.",
-      }),
-    });
-    global.fetch = mockFetch as unknown as typeof fetch;
-
-    render(
-      <I18nProvider>
-        <CommandPalette
-          open={true}
-          onClose={vi.fn()}
-          areas={dummyAreas}
-          settingsArea={dummySettingsArea}
-          onNavigate={vi.fn()}
-          actions={dummyActions}
-        />
-      </I18nProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
-    const textarea = screen.getByLabelText("AI chat message input");
-    fireEvent.change(textarea, { target: { value: "Show link stats" } });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-
-    await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith(
-        "/api/ai/chat/stream",
-        expect.objectContaining({
-          body: expect.any(String),
-        }),
-      );
-      const chatCall = mockFetch.mock.calls.find(([url]) => url === "/api/ai/chat/stream");
-      const body = JSON.parse(String(chatCall![1].body));
-      expect(body.messages).toEqual([{ role: "user", content: "Show link stats" }]);
-      expect(body).not.toHaveProperty("accountId");
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText(/This account reached its monthly budget limit/)).not.toBeNull();
-    });
-  });
-
-  it("11. renders indented collapsible groups, skips collapsed groups on ArrowDown, and auto-expands on search", () => {
+  it("8. renders indented collapsible groups, skips collapsed groups on ArrowDown, and auto-expands on search", () => {
     const onNavigate = vi.fn();
     const onClose = vi.fn();
 
