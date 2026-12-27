@@ -1,40 +1,121 @@
 import { useState } from "react";
+import { AlertCircle, CheckCircle2, Clock, ShieldAlert, XCircle } from "lucide-react";
+import { Button, StatusBadge, toast } from "@octarq/plugin-sdk";
+import { getAppLang } from "../../api";
 import { useTranslation } from "../../i18n";
 import { ApprovalWidget } from "./types";
-import { Button, toast } from "@octarq/plugin-sdk";
-import { ShieldAlert, CheckCircle2, XCircle } from "lucide-react";
+
+const COPY = {
+  conflict: "This approval is already resolved.",
+  expired: "This approval has expired.",
+  serverError: "The server failed to process this approval. Try again.",
+  badgeExpired: "Expired",
+} as const;
+
+type LocalApprovalStatus = "pending" | "approved" | "rejected" | "expired";
+
+interface ErrorResponseBody {
+  message?: string;
+  detail?: string;
+  error?: string;
+  status?: string;
+}
+
+function readCsrfToken(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)octarq_csrf=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function extractDetail(body: ErrorResponseBody): string {
+  const raw = body.detail || body.message || body.error || "";
+  return typeof raw === "string" ? raw.trim() : "";
+}
 
 export function ApprovalCard({ widget }: { widget: ApprovalWidget }) {
   const { t } = useTranslation();
-  const [status, setStatus] = useState<"pending" | "approved" | "rejected">(
-    widget.status || "pending",
-  );
+  const [status, setStatus] = useState<LocalApprovalStatus>(widget.status || "pending");
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleDecision = async (decision: "approve" | "reject") => {
     if (!widget.approvalId) {
-      toast.error(t("copilot.missingApprovalId", "Approval request identifier is missing."));
+      const msg = t("copilot.missingApprovalId", "Approval request identifier is missing.");
+      setErrorMsg(msg);
+      toast.error(msg);
       return;
     }
 
     setBusy(true);
+    setErrorMsg(null);
     try {
-      const res = await fetch(`/api/ai/approvals/${widget.approvalId}/${decision}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || errData.message || "Failed to process decision");
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "Accept-Language": getAppLang(),
+      };
+      const csrfToken = readCsrfToken();
+      if (csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
       }
+
+      const res = await fetch(
+        `/api/ai/approvals/${encodeURIComponent(String(widget.approvalId))}/${decision}`,
+        {
+          method: "POST",
+          headers,
+          credentials: "same-origin",
+        },
+      );
+
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as ErrorResponseBody;
+        const detail = extractDetail(errData);
+
+        if (res.status === 409) {
+          if (errData.status === "approved" || errData.status === "rejected") {
+            setStatus(errData.status);
+          }
+          const msg = detail && detail !== COPY.conflict ? `${COPY.conflict} ${detail}` : COPY.conflict;
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+
+        if (res.status === 410) {
+          setStatus("expired");
+          const msg = detail && detail !== COPY.expired ? `${COPY.expired} ${detail}` : COPY.expired;
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+
+        if (res.status >= 500) {
+          const msg =
+            detail && detail !== COPY.serverError ? `${COPY.serverError} ${detail}` : COPY.serverError;
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+
+        const msg = detail || t("copilot.decisionFailed", "Approval request could not be completed. Try again.");
+        setErrorMsg(msg);
+        toast.error(msg);
+        return;
+      }
+
       setStatus(decision === "approve" ? "approved" : "rejected");
       toast.success(
         decision === "approve"
           ? t("copilot.cardApprovedDesc", "Action approved. The change executed successfully.")
           : t("copilot.cardRejectedDesc", "Action rejected. The system made no changes."),
       );
-    } catch (err: any) {
-      toast.error(err.message || t("copilot.decisionFailed", "Failed to submit approval decision"));
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : t("copilot.decisionFailed", "Approval request could not be completed. Try again.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -44,7 +125,7 @@ export function ApprovalCard({ widget }: { widget: ApprovalWidget }) {
     <div
       role="region"
       aria-label={widget.title || t("copilot.operatorAuthorizationGate", "Operator Authorization Gate")}
-      className="my-2 rounded-xl border border-warning-border bg-warning-bg/20 p-3.5 text-xs shadow-xs space-y-2.5"
+      className="my-2 rounded-xl border border-warning-border bg-warning-bg/20 p-3.5 text-xs space-y-2.5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-foreground">
@@ -60,6 +141,16 @@ export function ApprovalCard({ widget }: { widget: ApprovalWidget }) {
         <pre className="font-mono text-[11px] p-2 rounded-lg bg-card border border-border text-foreground overflow-x-auto max-h-36">
           {JSON.stringify(widget.args, null, 2)}
         </pre>
+      )}
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="flex items-start gap-1.5 rounded-lg border border-danger-border bg-danger-bg px-2.5 py-2 text-[11px] text-danger-fg"
+        >
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{errorMsg}</span>
+        </div>
       )}
 
       <div className="flex items-center justify-between pt-1">
@@ -87,6 +178,11 @@ export function ApprovalCard({ widget }: { widget: ApprovalWidget }) {
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>{t("copilot.badgeApproved", "Approved")}</span>
           </div>
+        ) : status === "expired" ? (
+          <StatusBadge tone="warning">
+            <Clock className="h-3 w-3" aria-hidden="true" />
+            <span>{COPY.badgeExpired}</span>
+          </StatusBadge>
         ) : (
           <div className="flex items-center gap-1.5 text-danger-fg font-medium text-xs">
             <XCircle className="h-3.5 w-3.5" />

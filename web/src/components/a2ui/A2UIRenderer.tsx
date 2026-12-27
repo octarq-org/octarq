@@ -7,7 +7,7 @@ import { ApprovalCard } from "./ApprovalCard";
 export function A2UIRenderer({ widget }: { widget: A2UIWidget }) {
   const { t } = useTranslation();
 
-  if (!widget || typeof widget !== "object") {
+  if (!widget || typeof widget !== "object" || typeof widget.kind !== "string" || !widget.kind) {
     return null;
   }
 

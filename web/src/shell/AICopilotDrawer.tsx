@@ -1,13 +1,41 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { Activity, AlertCircle, CheckCircle2, ScrollText, Send, Server, Sparkles, Square, Trash2, X } from "lucide-react";
-import { cn } from "@octarq/plugin-sdk";
+import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
+import {
+  Activity,
+  AlertCircle,
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  RefreshCw,
+  ScrollText,
+  Send,
+  Server,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Button, StatusBadge, cn, confirmDialog } from "@octarq/plugin-sdk";
+import { api } from "../api";
 import { useTranslation } from "../i18n";
 import { ThinkingCollapsible } from "./command/ThinkingCollapsible";
 import { newChatRunId, newChatThreadId, streamChatResponse } from "./command/streamChat";
-import type { ChatMessage } from "./command/types";
-import { A2UIRenderer, type A2UIWidget } from "../components/a2ui";
-import { agentFailureText } from "./agentFailureText";
+import type { ChatContextEntry, ChatMessage, ToolPayload } from "./command/types";
+import { A2UIRenderer, ToolCallPill, type A2UIWidget } from "../components/a2ui";
+import { resolveAgentFailure, type AgentFailureAction } from "./agentFailureText";
+
+const COPY = {
+  streaming: "Streaming",
+  setupRequired: "Setup Required",
+  setupDesc: "Add an LLM provider in Model Gateway to use AI Copilot.",
+  configureGateway: "Open Model Gateway",
+  clearChatConfirm: "Clear all messages in this chat? This cannot be undone.",
+  codeFallback: "code",
+  routeDescription: "Current route path",
+  titleDescription: "Current page title",
+} as const;
 
 export interface AICopilotUIState {
   isOpen: boolean;
@@ -16,6 +44,8 @@ export interface AICopilotUIState {
   input: string;
   isStreaming: boolean;
   error: string | null;
+  errorActions: AgentFailureAction[];
+  pendingPrompt: string | null;
 
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -26,17 +56,22 @@ export interface AICopilotUIState {
   updateLastMessage: (updater: Partial<ChatMessage> | ((prev: ChatMessage) => ChatMessage)) => void;
   setIsStreaming: (isStreaming: boolean) => void;
   setError: (error: string | null) => void;
+  setErrorInfo: (error: string | null, actions?: AgentFailureAction[]) => void;
+  submitPrompt: (prompt: string) => void;
+  consumePendingPrompt: () => string | null;
   clearMessages: () => void;
   resetDrawer: () => void;
 }
 
-export const useAICopilotStore = create<AICopilotUIState>((set) => ({
+export const useAICopilotStore = create<AICopilotUIState>((set, get) => ({
   isOpen: false,
   threadId: newChatThreadId(),
   messages: [],
   input: "",
   isStreaming: false,
   error: null,
+  errorActions: [],
+  pendingPrompt: null,
 
   openDrawer: () => set({ isOpen: true }),
   closeDrawer: () => set({ isOpen: false }),
@@ -65,8 +100,34 @@ export const useAICopilotStore = create<AICopilotUIState>((set) => ({
     }),
 
   setIsStreaming: (isStreaming) => set({ isStreaming }),
-  setError: (error) => set({ error }),
-  clearMessages: () => set({ messages: [], input: "", error: null, threadId: newChatThreadId() }),
+  setError: (error) =>
+    set((state) => ({
+      error,
+      errorActions: error === null ? [] : state.errorActions,
+    })),
+  setErrorInfo: (error, actions = []) => set({ error, errorActions: actions }),
+  submitPrompt: (prompt) => {
+    const trimmed = prompt.trim();
+    if (trimmed) {
+      set({ isOpen: true, pendingPrompt: trimmed });
+    } else {
+      set({ isOpen: true });
+    }
+  },
+  consumePendingPrompt: () => {
+    const next = get().pendingPrompt;
+    if (next !== null) set({ pendingPrompt: null });
+    return next;
+  },
+  clearMessages: () =>
+    set({
+      messages: [],
+      input: "",
+      error: null,
+      errorActions: [],
+      pendingPrompt: null,
+      threadId: newChatThreadId(),
+    }),
   resetDrawer: () =>
     set({
       isOpen: false,
@@ -74,9 +135,307 @@ export const useAICopilotStore = create<AICopilotUIState>((set) => ({
       input: "",
       isStreaming: false,
       error: null,
+      errorActions: [],
+      pendingPrompt: null,
       threadId: newChatThreadId(),
     }),
 }));
+
+interface RouterBridgeValue {
+  pathname: string;
+  navigate: (to: string) => void;
+}
+
+function RouterBridge({ bridgeRef }: { bridgeRef: React.MutableRefObject<RouterBridgeValue | null> }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  bridgeRef.current = { pathname: location.pathname, navigate };
+  return null;
+}
+
+function isSafeLink(href: string): boolean {
+  if (href.startsWith("/") && !href.startsWith("//")) return true;
+  return href.startsWith("https://") || href.startsWith("http://");
+}
+
+function renderInlineMarkdown(
+  text: string,
+  onNavigate: (to: string) => void,
+  keyPrefix: string,
+): React.ReactNode[] {
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let tokenIndex = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    const key = `${keyPrefix}-${tokenIndex++}`;
+
+    if (token.startsWith("`") && token.endsWith("`")) {
+      parts.push(
+        <code
+          key={key}
+          className="rounded border border-border bg-well px-1 py-0.5 font-mono text-[11px] text-foreground"
+        >
+          {token.slice(1, -1)}
+        </code>,
+      );
+    } else if (token.startsWith("**") && token.endsWith("**")) {
+      parts.push(
+        <strong key={key} className="font-semibold text-foreground">
+          {token.slice(2, -2)}
+        </strong>,
+      );
+    } else if (token.startsWith("*") && token.endsWith("*")) {
+      parts.push(
+        <em key={key} className="italic">
+          {token.slice(1, -1)}
+        </em>,
+      );
+    } else if (token.startsWith("[")) {
+      const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
+      if (linkMatch) {
+        const [, label, href] = linkMatch;
+        if (isSafeLink(href)) {
+          if (href.startsWith("/")) {
+            parts.push(
+              <button
+                key={key}
+                type="button"
+                onClick={() => onNavigate(href)}
+                className="cursor-pointer font-medium text-accent-fg underline underline-offset-2 hover:opacity-80"
+              >
+                {label}
+              </button>,
+            );
+          } else {
+            parts.push(
+              <a
+                key={key}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-accent-fg underline underline-offset-2 hover:opacity-80"
+              >
+                {label}
+              </a>,
+            );
+          }
+        } else {
+          parts.push(label);
+        }
+      } else {
+        parts.push(token);
+      }
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts;
+}
+
+function CodeBlock({ language, code }: { language: string; code: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="my-2 overflow-hidden rounded-lg border border-border bg-well">
+      <div className="flex items-center justify-between border-b border-border bg-card px-2.5 py-1">
+        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-accent-fg">
+          {language || COPY.codeFallback}
+        </span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          aria-label={t("vault.copyCode", "Copy code")}
+          className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3 w-3 text-success-fg" aria-hidden="true" />
+              <span className="text-success-fg">{t("uiCommon.copied", "copied ✓")}</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3 w-3" aria-hidden="true" />
+              <span>{t("vault.copyCode", "Copy code")}</span>
+            </>
+          )}
+        </button>
+      </div>
+      <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed text-foreground">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+type MarkdownSegment =
+  | { type: "text"; content: string }
+  | { type: "code"; language: string; code: string };
+
+function splitCodeFences(content: string): MarkdownSegment[] {
+  const segments: MarkdownSegment[] = [];
+  const lines = content.split(/\r?\n/);
+  let textLines: string[] = [];
+  let inFence = false;
+  let fenceLang = "";
+  let codeLines: string[] = [];
+
+  for (const line of lines) {
+    const fenceMatch = /^```([^\s`]*)\s*$/.exec(line);
+    if (!inFence && fenceMatch) {
+      if (textLines.length > 0) {
+        segments.push({ type: "text", content: textLines.join("\n") });
+        textLines = [];
+      }
+      inFence = true;
+      fenceLang = fenceMatch[1] ?? "";
+      codeLines = [];
+      continue;
+    }
+    if (inFence && /^```\s*$/.test(line)) {
+      segments.push({ type: "code", language: fenceLang, code: codeLines.join("\n") });
+      inFence = false;
+      fenceLang = "";
+      codeLines = [];
+      continue;
+    }
+    if (inFence) {
+      codeLines.push(line);
+    } else {
+      textLines.push(line);
+    }
+  }
+
+  if (inFence) {
+    segments.push({ type: "code", language: fenceLang, code: codeLines.join("\n") });
+  } else if (textLines.length > 0) {
+    segments.push({ type: "text", content: textLines.join("\n") });
+  }
+  return segments;
+}
+
+function AssistantMarkdown({
+  content,
+  onNavigate,
+}: {
+  content: string;
+  onNavigate: (to: string) => void;
+}) {
+  const segments = splitCodeFences(content);
+
+  return (
+    <div className="space-y-2 font-sans text-xs leading-relaxed text-foreground">
+      {segments.map((seg, segIdx) => {
+        if (seg.type === "code") {
+          return <CodeBlock key={`code-${segIdx}`} language={seg.language} code={seg.code} />;
+        }
+
+        const blocks: React.ReactNode[] = [];
+        const lines = seg.content.split(/\r?\n/);
+        let idx = 0;
+
+        while (idx < lines.length) {
+          const line = lines[idx];
+          if (!line.trim()) {
+            idx++;
+            continue;
+          }
+
+          const headingMatch = /^(#{1,4})\s+(.+)$/.exec(line);
+          if (headingMatch) {
+            const level = headingMatch[1].length;
+            const headingText = renderInlineMarkdown(headingMatch[2], onNavigate, `h-${segIdx}-${idx}`);
+            const sizeClass =
+              level === 1
+                ? "text-sm font-semibold text-foreground"
+                : level === 2
+                  ? "text-[13px] font-semibold text-foreground"
+                  : "text-xs font-semibold text-foreground";
+            blocks.push(
+              <div key={`h-${segIdx}-${idx}`} className={sizeClass}>
+                {headingText}
+              </div>,
+            );
+            idx++;
+            continue;
+          }
+
+          if (/^\s*[-*+]\s+/.test(line)) {
+            const items: string[] = [];
+            while (idx < lines.length && /^\s*[-*+]\s+/.test(lines[idx])) {
+              items.push(lines[idx].replace(/^\s*[-*+]\s+/, ""));
+              idx++;
+            }
+            blocks.push(
+              <ul key={`ul-${segIdx}-${idx}`} className="list-disc space-y-1 pl-4">
+                {items.map((item, itemIdx) => (
+                  <li key={itemIdx}>{renderInlineMarkdown(item, onNavigate, `uli-${segIdx}-${idx}-${itemIdx}`)}</li>
+                ))}
+              </ul>,
+            );
+            continue;
+          }
+
+          if (/^\s*\d+\.\s+/.test(line)) {
+            const items: string[] = [];
+            while (idx < lines.length && /^\s*\d+\.\s+/.test(lines[idx])) {
+              items.push(lines[idx].replace(/^\s*\d+\.\s+/, ""));
+              idx++;
+            }
+            blocks.push(
+              <ol key={`ol-${segIdx}-${idx}`} className="list-decimal space-y-1 pl-4">
+                {items.map((item, itemIdx) => (
+                  <li key={itemIdx}>{renderInlineMarkdown(item, onNavigate, `oli-${segIdx}-${idx}-${itemIdx}`)}</li>
+                ))}
+              </ol>,
+            );
+            continue;
+          }
+
+          const paraLines: string[] = [];
+          while (
+            idx < lines.length &&
+            lines[idx].trim() &&
+            !/^(#{1,4})\s+/.test(lines[idx]) &&
+            !/^\s*[-*+]\s+/.test(lines[idx]) &&
+            !/^\s*\d+\.\s+/.test(lines[idx])
+          ) {
+            paraLines.push(lines[idx]);
+            idx++;
+          }
+          blocks.push(
+            <p key={`p-${segIdx}-${idx}`} className="leading-relaxed">
+              {paraLines.map((pLine, pIdx) => (
+                <React.Fragment key={pIdx}>
+                  {pIdx > 0 && <br />}
+                  {renderInlineMarkdown(pLine, onNavigate, `pl-${segIdx}-${idx}-${pIdx}`)}
+                </React.Fragment>
+              ))}
+            </p>,
+          );
+        }
+
+        return <React.Fragment key={`txt-${segIdx}`}>{blocks}</React.Fragment>;
+      })}
+    </div>
+  );
+}
 
 export function AICopilotButton({ className }: { className?: string }) {
   const { t } = useTranslation();
@@ -112,8 +471,36 @@ export function AICopilotButton({ className }: { className?: string }) {
   );
 }
 
+function upsertToolCall(existing: ToolPayload[] | undefined, nextTool: ToolPayload): ToolPayload[] {
+  const list = existing ? [...existing] : [];
+  if (nextTool.id) {
+    const idx = list.findIndex((item) => item.id === nextTool.id);
+    if (idx >= 0) {
+      list[idx] = nextTool;
+      return list;
+    }
+  }
+  list.push(nextTool);
+  return list;
+}
+
+function isA2UIToolPayload(tc: ToolPayload): tc is ToolPayload & { a2ui: A2UIWidget } {
+  return Boolean(
+    tc &&
+      typeof tc === "object" &&
+      "a2ui" in tc &&
+      tc.a2ui &&
+      typeof tc.a2ui === "object" &&
+      typeof tc.a2ui.kind === "string" &&
+      tc.a2ui.kind.length > 0,
+  );
+}
+
 export function AICopilotDrawer() {
   const { t } = useTranslation();
+  const inRouter = useInRouterContext();
+  const routerRef = useRef<RouterBridgeValue | null>(null);
+
   const {
     isOpen,
     closeDrawer,
@@ -122,19 +509,59 @@ export function AICopilotDrawer() {
     threadId,
     messages,
     setMessages,
-    updateLastMessage,
     input,
     setInput,
     isStreaming,
     setIsStreaming,
     error,
+    errorActions,
     setError,
+    setErrorInfo,
+    pendingPrompt,
+    consumePendingPrompt,
     clearMessages,
   } = useAICopilotStore();
+
+  const [assistStatus, setAssistStatus] = useState<"unknown" | "configured" | "unconfigured">("unknown");
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const lastRunIdRef = useRef<string | null>(null);
+  const lastPromptRef = useRef<string | null>(null);
+
+  const navigateTo = useCallback(
+    (path: string) => {
+      closeDrawer();
+      if (inRouter && routerRef.current) {
+        routerRef.current.navigate(path);
+        return;
+      }
+      if (typeof window !== "undefined") {
+        window.history.pushState({}, "", path);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
+    },
+    [closeDrawer, inRouter],
+  );
+
+  const buildRouteContext = useCallback((): ChatContextEntry[] => {
+    const entries: ChatContextEntry[] = [];
+    const pathname =
+      inRouter && routerRef.current
+        ? routerRef.current.pathname
+        : typeof window !== "undefined"
+          ? window.location.pathname
+          : "";
+    if (pathname) {
+      entries.push({ description: COPY.routeDescription, value: pathname });
+    }
+    const title = typeof document !== "undefined" ? document.title.trim() : "";
+    if (title) {
+      entries.push({ description: COPY.titleDescription, value: title });
+    }
+    return entries;
+  }, [inRouter]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -157,13 +584,22 @@ export function AICopilotDrawer() {
   }, [toggleDrawer, openDrawer]);
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 100);
-    } else {
-      abortControllerRef.current?.abort();
-      setIsStreaming(false);
-    }
-  }, [isOpen, setIsStreaming]);
+    if (!isOpen) return;
+    setTimeout(() => inputRef.current?.focus(), 100);
+    let active = true;
+    api
+      .aiAssistStatus()
+      .then((res) => {
+        if (!active) return;
+        if (res && typeof res.configured === "boolean") {
+          setAssistStatus(res.configured ? "configured" : "unconfigured");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     return () => {
@@ -185,21 +621,24 @@ export function AICopilotDrawer() {
     setIsStreaming(false);
   }, [setIsStreaming]);
 
-  const handleSend = useCallback(
-    async (promptOverride?: string) => {
-      const prompt = (promptOverride !== undefined ? promptOverride : input).trim();
-      if (!prompt || isStreaming) return;
+  const handleClearChat = useCallback(async () => {
+    const ok = await confirmDialog({
+      title: t("copilot.clearChat", "Clear chat"),
+      message: COPY.clearChatConfirm,
+      confirmLabel: t("copilot.clearChat", "Clear chat"),
+      cancelLabel: t("common.cancel", "Cancel"),
+      danger: true,
+    });
+    if (!ok) return;
+    abortControllerRef.current?.abort();
+    setIsStreaming(false);
+    clearMessages();
+  }, [clearMessages, setIsStreaming, t]);
 
-      setInput("");
-      setError(null);
-
-      const userMsg: ChatMessage = {
-        id: `user-${Date.now()}`,
-        role: "user",
-        content: prompt,
-      };
-
-      const asstMsgId = `asst-${Date.now()}`;
+  const runStream = useCallback(
+    async (history: ChatMessage[], runId: string) => {
+      lastRunIdRef.current = runId;
+      const asstMsgId = `asst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const asstMsg: ChatMessage = {
         id: asstMsgId,
         role: "assistant",
@@ -208,65 +647,127 @@ export function AICopilotDrawer() {
         toolCalls: [],
       };
 
-      const newHistory = [...messages, userMsg];
-      setMessages([...newHistory, asstMsg]);
+      setError(null);
+      setMessages([...history, asstMsg]);
 
       abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
       setIsStreaming(true);
 
-      const outboundMessages = newHistory.map((m) => ({
+      const outboundMessages = history.map((m) => ({
         role: m.role,
         content: m.content,
       }));
+      const context = buildRouteContext();
 
       await streamChatResponse({
         messages: outboundMessages,
         threadId,
-        runId: newChatRunId(),
+        runId,
+        context,
         signal: controller.signal,
         onThinking: (delta, tokens) => {
-          updateLastMessage((prev) => ({
-            ...prev,
-            thinking: (prev.thinking || "") + delta,
-            tokens: tokens !== undefined ? tokens : prev.tokens,
-          }));
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === asstMsgId
+                ? {
+                    ...m,
+                    thinking: (m.thinking || "") + delta,
+                    tokens: tokens !== undefined ? tokens : m.tokens,
+                  }
+                : m,
+            ),
+          );
         },
         onText: (delta) => {
-          updateLastMessage((prev) => ({
-            ...prev,
-            content: prev.content + delta,
-          }));
+          setMessages((prev) =>
+            prev.map((m) => (m.id === asstMsgId ? { ...m, content: m.content + delta } : m)),
+          );
+        },
+        onToolStart: (toolPayload) => {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === asstMsgId
+                ? { ...m, toolCalls: upsertToolCall(m.toolCalls, toolPayload) }
+                : m,
+            ),
+          );
         },
         onTool: (toolPayload) => {
-          updateLastMessage((prev) => ({
-            ...prev,
-            toolCalls: [...(prev.toolCalls || []), toolPayload],
-          }));
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === asstMsgId
+                ? { ...m, toolCalls: upsertToolCall(m.toolCalls, toolPayload) }
+                : m,
+            ),
+          );
         },
         onError: (err, failure) => {
-          setError(agentFailureText(t, failure, err));
+          const info = resolveAgentFailure(t, failure, err);
+          setErrorInfo(info.message, info.actions);
+          setMessages((prev) =>
+            prev.flatMap((m) => {
+              if (m.id !== asstMsgId) return [m];
+              const hasOutput =
+                m.content.trim().length > 0 ||
+                (m.thinking || "").trim().length > 0 ||
+                (m.toolCalls && m.toolCalls.length > 0);
+              if (!hasOutput) return [];
+              const updatedTools = m.toolCalls?.map((tc) =>
+                tc.status === "running" ? { ...tc, status: "error" as const } : tc,
+              );
+              return [{ ...m, toolCalls: updatedTools }];
+            }),
+          );
           setIsStreaming(false);
         },
         onDone: () => {
           setIsStreaming(false);
         },
       });
-
     },
-    [
-      input,
-      isStreaming,
-      messages,
-      setError,
-      setIsStreaming,
-      setInput,
-      setMessages,
-      updateLastMessage,
-      t,
-    ],
+    [buildRouteContext, setError, setErrorInfo, setIsStreaming, setMessages, t, threadId],
   );
+
+  const handleSend = useCallback(
+    async (promptOverride?: string) => {
+      const prompt = (promptOverride !== undefined ? promptOverride : input).trim();
+      if (!prompt || isStreaming) return;
+
+      lastPromptRef.current = prompt;
+      setInput("");
+
+      const userMsg: ChatMessage = {
+        id: `user-${Date.now()}`,
+        role: "user",
+        content: prompt,
+      };
+
+      const newHistory = [...messages, userMsg];
+      await runStream(newHistory, newChatRunId());
+    },
+    [input, isStreaming, messages, runStream, setInput],
+  );
+
+  const handleRetry = useCallback(() => {
+    if (isStreaming) return;
+    if (messages.length > 0 && messages[messages.length - 1].role === "user") {
+      void runStream(messages, lastRunIdRef.current ?? newChatRunId());
+      return;
+    }
+    if (lastPromptRef.current) {
+      void handleSend(lastPromptRef.current);
+    }
+  }, [handleSend, isStreaming, messages, runStream]);
+
+  useEffect(() => {
+    if (!isOpen || !pendingPrompt || isStreaming) return;
+    const prompt = consumePendingPrompt();
+    if (prompt) {
+      void handleSend(prompt);
+    }
+  }, [consumePendingPrompt, handleSend, isOpen, isStreaming, pendingPrompt]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Escape") {
@@ -276,14 +777,17 @@ export function AICopilotDrawer() {
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return inRouter ? <RouterBridge bridgeRef={routerRef} /> : null;
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
+      {inRouter && <RouterBridge bridgeRef={routerRef} />}
       <div
         className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity animate-in fade-in"
         onClick={closeDrawer}
@@ -305,9 +809,13 @@ export function AICopilotDrawer() {
             <div>
               <h2 className="flex items-center gap-2 font-display text-[15px] font-semibold tracking-[-0.01em] text-foreground">
                 {t("copilot.drawerTitle", "AI Copilot")}
-                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent-fg">
-                  {isStreaming ? t("copilot.thinkingProcess", "Streaming") : t("copilot.ready", "Ready")}
-                </span>
+                {isStreaming ? (
+                  <StatusBadge tone="running">{COPY.streaming}</StatusBadge>
+                ) : assistStatus === "unconfigured" ? (
+                  <StatusBadge tone="warning">{COPY.setupRequired}</StatusBadge>
+                ) : (
+                  <StatusBadge tone="success">{t("copilot.ready", "Ready")}</StatusBadge>
+                )}
               </h2>
             </div>
           </div>
@@ -316,7 +824,7 @@ export function AICopilotDrawer() {
             {messages.length > 0 && (
               <button
                 type="button"
-                onClick={clearMessages}
+                onClick={handleClearChat}
                 aria-label={t("copilot.clearChat", "Clear chat")}
                 title={t("copilot.clearChat", "Clear chat")}
                 className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors cursor-pointer"
@@ -339,6 +847,26 @@ export function AICopilotDrawer() {
           ref={scrollRef}
           className="min-h-0 flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin"
         >
+          {assistStatus === "unconfigured" && (
+            <div
+              data-testid="copilot-setup-banner"
+              className="rounded-xl border border-warning-border bg-warning-bg/30 p-3.5 text-left space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-foreground">{COPY.setupRequired}</span>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">{COPY.setupDesc}</p>
+              <Button
+                variant="primary"
+                className="text-xs py-1 px-2.5"
+                onClick={() => navigateTo("/settings/gateway")}
+              >
+                <span>{COPY.configureGateway}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+
           {messages.length === 0 ? (
             <div data-testid="copilot-empty-state" className="flex flex-col items-center justify-center gap-5 py-8 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent-fg shadow-[var(--shadow-card)] ring-1 ring-accent-border">
@@ -420,7 +948,11 @@ export function AICopilotDrawer() {
                     />
                   )}
                   {msg.content ? (
-                    <div className="whitespace-pre-wrap font-sans">{msg.content}</div>
+                    msg.role === "assistant" ? (
+                      <AssistantMarkdown content={msg.content} onNavigate={navigateTo} />
+                    ) : (
+                      <div className="whitespace-pre-wrap font-sans">{msg.content}</div>
+                    )
                   ) : msg.role === "assistant" && isStreaming && !msg.thinking ? (
                     <div className="flex items-center gap-1.5 py-1 text-muted-foreground">
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" />
@@ -430,13 +962,13 @@ export function AICopilotDrawer() {
                   ) : null}
                   {msg.toolCalls && msg.toolCalls.length > 0 && (
                     <div className="mt-2 space-y-1.5 pt-2 border-t border-border">
-                      {msg.toolCalls.map((tc, tcIdx) => {
-                        const widget =
-                          typeof tc === "object" && tc !== null && "a2ui" in tc && tc.a2ui
-                            ? (tc.a2ui as A2UIWidget)
-                            : (tc as A2UIWidget);
-                        return <A2UIRenderer key={tcIdx} widget={widget} />;
-                      })}
+                      {msg.toolCalls.map((tc, tcIdx) =>
+                        isA2UIToolPayload(tc) ? (
+                          <A2UIRenderer key={tc.id || tcIdx} widget={tc.a2ui} />
+                        ) : (
+                          <ToolCallPill key={tc.id || tcIdx} tool={tc} />
+                        ),
+                      )}
                     </div>
                   )}
                 </div>
@@ -450,9 +982,38 @@ export function AICopilotDrawer() {
               className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg p-3 text-xs text-danger-fg"
             >
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <p className="font-semibold">{t("copilot.errorLabel", "Request Error")}</p>
-                <p className="mt-0.5 text-muted-foreground/90">{error}</p>
+              <div className="flex-1 space-y-2">
+                <div>
+                  <p className="font-semibold">{t("copilot.errorLabel", "Request Error")}</p>
+                  <p className="mt-0.5 text-muted-foreground/90">{error}</p>
+                </div>
+                {errorActions.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {errorActions.map((act, idx) =>
+                      act.kind === "navigate" ? (
+                        <Button
+                          key={idx}
+                          variant="subtle"
+                          className="h-7 px-2.5 text-[11px]"
+                          onClick={() => navigateTo(act.to)}
+                        >
+                          <span>{act.label}</span>
+                          <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                        </Button>
+                      ) : (
+                        <Button
+                          key={idx}
+                          variant="subtle"
+                          className="h-7 px-2.5 text-[11px]"
+                          onClick={handleRetry}
+                        >
+                          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                          <span>{act.label}</span>
+                        </Button>
+                      ),
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
