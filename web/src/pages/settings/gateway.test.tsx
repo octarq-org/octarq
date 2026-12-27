@@ -234,4 +234,48 @@ describe("GatewaySettings", () => {
       expect(readyBtn.disabled).toBe(false);
     });
   });
+
+  it("truncates long model IDs and display names with title tooltips", async () => {
+    const longModel = "very-long-model-identifier-for-desktop-viewport-fitting";
+    const longDisplayName = "Very Long Model Display Name For Viewport Fitting";
+    vi.spyOn(api, "modelPrices").mockResolvedValue([
+      {
+        model: longModel,
+        displayName: longDisplayName,
+        providerId: "anthropic",
+        input: 3,
+        output: 15,
+        reasoning: 15,
+        cacheRead: 0.3,
+        cacheWrite: 3.75,
+      },
+      {
+        model: "short-model",
+        displayName: "",
+        providerId: "openai",
+        input: 1,
+        output: 2,
+        reasoning: 2,
+        cacheRead: 0.5,
+        cacheWrite: 1,
+      },
+    ]);
+
+    renderGateway();
+
+    const longIdCell = await screen.findByText(`anthropic/${longModel}`);
+    expect(longIdCell.getAttribute("title")).toBe(`anthropic/${longModel}`);
+    expect(longIdCell.className).toContain("max-w-[14rem]");
+    expect(longIdCell.className).toContain("truncate");
+
+    const longNameCell = screen.getByText(longDisplayName);
+    expect(longNameCell.getAttribute("title")).toBe(longDisplayName);
+    expect(longNameCell.className).toContain("max-w-[11rem]");
+    expect(longNameCell.className).toContain("truncate");
+
+    const emptyNameCell = screen.getByText("—");
+    expect(emptyNameCell.getAttribute("title")).toBeNull();
+    expect(emptyNameCell.className).toContain("max-w-[11rem]");
+    expect(emptyNameCell.className).toContain("truncate");
+  });
 });
