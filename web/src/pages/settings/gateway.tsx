@@ -1,8 +1,10 @@
 import {
   Badge,
   Button,
+  confirmDialog,
   Field,
   Input,
+  ListSkeleton,
   Modal,
   PageCard,
   PageRow,
@@ -20,6 +22,7 @@ import {
   TablePagination,
   toast,
 } from "@octarq/plugin-sdk";
+import { Loader2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { LLMProviderDTO, LLMProviderInput, ModelPriceDTO } from "../../api/types";
@@ -39,6 +42,7 @@ export function GatewaySettings() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [testingId, setTestingId] = useState<number | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [modelsBusy, setModelsBusy] = useState(false);
   const [modelsFailed, setModelsFailed] = useState(false);
@@ -127,6 +131,35 @@ export function GatewaySettings() {
     }
   };
 
+  const testProvider = async (provider: LLMProviderDTO) => {
+    setTestingId(provider.id);
+    try {
+      const r = await api.testLLMProvider(provider.id);
+      toast(t("gateway.testOk", "The provider answered with {{model}}.").replace("{{model}}", r.model));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("gateway.testFailed", "The test call failed."));
+    } finally {
+      setTestingId((prev) => (prev === provider.id ? null : prev));
+    }
+  };
+
+  const deleteProvider = async (provider: LLMProviderDTO) => {
+    const ok = await confirmDialog({
+      title: t("gateway.confirmDeleteTitle", "Delete provider"),
+      message: t("gateway.confirmDeleteMessage", "Delete provider \"{{name}}\"? Requests that use this provider will fail.", { name: provider.name }),
+      confirmLabel: t("gateway.actionDelete", "Delete"),
+      cancelLabel: t("gateway.cancel", "Cancel"),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteLLMProvider(provider.id);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("gateway.deleteFailed", "The delete failed."));
+    }
+  };
+
   const priceProviders = useMemo(() => {
     const seen = new Set<string>();
     for (const row of prices) if (row.providerId) seen.add(row.providerId);
@@ -161,11 +194,13 @@ export function GatewaySettings() {
           </Button>
         }
       >
-        {loaded && providers.length === 0 ? (
+        {!loaded ? (
+          <ListSkeleton rows={3} ariaLabel={t("gateway.loadingProviders", "Loading providers…")} />
+        ) : providers.length === 0 ? (
           <PageCard>
             <p className="text-sm text-muted-foreground">{t("gateway.noProviders", "No provider yet. Add one to start.")}</p>
           </PageCard>
-        ) : providers.length > 0 ? (
+        ) : (
           <PageRows>
             {providers.map((p, idx) => (
               <Fragment key={p.id}>
@@ -188,14 +223,17 @@ export function GatewaySettings() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() =>
-                          void api
-                            .testLLMProvider(p.id)
-                            .then((r) => toast(t("gateway.testOk", "The provider answered with {{model}}.").replace("{{model}}", r.model)))
-                            .catch((err) => toast.error(err instanceof Error ? err.message : t("gateway.testFailed", "The test call failed.")))
-                        }
+                        disabled={testingId === p.id}
+                        onClick={() => void testProvider(p)}
                       >
-                        {t("gateway.actionTest", "Test")}
+                        {testingId === p.id ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            {t("gateway.actionTesting", "Testing…")}
+                          </>
+                        ) : (
+                          t("gateway.actionTest", "Test")
+                        )}
                       </Button>
                       <Button
                         size="sm"
@@ -217,12 +255,7 @@ export function GatewaySettings() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => {
-                          void api
-                            .deleteLLMProvider(p.id)
-                            .then(load)
-                            .catch((err) => toast.error(err instanceof Error ? err.message : t("gateway.deleteFailed", "The delete failed.")));
-                        }}
+                        onClick={() => void deleteProvider(p)}
                       >
                         {t("gateway.actionDelete", "Delete")}
                       </Button>
@@ -232,18 +265,20 @@ export function GatewaySettings() {
               </Fragment>
             ))}
           </PageRows>
-        ) : null}
+        )}
       </PageSection>
 
       <PageSection
         title={t("gateway.pricesTitle", "Model prices")}
         description={t("gateway.pricesDesc", "Prices come from the models.dev dataset. The gateway refreshes them every 24 hours.")}
       >
-        {loaded && prices.length === 0 ? (
+        {!loaded ? (
+          <ListSkeleton rows={4} ariaLabel={t("gateway.loadingPrices", "Loading model prices…")} />
+        ) : prices.length === 0 ? (
           <PageCard>
             <p className="text-sm text-muted-foreground">{t("gateway.noPrices", "The pricing dataset lists no billable model.")}</p>
           </PageCard>
-        ) : prices.length > 0 ? (
+        ) : (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <Input
@@ -325,7 +360,7 @@ export function GatewaySettings() {
               config={{ hideOnSinglePage: true }}
             />
           </>
-        ) : null}
+        )}
       </PageSection>
 
       <PageSection

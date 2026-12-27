@@ -37,6 +37,8 @@ export const UNTRANSLATED_ALLOWLIST = new Set<string>([
   "personal.mcpTabClaudeCode",
   "personal.mcpTabHttp",
   "personal.mcpPlaceholderToken",
+  "personal.mcpHeaderCursor",
+  "personal.mcpHeaderClaudeDesktop",
   "copilot.shortcutKey",
 
   "data.no",
