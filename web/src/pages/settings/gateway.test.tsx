@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import * as ui from "@octarq/plugin-sdk";
 import { api } from "../../api";
 import { GatewaySettings } from "./gateway";
@@ -235,7 +235,7 @@ describe("GatewaySettings", () => {
     });
   });
 
-  it("truncates long model IDs and display names with title tooltips", async () => {
+  it("shows title tooltips, all price columns, and formatted prices for long model labels", async () => {
     const longModel = "very-long-model-identifier-for-desktop-viewport-fitting";
     const longDisplayName = "Very Long Model Display Name For Viewport Fitting";
     vi.spyOn(api, "modelPrices").mockResolvedValue([
@@ -265,17 +265,48 @@ describe("GatewaySettings", () => {
 
     const longIdCell = await screen.findByText(`anthropic/${longModel}`);
     expect(longIdCell.getAttribute("title")).toBe(`anthropic/${longModel}`);
-    expect(longIdCell.className).toContain("max-w-[14rem]");
-    expect(longIdCell.className).toContain("truncate");
+
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Model",
+      "Name",
+      "Input",
+      "Cache read",
+      "Cache write",
+      "Output",
+      "Reasoning",
+    ]);
 
     const longNameCell = screen.getByText(longDisplayName);
     expect(longNameCell.getAttribute("title")).toBe(longDisplayName);
-    expect(longNameCell.className).toContain("max-w-[11rem]");
-    expect(longNameCell.className).toContain("truncate");
+
+    const shortIdCell = screen.getByText("openai/short-model");
+    expect(shortIdCell.getAttribute("title")).toBe("openai/short-model");
 
     const emptyNameCell = screen.getByText("—");
     expect(emptyNameCell.getAttribute("title")).toBeNull();
-    expect(emptyNameCell.className).toContain("max-w-[11rem]");
-    expect(emptyNameCell.className).toContain("truncate");
+
+    const longRow = longIdCell.closest("tr");
+    expect(longRow).not.toBeNull();
+    expect(within(longRow!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      `anthropic/${longModel}`,
+      longDisplayName,
+      "3",
+      "0.3",
+      "3.75",
+      "15",
+      "15",
+    ]);
+
+    const shortRow = shortIdCell.closest("tr");
+    expect(shortRow).not.toBeNull();
+    expect(within(shortRow!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "openai/short-model",
+      "—",
+      "1",
+      "0.5",
+      "1",
+      "2",
+      "2",
+    ]);
   });
 });
