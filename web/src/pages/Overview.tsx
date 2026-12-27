@@ -13,6 +13,7 @@ function OverviewChecklistSection({
   dismiss,
   twoFAEnabled,
   tokenCount,
+  llmConfigured,
   nav,
   t,
 }: {
@@ -20,6 +21,7 @@ function OverviewChecklistSection({
   dismiss: () => void;
   twoFAEnabled: boolean | null;
   tokenCount: number | null;
+  llmConfigured: boolean | null;
   nav: (path: string) => void;
   t: (key: string) => string;
 }) {
@@ -48,6 +50,17 @@ function OverviewChecklistSection({
             description: t("overview.stepMcpDesc"),
             completed: tokenCount > 0,
             path: "/settings/tokens",
+          },
+        ]),
+    ...(llmConfigured === null
+      ? []
+      : [
+          {
+            id: "gateway",
+            title: t("overview.stepGatewayTitle"),
+            description: t("overview.stepGatewayDesc"),
+            completed: llmConfigured === true,
+            path: "/settings/gateway",
           },
         ]),
   ];
@@ -114,6 +127,7 @@ export default function OverviewPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [twoFAEnabled, setTwoFAEnabled] = useState<boolean | null>(null);
   const [tokenCount, setTokenCount] = useState<number | null>(null);
+  const [llmConfigured, setLlmConfigured] = useState<boolean | null>(null);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem("dismiss_onboarding") === "true");
   const nav = useNavigate();
   const { t } = useTranslation();
@@ -129,6 +143,11 @@ export default function OverviewPage() {
     loadOverview();
     api.twoFAStatus().then(r => setTwoFAEnabled(r.enabled)).catch(() => {});
     api.tokens().then(toks => setTokenCount(toks.length)).catch(() => {});
+    api.aiAssistStatus().then((r) => {
+      if (r && typeof r.configured === "boolean") {
+        setLlmConfigured(r.configured);
+      }
+    }).catch(() => {});
     api.getUserSettings().then(s => {
       if (s?.onboarding_dismissed === "true") {
         setDismissed(true);
@@ -189,6 +208,7 @@ export default function OverviewPage() {
           dismiss={dismiss}
           twoFAEnabled={twoFAEnabled}
           tokenCount={tokenCount}
+          llmConfigured={llmConfigured}
           nav={nav}
           t={t}
         />

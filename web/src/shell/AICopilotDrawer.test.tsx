@@ -5,7 +5,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import * as ui from "@octarq/plugin-sdk";
 import { I18nProvider } from "../i18n";
-import { ApprovalCard } from "../components/a2ui";
+import { ApprovalCard, ToolCallPill } from "../components/a2ui";
 import {
   AICopilotButton,
   AICopilotDrawer,
@@ -39,6 +39,7 @@ describe("AICopilotButton", () => {
 
     const btn = screen.getByTestId("ai-copilot-trigger-btn");
     expect(btn).not.toBeNull();
+    expect(btn.className).toContain("whitespace-nowrap");
     expect(btn.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByText("⌘J")).not.toBeNull();
 
@@ -645,5 +646,75 @@ describe("ApprovalCard", () => {
         "The server failed to process this approval. Try again.",
       );
     });
+  });
+
+  it("surfaces dedicated 402 Elite-license error messages without resolving", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 402,
+        json: async () => ({}),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 402,
+        json: async () => ({ detail: "Upgrade workspace to Elite." }),
+      });
+    global.fetch = mockFetch as unknown as typeof fetch;
+
+    const { rerender } = render(
+      <I18nProvider>
+        <ApprovalCard widget={{ kind: "approval", approvalId: "apr-402-a", tool: "t1" }} />
+      </I18nProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Action approvals require an Elite license.",
+      );
+    });
+    expect(screen.getByRole("button", { name: "Approve" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Reject" })).not.toBeNull();
+
+    rerender(
+      <I18nProvider>
+        <ApprovalCard key="two" widget={{ kind: "approval", approvalId: "apr-402-b", tool: "t2" }} />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => {
+      const text = screen.getByRole("alert").textContent ?? "";
+      expect(text).toContain("Action approvals require an Elite license.");
+      expect(text).toContain("Upgrade workspace to Elite.");
+    });
+  });
+});
+
+describe("ToolCallPill", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("renders running, error, and fallback labels via i18n", () => {
+    render(
+      <I18nProvider>
+        <ToolCallPill tool={{ status: "running" }} defaultOpen />
+        <ToolCallPill
+          tool={{ name: "fail_tool", status: "error", args: { id: 1 }, result: { ok: false } }}
+          defaultOpen
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText("tool")).not.toBeNull();
+    expect(screen.getByText("Running")).not.toBeNull();
+    expect(screen.getByText("Waiting for result…")).not.toBeNull();
+    expect(screen.getByText("fail_tool")).not.toBeNull();
+    expect(screen.getByText("Failed")).not.toBeNull();
+    expect(screen.getByText("Arguments")).not.toBeNull();
+    expect(screen.getByText("Result")).not.toBeNull();
   });
 });
