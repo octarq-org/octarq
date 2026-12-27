@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	aguievents "github.com/ag-ui-protocol/ag-ui/sdks/community/go/pkg/core/events"
 	ssewriter "github.com/ag-ui-protocol/ag-ui/sdks/community/go/pkg/encoding/sse"
@@ -46,6 +48,87 @@ type AIChatStreamRequest struct {
 	Context        json.RawMessage `json:"context,omitempty"`
 	ForwardedProps json.RawMessage `json:"forwardedProps,omitempty"`
 	Resume         json.RawMessage `json:"resume,omitempty"`
+}
+
+const (
+	maxPageContextEntries  = 8
+	maxPageContextDescLen  = 128
+	maxPageContextValueLen = 512
+)
+
+type pageContextEntry struct {
+	Description string `json:"description"`
+	Value       string `json:"value"`
+}
+
+func parsePageContext(raw json.RawMessage) ([]pageContextEntry, string) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return nil, ""
+	}
+	var entries []pageContextEntry
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&entries); err != nil {
+		return nil, "Invalid context payload; expected an array of description/value objects."
+	}
+	if dec.More() {
+		return nil, "Invalid context payload; expected an array of description/value objects."
+	}
+	if len(entries) > maxPageContextEntries {
+		return nil, "Context may contain at most 8 entries."
+	}
+	for _, e := range entries {
+		if utf8.RuneCountInString(e.Description) > maxPageContextDescLen {
+			return nil, "Context description must be at most 128 characters."
+		}
+		if utf8.RuneCountInString(e.Value) > maxPageContextValueLen {
+			return nil, "Context value must be at most 512 characters."
+		}
+	}
+	return entries, ""
+}
+
+func formatPageContext(entries []pageContextEntry) string {
+	if len(entries) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, e := range entries {
+		desc := strings.TrimSpace(e.Description)
+		val := strings.TrimSpace(e.Value)
+		if desc == "" && val == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		if desc != "" && val != "" {
+			b.WriteString(desc)
+			b.WriteString(": ")
+			b.WriteString(val)
+		} else if desc != "" {
+			b.WriteString(desc)
+		} else {
+			b.WriteString(val)
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return harness.FenceUntrustedEvent("page_context", b.String())
+}
+
+func findPendingApprovalStep(turn *harness.Turn) (string, string, bool) {
+	if turn == nil {
+		return "", "", false
+	}
+	for i := len(turn.Steps) - 1; i >= 0; i-- {
+		if errors.Is(turn.Steps[i].Err, harness.ErrApprovalRequired) {
+			return turn.Steps[i].ToolName, turn.Steps[i].ArgsJSON, true
+		}
+	}
+	return "", "", false
 }
 
 func emptyJSON(raw json.RawMessage) bool {
@@ -130,8 +213,9 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, http.StatusBadRequest, "", "Run state is not supported.")
 		return
 	}
-	if !emptyJSON(req.Context) {
-		writeErr(w, r, http.StatusBadRequest, "", "Context entries are not supported.")
+	pageContext, ctxErrMsg := parsePageContext(req.Context)
+	if ctxErrMsg != "" {
+		writeErr(w, r, http.StatusBadRequest, "", ctxErrMsg)
 		return
 	}
 	if !emptyJSON(req.ForwardedProps) {
@@ -178,12 +262,24 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ledger := h.spend()
-	billingAccount := req.AccountID
+	billingAccount := strings.TrimSpace(req.AccountID)
 	if billingAccount != "" {
 		if !h.callerHoldsRole(r, auth.RoleAdmin) {
 			writeErr(w, r, http.StatusForbidden, "", "Workspace permission denied; higher workspace role required")
 			return
 		}
+	} else {
+		defaultID, err := ledger.DefaultAccount(r.Context(), orgID)
+		if err != nil {
+			if !errors.Is(err, plugin.ErrSpendUnavailable) {
+				writeBillingRefusal(w, r, err)
+				return
+			}
+		} else {
+			billingAccount = strings.TrimSpace(defaultID)
+		}
+	}
+	if billingAccount != "" {
 		if err := ledger.AuthorizeTurn(r.Context(), orgID, billingAccount, model); err != nil {
 			writeBillingRefusal(w, r, err)
 			return
@@ -207,19 +303,14 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 	}
 	spec = spec.WithMaxSteps(maxSteps)
 
-	var executor harness.ToolExecutor
-	var guard harness.Guard
-	if h.endpointSource != nil {
-		executor = harness.NewRegistryExecutor(h.endpointSource)
-		guard = newReadOnlyGuard(h.endpointSource)
-	} else {
-		executor = harness.NewRegistryExecutor(nil)
-		guard = newReadOnlyGuard(nil)
-	}
-	guard = harness.ComposeGuards(guard, harness.NewSpecGuard(spec))
-
-	catalog := harness.BuildCatalog(h.endpointSource, composeToolFilter(readOnlyTool, spec))
+	proposer, hasApproval := plugin.LookupServiceAs[plugin.ApprovalProposer](h.LookupService, plugin.ServiceApprovalProposer)
+	allowApproval := hasApproval && proposer != nil && h.endpointSource != nil
+	executor := harness.NewRegistryExecutor(h.endpointSource)
+	guard, catalog := buildStreamGuardAndCatalog(h.endpointSource, spec, allowApproval)
 	systemPrompt := catalog.SystemPrompt(spec)
+	if fenced := formatPageContext(pageContext); fenced != "" {
+		systemPrompt = systemPrompt + "\n\n" + fenced
+	}
 
 	tracer := harness.NewRecordingTracer()
 	adapter := &harness.CompleterAdapter{Provider: p}
@@ -287,6 +378,43 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 
 	if stream.Err() != nil {
 		return
+	}
+
+	if errors.Is(runErr, harness.ErrApprovalRequired) && allowApproval {
+		pendingTool, pendingArgs, found := findPendingApprovalStep(turn)
+		if !found {
+			runErr = errors.New("approval required but pending tool call was not recorded")
+		} else {
+			ticket, proposeErr := proposer.ProposeApproval(r.Context(), plugin.ApprovalProposal{
+				OrgID:    orgID,
+				ThreadID: threadID,
+				Tool:     pendingTool,
+				ArgsJSON: pendingArgs,
+				Channel:  "web",
+			})
+			if proposeErr != nil {
+				runErr = proposeErr
+			} else if ticket == nil {
+				runErr = errors.New("approval proposer returned no ticket")
+			} else {
+				status := ticket.Status
+				if status == "" {
+					status = "pending"
+				}
+				toolName := ticket.Tool
+				if toolName == "" {
+					toolName = pendingTool
+				}
+				stream.EmitApproval(toolName, pendingArgs, ticket.ID, status)
+				if !stream.WroteText() {
+					stream.Say(fmt.Sprintf("Approval required to run %s.", toolName))
+				}
+				runErr = nil
+			}
+		}
+		if stream.Err() != nil {
+			return
+		}
 	}
 
 	if billingAccount != "" {
