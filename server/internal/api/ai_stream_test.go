@@ -680,9 +680,17 @@ func TestAIChatStream_PageContext(t *testing.T) {
 }
 
 type fakeApprovalProposer struct {
+	available *bool
 	ticket    *plugin.ApprovalTicket
 	err       error
 	proposals []plugin.ApprovalProposal
+}
+
+func (f *fakeApprovalProposer) ApprovalAvailable(context.Context) bool {
+	if f.available != nil {
+		return *f.available
+	}
+	return true
 }
 
 func (f *fakeApprovalProposer) ProposeApproval(_ context.Context, req plugin.ApprovalProposal) (*plugin.ApprovalTicket, error) {

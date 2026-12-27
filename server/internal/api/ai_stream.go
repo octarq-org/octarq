@@ -304,7 +304,7 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 	spec = spec.WithMaxSteps(maxSteps)
 
 	proposer, hasApproval := plugin.LookupServiceAs[plugin.ApprovalProposer](h.LookupService, plugin.ServiceApprovalProposer)
-	allowApproval := hasApproval && proposer != nil && h.endpointSource != nil
+	allowApproval := hasApproval && proposer != nil && proposer.ApprovalAvailable(r.Context()) && h.endpointSource != nil
 	executor := harness.NewRegistryExecutor(h.endpointSource)
 	guard, catalog := buildStreamGuardAndCatalog(h.endpointSource, spec, allowApproval)
 	systemPrompt := catalog.SystemPrompt(spec)

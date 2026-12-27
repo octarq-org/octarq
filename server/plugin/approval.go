@@ -25,5 +25,6 @@ type ApprovalTicket struct {
 }
 
 type ApprovalProposer interface {
+	ApprovalAvailable(ctx context.Context) bool
 	ProposeApproval(ctx context.Context, req ApprovalProposal) (*ApprovalTicket, error)
 }

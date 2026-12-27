@@ -154,7 +154,7 @@ function RouterBridge({ bridgeRef }: { bridgeRef: React.MutableRefObject<RouterB
 }
 
 function isSafeLink(href: string): boolean {
-  if (href.startsWith("/") && !href.startsWith("//")) return true;
+  if (href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/\\")) return true;
   return href.startsWith("https://") || href.startsWith("http://");
 }
 

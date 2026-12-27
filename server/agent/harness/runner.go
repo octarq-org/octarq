@@ -360,7 +360,7 @@ func (r *defaultRunner) executeSteps(ctx context.Context, s *Session, t *Turn, s
 				Status:    guardStatus,
 				ErrorCode: traceErrorCode(guardErr),
 			})
-			if obs != nil {
+			if obs != nil && !errors.Is(guardErr, ErrApprovalRequired) {
 				obs.OnToolStart(step, tc.Name, string(tc.ArgsJSON))
 				obs.OnToolEnd(step, tc.Name, "", guardErr)
 			}
