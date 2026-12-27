@@ -105,7 +105,7 @@ export function TopBar({
                     aria-current={isLast ? "page" : undefined}
                     className={cn(
                       "truncate",
-                      isLast ? "font-medium text-foreground sm:shrink-0" : "text-muted-foreground",
+                      isLast ? "font-medium text-foreground md:shrink-0" : "text-muted-foreground",
                     )}
                   >
                     {crumb.label}
