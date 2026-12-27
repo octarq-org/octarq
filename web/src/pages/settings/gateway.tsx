@@ -331,8 +331,16 @@ export function GatewaySettings() {
                   <TBody>
                     {visiblePrices.map((row) => (
                       <TR key={priceRowKey(row)}>
-                        <TD className="whitespace-nowrap font-mono text-xs text-foreground">{modelId(row)}</TD>
-                        <TD className="hidden max-w-[16rem] truncate text-xs text-muted-foreground sm:table-cell">
+                        <TD
+                          className="max-w-[14rem] truncate font-mono text-xs text-foreground"
+                          title={modelId(row)}
+                        >
+                          {modelId(row)}
+                        </TD>
+                        <TD
+                          className="hidden max-w-[11rem] truncate text-xs text-muted-foreground sm:table-cell"
+                          title={row.displayName || undefined}
+                        >
                           {row.displayName || "—"}
                         </TD>
                         <TD className="whitespace-nowrap text-right font-mono text-xs tabular-nums">{formatPrice(row.input)}</TD>
