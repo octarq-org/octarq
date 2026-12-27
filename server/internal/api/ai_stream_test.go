@@ -458,6 +458,10 @@ func (f *fakeSpendLedger) ResolveVirtualKey(context.Context, string) (*plugin.Sp
 	return nil, plugin.ErrSpendUnavailable
 }
 
+func (f *fakeSpendLedger) DefaultAccount(context.Context, uint) (string, error) {
+	return "", nil
+}
+
 func TestAIChatStream_SpendBillingAndRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		err        error

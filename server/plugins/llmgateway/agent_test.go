@@ -661,6 +661,10 @@ func (m *mockGatewaySpendLedger) ResolveVirtualKey(_ context.Context, rawToken s
 	return acct, nil
 }
 
+func (m *mockGatewaySpendLedger) DefaultAccount(context.Context, uint) (string, error) {
+	return "", nil
+}
+
 func TestVirtualKeyGatewayAuthAndSpend(t *testing.T) {
 	f := newHTTPFixture(t, 0, 0, "")
 	id := createProvider(t, f, ProviderInput{
