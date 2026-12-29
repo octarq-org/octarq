@@ -1,8 +1,141 @@
 import { forwardRef, type ReactNode } from "react";
 import { cn } from "./cn";
-import { useTranslation } from "../i18n";
+import { useTranslation, type TFunc } from "../i18n";
 import { TableError, errorStatus } from "./primitives/table-error";
 import { LockedFeature } from "./locked";
+
+export type RouteGateState = "unlicensed" | "denied" | "unavailable" | "disabled";
+
+export const ROUTE_GATE_TEST_ID: Record<RouteGateState, string> = {
+  unlicensed: "octarq-gate-unlicensed",
+  denied: "octarq-gate-denied",
+  unavailable: "octarq-gate-unavailable",
+  disabled: "octarq-gate-disabled",
+};
+
+export interface RouteGateCardProps {
+  state: RouteGateState;
+  feature?: string;
+  pluginName?: string;
+  description?: string;
+  perks?: string[];
+  icon?: ReactNode;
+  tier?: "pro" | "elite";
+  pricingHref?: string;
+  canEnablePlugin?: boolean;
+  backHref?: string;
+  backLabel?: string;
+  titleOverride?: string;
+  bodyOverride?: string;
+  className?: string;
+}
+
+export const RouteGateCard = forwardRef<HTMLDivElement, RouteGateCardProps>(function RouteGateCard(
+  {
+    state,
+    feature,
+    pluginName,
+    description,
+    perks,
+    icon,
+    tier = "pro",
+    pricingHref,
+    canEnablePlugin,
+    backHref,
+    backLabel,
+    titleOverride,
+    bodyOverride,
+    className,
+  },
+  ref,
+) {
+  const { t } = useTranslation();
+
+  if (state === "unlicensed") {
+    return (
+      <LockedFeature
+        ref={ref}
+        status={402}
+        tier={tier}
+        feature={feature ?? pluginName ?? ""}
+        description={description}
+        perks={perks}
+        icon={icon}
+        pricingHref={pricingHref}
+        className={className}
+      />
+    );
+  }
+
+  const title = titleOverride ?? gateTitle(t, state);
+  const body = bodyOverride ?? gateBody(t, state, Boolean(canEnablePlugin));
+  const action = gateAction(t, state, canEnablePlugin, backHref, backLabel);
+
+  return (
+    <div
+      ref={ref}
+      data-testid={ROUTE_GATE_TEST_ID[state]}
+      className={cn(
+        "mx-auto mt-10 flex max-w-xl flex-col items-center gap-3 rounded-lg border border-border bg-card px-6 py-14 text-center",
+        className,
+      )}
+    >
+      <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-border bg-well text-muted-foreground [&_svg]:h-5 [&_svg]:w-5">
+        {icon ?? <GateGlyph state={state} />}
+      </div>
+      <h1 className="font-display text-[17px] font-semibold leading-tight tracking-[-0.01em] text-foreground">
+        {title}
+      </h1>
+      <p className="max-w-sm text-[13px] leading-relaxed text-muted-foreground">{body}</p>
+      {pluginName && (
+        <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+          {t("uiCommon.pluginId")}: <span className="text-foreground">{pluginName}</span>
+        </p>
+      )}
+      {action && (
+        <div className="mt-2">
+          <a
+            href={action.href}
+            className="inline-flex h-9 items-center justify-center rounded-[var(--radius)] border border-border bg-well px-4 text-[13px] font-medium text-foreground transition-colors hover:bg-surface-hover"
+          >
+            {action.label}
+          </a>
+        </div>
+      )}
+    </div>
+  );
+});
+RouteGateCard.displayName = "RouteGateCard";
+
+function gateTitle(t: TFunc, state: Exclude<RouteGateState, "unlicensed">): string {
+  if (state === "denied") return t("uiCommon.accessDeniedTitle");
+  if (state === "disabled") return t("uiCommon.pluginDisabledTitle");
+  return t("uiCommon.routeUnavailableTitle");
+}
+
+function gateBody(t: TFunc, state: Exclude<RouteGateState, "unlicensed">, canEnablePlugin: boolean): string {
+  if (state === "denied") return t("uiCommon.accessDeniedBody");
+  if (state === "disabled") {
+    return canEnablePlugin ? t("uiCommon.pluginDisabledAdminBody") : t("uiCommon.pluginDisabledBody");
+  }
+  return t("uiCommon.routeUnavailableBody");
+}
+
+function gateAction(
+  t: TFunc,
+  state: Exclude<RouteGateState, "unlicensed">,
+  canEnablePlugin: boolean | undefined,
+  backHref: string | undefined,
+  backLabel: string | undefined,
+): { href: string; label: string } | null {
+  if (state === "denied") {
+    return { href: backHref ?? "/settings/members", label: backLabel ?? t("uiCommon.accessDeniedLink") };
+  }
+  if (state === "disabled" && canEnablePlugin) {
+    return { href: "/settings/plugins", label: t("uiCommon.pluginDisabledAdminLink") };
+  }
+  return null;
+}
 
 export interface AccessDeniedProps {
   title?: string;
@@ -11,33 +144,29 @@ export interface AccessDeniedProps {
   className?: string;
 }
 
-export const AccessDenied = forwardRef<HTMLDivElement, AccessDeniedProps>(
-  ({ title, body, icon, className }, ref) => {
-    const { t } = useTranslation();
-
-    return (
-      <div
-        ref={ref}
-        className={cn("mx-auto mt-8 max-w-md rounded-lg border border-border bg-card p-10 text-center", className)}
-      >
-        {icon ?? <ShieldGlyph className="mx-auto mb-4 h-8 w-8 text-danger-fg" />}
-        <h3 className="mb-1.5 font-display text-[1.125rem] font-semibold tracking-[-0.01em]">{title ?? t("uiCommon.accessDeniedTitle")}</h3>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">{body ?? t("uiCommon.accessDeniedBody")}</p>
-      </div>
-    );
-  },
-);
+export const AccessDenied = forwardRef<HTMLDivElement, AccessDeniedProps>(({ title, body, icon, className }, ref) => (
+  <RouteGateCard
+    ref={ref}
+    state="denied"
+    titleOverride={title}
+    bodyOverride={body}
+    icon={icon}
+    className={className}
+  />
+));
 AccessDenied.displayName = "AccessDenied";
 
 export interface LoadFailureProps {
   error?: unknown;
   status?: number;
+  state?: RouteGateState;
   feature: string;
   description?: string;
   perks?: string[];
   icon?: ReactNode;
   tier?: "pro" | "elite";
   pricingHref?: string;
+  canEnablePlugin?: boolean;
   header?: ReactNode;
   onRetry?: () => void;
   errorText?: ReactNode;
@@ -59,15 +188,33 @@ function errorDetail(error: unknown): string | undefined {
   return undefined;
 }
 
+function gateStateFor(status: number, state?: RouteGateState): RouteGateState | null {
+  if (status === 402) return "unlicensed";
+  if (status === 403) return "denied";
+  if (status === 404) return state === "disabled" ? "disabled" : "unavailable";
+  return null;
+}
+
+function statusCopy(t: TFunc, status: number): string | undefined {
+  if (status === 401) return t("uiCommon.errStatus401");
+  if (status === 403) return t("uiCommon.errStatus403");
+  if (status === 404) return t("uiCommon.errStatus404");
+  if (status === 429) return t("uiCommon.errStatus429");
+  if (status >= 500) return t("uiCommon.errStatus500");
+  return undefined;
+}
+
 export function LoadFailure({
   error,
   status,
+  state,
   feature,
   description,
   perks,
   icon,
   tier = "pro",
   pricingHref,
+  canEnablePlugin,
   header,
   onRetry,
   errorText,
@@ -75,38 +222,63 @@ export function LoadFailure({
   deniedBody,
   className,
 }: LoadFailureProps) {
+  const { t } = useTranslation();
   const resolved = status ?? errorStatus(error);
+  const gate = gateStateFor(resolved, state);
 
-  if (resolved === 402 || resolved === 404) {
+  if (gate === "unlicensed") {
     return (
-      <LockedFeature
-        status={resolved}
-        tier={tier}
+      <RouteGateCard
+        state="unlicensed"
         feature={feature}
         description={description}
         perks={perks}
         icon={icon}
+        tier={tier}
         pricingHref={pricingHref}
         className={className}
       />
     );
   }
 
+  if (gate) {
+    return (
+      <>
+        {header}
+        <RouteGateCard
+          state={gate}
+          feature={feature}
+          description={description}
+          perks={perks}
+          icon={icon}
+          tier={tier}
+          pricingHref={pricingHref}
+          canEnablePlugin={canEnablePlugin}
+          titleOverride={gate === "denied" ? deniedTitle : undefined}
+          bodyOverride={gate === "denied" ? deniedBody : undefined}
+          className={className}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       {header}
-      {resolved === 403 ? (
-        <AccessDenied title={deniedTitle} body={deniedBody} className={className} />
-      ) : (
-        <TableError
-          error={error}
-          errorText={errorText ?? errorDetail(error) ?? (resolved ? `HTTP ${resolved}` : undefined)}
-          onRetry={onRetry}
-          className={className}
-        />
-      )}
+      <TableError
+        error={error}
+        errorText={errorText ?? errorDetail(error) ?? statusCopy(t, resolved)}
+        onRetry={onRetry}
+        className={className}
+      />
     </>
   );
+}
+
+function GateGlyph({ state }: { state: Exclude<RouteGateState, "unlicensed"> }) {
+  if (state === "denied") return <ShieldGlyph className="h-5 w-5" />;
+  if (state === "disabled") return <PowerGlyph className="h-5 w-5" />;
+  return <PackageGlyph className="h-5 w-5" />;
 }
 
 function ShieldGlyph({ className }: { className?: string }) {
@@ -124,6 +296,43 @@ function ShieldGlyph({ className }: { className?: string }) {
       <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
       <path d="M12 8v4" />
       <path d="M12 16h.01" />
+    </svg>
+  );
+}
+
+function PowerGlyph({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 2v10" />
+      <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+    </svg>
+  );
+}
+
+function PackageGlyph({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+      <path d="m9.5 9.5 5 5" />
+      <path d="m14.5 9.5-5 5" />
     </svg>
   );
 }

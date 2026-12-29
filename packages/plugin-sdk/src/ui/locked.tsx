@@ -18,13 +18,14 @@ export interface LockedFeatureProps {
 
 export const LockedFeature = forwardRef<HTMLDivElement, LockedFeatureProps>(
   ({ status, tier = "pro", feature, description, perks, icon, pricingHref, upgradeHref, onUpgrade, className }, ref) => {
-    const locked = status === 402 || status === 404;
+    const locked = status === 402;
     const label = TIER_LABEL[tier];
     const { t } = useTranslation();
 
     return (
       <div
         ref={ref}
+        data-testid={locked ? "octarq-gate-unlicensed" : "octarq-gate-unavailable"}
         className={cn("mx-auto mt-12 flex max-w-md flex-col items-center gap-5 rounded-lg border border-border-strong bg-card px-6 py-12 text-center", className)}
       >
         <div

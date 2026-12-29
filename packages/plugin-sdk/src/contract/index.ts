@@ -6,7 +6,6 @@ export type {
   PluginMenuItem,
   PluginI18n,
   LazyPage,
-  LockedFallback as LockedFallbackType,
 } from "./types";
 
 export {
