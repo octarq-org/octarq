@@ -85,6 +85,21 @@ Workspace SPA routes mount under `/admin` in the browser (for example `/admin/ov
 - **Exit criteria**: Target doc or directory renders cleanly, or an explicit empty/retry/index recovery view appears.
 - **Evidence**: `cd web && pnpm test -- src/plugins/core/help/` + `cd web && pnpm exec playwright test tests/help-drawer.spec.ts tests/help.spec.ts` + rendered screenshot of help drawer.
 
+### 6. Upgrade from v0.8.0 to the Current Release (same data directory)
+
+- **Who**: Workspace Owner or operator running the self-hosted binary.
+- **Path**:
+  1. Stop the `v0.8.0` binary.
+  2. Start the current release with the same `OCTARQ_DB_DSN` and `OCTARQ_STORAGE_DIR`.
+  3. Startup writes `backups/octarq-premigrate-<UTC>.db` next to the storage directory, runs the migrations, and keeps existing workspaces and short links.
+- **Entry criteria**: A stopped `v0.8.0` install and the current release binary pointed at the same `OCTARQ_DB_DSN` and `OCTARQ_STORAGE_DIR`.
+- **Success state**: The current release starts, logs `pre-migration backup written`, prints EN `"schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back."`, and a short link created before the upgrade returns the same page.
+- **Failure state**: Starting the previous release on the upgraded database prints no refusal and rewrites the database. The only copy the user sees at upgrade time is the EN `"schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back."` line.
+- **Exit criteria**: After the upgrade the pre-upgrade short link returns the same page; after restoring the backup and starting `v0.8.0`, that short link returns the same page again.
+- **Rollback**: Stop the current release, copy `backups/octarq-premigrate-<UTC>.db` over `octarq.db`, then start `v0.8.0`.
+- **Coverage**: Core migrations and plugin-registry migrations only. Ontology DDL runs after the schema-version record and stays outside the pre-migration backup and the version check.
+- **Evidence**: `bash scripts/verify-upgrade.sh` + log excerpt with `pre-migration backup written` and the warning line + `curl` output before upgrade, after upgrade, and after rollback + `sha256` of `octarq.db` before and after the restore.
+
 ## Shared Route Missing-State Anchor (D-02)
 
 All gated, unauthorized, disabled, and uninstalled plugin routes must resolve through one shared `@octarq/plugin-sdk` component contract without raw HTTP status codes in user-visible text. See [packages/plugin-sdk/SPEC.md](packages/plugin-sdk/SPEC.md) and `octarq-org/octarq-pro#903`.
