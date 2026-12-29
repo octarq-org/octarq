@@ -173,14 +173,14 @@ func TestBackupBeforeMigrationFailsWhenTheDirectoryIsAFile(t *testing.T) {
 		t.Fatalf("write the blocking file: %v", err)
 	}
 	a := &App{cfg: &config.Config{StorageDir: filepath.Join(file, "data")}}
-	if err := a.backupBeforeMigration(); err == nil {
+	if _, err := a.backupBeforeMigration(); err == nil {
 		t.Fatal("backupBeforeMigration must fail when the backup directory cannot be created")
 	}
 }
 
 func TestBackupBeforeMigrationFailsWhenTheDriverIsUnknown(t *testing.T) {
 	a := &App{cfg: &config.Config{StorageDir: filepath.Join(t.TempDir(), "data"), DBDriver: "unknown"}}
-	if err := a.backupBeforeMigration(); err == nil {
+	if _, err := a.backupBeforeMigration(); err == nil {
 		t.Fatal("backupBeforeMigration must fail for an unsupported driver")
 	}
 }
