@@ -23,6 +23,7 @@ Run these and make sure they pass — don't claim a change works on inspection a
 - In `server/`: `go test ./... -race`
 - In `server/`: `gofmt -w .`
 - In `web/`: `pnpm typecheck` and `pnpm test`
+- From root: `node scripts/acceptance-guard.mjs` — `PRODUCT.md` five-line pass criteria and the PR evidence gate (`docs/ACCEPTANCE-GUARD.md`)
 
 ## Change Workflow (worktree + pr-ship)
 

@@ -7,6 +7,7 @@
   "scripts": {
     "changeset": "changeset",
     "check:changesets": "node scripts/check-changesets.mjs",
+    "check:acceptance": "node scripts/acceptance-guard.mjs",
     "version-packages": "changeset version",
     "release": "changeset publish"
   },
