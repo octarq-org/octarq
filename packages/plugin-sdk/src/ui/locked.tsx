@@ -18,45 +18,36 @@ export interface LockedFeatureProps {
 
 export const LockedFeature = forwardRef<HTMLDivElement, LockedFeatureProps>(
   ({ status, tier = "pro", feature, description, perks, icon, pricingHref, upgradeHref, onUpgrade, className }, ref) => {
-    const locked = status === 402;
+    if (status !== 402) {
+      throw new Error(
+        `LockedFeature renders the unlicensed route gate and requires status 402; received ${status}. Use RouteGateCard for other gate states.`,
+      );
+    }
     const label = TIER_LABEL[tier];
     const { t } = useTranslation();
 
     return (
       <div
         ref={ref}
-        data-testid={locked ? "octarq-gate-unlicensed" : "octarq-gate-unavailable"}
+        data-testid="octarq-gate-unlicensed"
         className={cn("mx-auto mt-12 flex max-w-md flex-col items-center gap-5 rounded-lg border border-border-strong bg-card px-6 py-12 text-center", className)}
       >
-        <div
-          className={cn(
-            "flex h-14 w-14 items-center justify-center rounded-lg",
-            locked
-              ? "bg-info-bg text-accent-fg ring-1 ring-inset ring-info-border"
-              : "bg-danger-bg text-danger-fg"
-          )}
-        >
+        <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-info-bg text-accent-fg ring-1 ring-inset ring-info-border">
           {icon ?? <DefaultLockIcon />}
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-center gap-2">
             <h2 className="font-display text-[1.375rem] font-semibold tracking-[-0.02em] text-foreground">{feature}</h2>
-            {locked && <ProPill>{label}</ProPill>}
+            <ProPill>{label}</ProPill>
           </div>
           <p className="text-[13px] leading-relaxed text-muted-foreground">
-            {locked ? (
-              <>
-                {t("uiCommon.lockedIntro", { tier: label })}
-                {description ? ` ${description}` : ""}
-              </>
-            ) : (
-              t("uiCommon.notAvailable", { feature })
-            )}
+            {t("uiCommon.lockedIntro", "This is a {{tier}} feature.", { tier: label })}
+            {description ? ` ${description}` : ""}
           </p>
         </div>
 
-        {locked && perks && perks.length > 0 && (
+        {perks && perks.length > 0 && (
           <ul className="w-full space-y-1.5 text-left">
             {perks.map((p) => (
               <li key={p} className="flex items-start gap-2 text-sm text-foreground/65">
@@ -67,32 +58,30 @@ export const LockedFeature = forwardRef<HTMLDivElement, LockedFeatureProps>(
           </ul>
         )}
 
-        {locked && (
-          <div className="flex flex-col items-stretch gap-2 pt-1 sm:flex-row">
-            <Button
-              variant="primary"
-              onClick={onUpgrade ?? (() => {
-                if (upgradeHref) {
-                  window.location.href = upgradeHref;
-                } else {
-                  window.location.href = "/instance/license";
-                }
-              })}
+        <div className="flex flex-col items-stretch gap-2 pt-1 sm:flex-row">
+          <Button
+            variant="primary"
+            onClick={onUpgrade ?? (() => {
+              if (upgradeHref) {
+                window.location.href = upgradeHref;
+              } else {
+                window.location.href = "/instance/license";
+              }
+            })}
+          >
+            {t("uiCommon.upgradeTo", "Upgrade to {{tier}}", { tier: label })}
+          </Button>
+          {pricingHref && (
+            <a
+              href={pricingHref}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-10 items-center justify-center rounded-[var(--radius)] px-4 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
             >
-              {t("uiCommon.upgradeTo", { tier: label })}
-            </Button>
-            {pricingHref && (
-              <a
-                href={pricingHref}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-10 items-center justify-center rounded-[var(--radius)] px-4 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-              >
-                {t("uiCommon.comparePlans")}
-              </a>
-            )}
-          </div>
-        )}
+              {t("uiCommon.comparePlans", "Compare plans")}
+            </a>
+          )}
+        </div>
       </div>
     );
   },

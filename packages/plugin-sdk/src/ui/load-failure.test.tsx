@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { AccessDenied, LoadFailure, RouteGateCard } from "./load-failure";
+import { LockedFeature } from "./locked";
 
 const resources = {
   en: {
@@ -37,6 +38,16 @@ const header = <div data-testid="page-header">Storefront</div>;
 
 function expectNoStatusCodes(container: HTMLElement) {
   expect(container.textContent ?? "").not.toMatch(/\b(401|402|403|404|500)\b/);
+}
+
+function expectSteCopy(container: HTMLElement) {
+  expectNoStatusCodes(container);
+  const text = (container.textContent ?? "").replace(/\s+/g, " ").trim();
+  expect(text).not.toContain("!");
+  for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+    const words = sentence.split(" ").filter(Boolean);
+    expect(words.length, `sentence over 20 words: ${sentence}`).toBeLessThanOrEqual(20);
+  }
 }
 
 describe("LoadFailure", () => {
@@ -76,7 +87,7 @@ describe("LoadFailure", () => {
     expect(screen.getByText("This plugin is disabled in this workspace.")).toBeTruthy();
     expect(screen.getByText("Open Settings → Features")).toBeTruthy();
     expect(screen.queryByTestId("octarq-gate-unavailable")).toBeNull();
-    expectNoStatusCodes(container);
+    expectSteCopy(container);
   });
 
   it("renders access denied for 403, above the page header", () => {
@@ -88,7 +99,27 @@ describe("LoadFailure", () => {
     expect(screen.getByText("Access denied")).toBeTruthy();
     expect(screen.getByText("You don’t have permission to view this page.")).toBeTruthy();
     expect(screen.queryByText(/This is a/i)).toBeNull();
-    expectNoStatusCodes(container);
+    expectSteCopy(container);
+  });
+
+  it("links the denied and disabled actions under the dashboard base path", () => {
+    renderWithI18n(<RouteGateCard state="denied" />);
+    expect(screen.getByRole("link", { name: "Open Settings → Members" }).getAttribute("href")).toBe("/admin/settings/members");
+    cleanup();
+
+    renderWithI18n(<RouteGateCard state="disabled" canEnablePlugin />);
+    expect(screen.getByRole("link", { name: "Open Settings → Features" }).getAttribute("href")).toBe("/admin/settings/plugins");
+  });
+
+  it("keeps an explicit back href verbatim for the instance console", () => {
+    renderWithI18n(<RouteGateCard state="denied" backHref="/admin" backLabel="Back to dashboard" />);
+    expect(screen.getByRole("link", { name: "Back to dashboard" }).getAttribute("href")).toBe("/admin");
+  });
+
+  it("fails closed when LockedFeature is given any status other than 402", () => {
+    expect(() =>
+      renderWithI18n(<LockedFeature status={404} feature="Storefront products" />),
+    ).toThrow(/requires status 402/);
   });
 
   it("renders a retryable failure for any other status and uses the detail", () => {
@@ -159,7 +190,7 @@ describe("RouteGateCard", () => {
       expect(card).toBeTruthy();
       seen.add(card?.getAttribute("data-testid") ?? "");
       titles.add(container.querySelector("h2, h1")?.textContent ?? "");
-      expectNoStatusCodes(container);
+      expectSteCopy(container);
       unmount();
     }
     expect(seen.size).toBe(4);

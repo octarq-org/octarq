@@ -30,6 +30,21 @@ export interface RouteGateCardProps {
   className?: string;
 }
 
+const APP_PREFIXES = ["/admin", "/instance", "/status"];
+
+export function appHref(path: string): string {
+  if (!path.startsWith("/")) return path;
+  if (APP_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return path;
+  const pathname = typeof window === "undefined" ? "/admin" : window.location.pathname;
+  const base =
+    pathname === "/status" || pathname.startsWith("/status/")
+      ? ""
+      : pathname.startsWith("/instance")
+        ? "/instance"
+        : "/admin";
+  return `${base}${path}`;
+}
+
 export const RouteGateCard = forwardRef<HTMLDivElement, RouteGateCardProps>(function RouteGateCard(
   {
     state,
@@ -89,7 +104,7 @@ export const RouteGateCard = forwardRef<HTMLDivElement, RouteGateCardProps>(func
       <p className="max-w-sm text-[13px] leading-relaxed text-muted-foreground">{body}</p>
       {pluginName && (
         <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-          {t("uiCommon.pluginId")}: <span className="text-foreground">{pluginName}</span>
+          {t("uiCommon.pluginId", "Plugin")}: <span className="text-foreground">{pluginName}</span>
         </p>
       )}
       {action && (
@@ -108,17 +123,27 @@ export const RouteGateCard = forwardRef<HTMLDivElement, RouteGateCardProps>(func
 RouteGateCard.displayName = "RouteGateCard";
 
 function gateTitle(t: TFunc, state: Exclude<RouteGateState, "unlicensed">): string {
-  if (state === "denied") return t("uiCommon.accessDeniedTitle");
-  if (state === "disabled") return t("uiCommon.pluginDisabledTitle");
-  return t("uiCommon.routeUnavailableTitle");
+  if (state === "denied") return t("uiCommon.accessDeniedTitle", "Access denied");
+  if (state === "disabled") return t("uiCommon.pluginDisabledTitle", "Plugin disabled");
+  return t("uiCommon.routeUnavailableTitle", "Not part of this build");
 }
 
 function gateBody(t: TFunc, state: Exclude<RouteGateState, "unlicensed">, canEnablePlugin: boolean): string {
-  if (state === "denied") return t("uiCommon.accessDeniedBody");
-  if (state === "disabled") {
-    return canEnablePlugin ? t("uiCommon.pluginDisabledAdminBody") : t("uiCommon.pluginDisabledBody");
+  if (state === "denied") {
+    return t(
+      "uiCommon.accessDeniedBody",
+      "You don’t have permission to view this page. Ask a workspace owner or admin for access.",
+    );
   }
-  return t("uiCommon.routeUnavailableBody");
+  if (state === "disabled") {
+    return canEnablePlugin
+      ? t("uiCommon.pluginDisabledAdminBody", "This plugin is disabled in this workspace.")
+      : t(
+          "uiCommon.pluginDisabledBody",
+          "This plugin is disabled in this workspace. Ask a workspace owner or admin to enable it.",
+        );
+  }
+  return t("uiCommon.routeUnavailableBody", "This installation does not include this plugin.");
 }
 
 function gateAction(
@@ -129,10 +154,13 @@ function gateAction(
   backLabel: string | undefined,
 ): { href: string; label: string } | null {
   if (state === "denied") {
-    return { href: backHref ?? "/settings/members", label: backLabel ?? t("uiCommon.accessDeniedLink") };
+    return {
+      href: appHref(backHref ?? "/settings/members"),
+      label: backLabel ?? t("uiCommon.accessDeniedLink", "Open Settings → Members"),
+    };
   }
   if (state === "disabled" && canEnablePlugin) {
-    return { href: "/settings/plugins", label: t("uiCommon.pluginDisabledAdminLink") };
+    return { href: appHref("/settings/plugins"), label: t("uiCommon.pluginDisabledAdminLink", "Open Settings → Features") };
   }
   return null;
 }
@@ -141,19 +169,25 @@ export interface AccessDeniedProps {
   title?: string;
   body?: string;
   icon?: ReactNode;
+  backHref?: string;
+  backLabel?: string;
   className?: string;
 }
 
-export const AccessDenied = forwardRef<HTMLDivElement, AccessDeniedProps>(({ title, body, icon, className }, ref) => (
-  <RouteGateCard
-    ref={ref}
-    state="denied"
-    titleOverride={title}
-    bodyOverride={body}
-    icon={icon}
-    className={className}
-  />
-));
+export const AccessDenied = forwardRef<HTMLDivElement, AccessDeniedProps>(
+  ({ title, body, icon, backHref, backLabel, className }, ref) => (
+    <RouteGateCard
+      ref={ref}
+      state="denied"
+      titleOverride={title}
+      bodyOverride={body}
+      icon={icon}
+      backHref={backHref}
+      backLabel={backLabel}
+      className={className}
+    />
+  ),
+);
 AccessDenied.displayName = "AccessDenied";
 
 export interface LoadFailureProps {
@@ -196,11 +230,11 @@ function gateStateFor(status: number, state?: RouteGateState): RouteGateState | 
 }
 
 function statusCopy(t: TFunc, status: number): string | undefined {
-  if (status === 401) return t("uiCommon.errStatus401");
-  if (status === 403) return t("uiCommon.errStatus403");
-  if (status === 404) return t("uiCommon.errStatus404");
-  if (status === 429) return t("uiCommon.errStatus429");
-  if (status >= 500) return t("uiCommon.errStatus500");
+  if (status === 401) return t("uiCommon.errStatus401", "Your session has expired or is not signed in. Sign in again.");
+  if (status === 429) return t("uiCommon.errStatus429", "Too many requests. Wait a moment and try again.");
+  if (status >= 500) {
+    return t("uiCommon.errStatus500", "The server encountered an error. Refresh the page or try again.");
+  }
   return undefined;
 }
 
@@ -330,9 +364,11 @@ function PackageGlyph({ className }: { className?: string }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
+      <path d="m7.5 4.27 9 5.15" />
       <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-      <path d="m9.5 9.5 5 5" />
-      <path d="m14.5 9.5-5 5" />
+      <path d="m3.3 7 8.7 5 8.7-5" />
+      <path d="M12 22V12" />
+      <path d="m9 12 6-6" />
     </svg>
   );
 }
