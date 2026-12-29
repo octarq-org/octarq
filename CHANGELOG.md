@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### ⚠ BREAKING CHANGES
+
+- **server**: A schema upgrade prints `schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back.` A previous release such as 0.8.x does not refuse the newer schema and rewrites the database; restore the pre-migration backup to roll back.
+
 ## [0.8.0] - 2026-10-21
 
 ### 🚀 Features

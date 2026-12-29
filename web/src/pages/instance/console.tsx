@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { Menu } from "@base-ui/react/menu";
 import { ArrowLeft, CalendarClock, Globe, KeyRound, LayoutDashboard, Moon, Puzzle, Server, Sun } from "lucide-react";
-import { uiInstanceRoutes, Button, PageCard, RouteFallback, cn } from "@octarq/plugin-sdk";
+import { uiInstanceRoutes, Button, PageCard, RouteFallback, RouteGateCard, cn } from "@octarq/plugin-sdk";
 import { api, type MenuItem } from "../../api";
 import { BrandMark } from "../../shell/BrandMark";
 import { useAppName } from "../../brand";
@@ -66,17 +66,14 @@ function AccessDenied() {
   const { t } = useTranslation();
   return (
     <div className="grid h-full place-items-center bg-sidebar p-4">
-      <PageCard className="mt-0 max-w-md px-5 py-10 text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">{t("instance.accessDeniedTitle")}</h1>
-        <p className="mt-1.5 text-xs text-muted-foreground">{t("instance.accessDeniedDesc")}</p>
-        <a
-          href="/admin"
-          className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-accent-fg hover:text-accent-fg/80"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-          {t("instance.backToDashboard")}
-        </a>
-      </PageCard>
+      <RouteGateCard
+        state="denied"
+        className="mt-0 max-w-md"
+        titleOverride={t("instance.accessDeniedTitle")}
+        bodyOverride={t("instance.accessDeniedDesc")}
+        backHref="/admin"
+        backLabel={t("instance.backToDashboard")}
+      />
     </div>
   );
 }

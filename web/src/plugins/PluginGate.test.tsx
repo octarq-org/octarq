@@ -14,6 +14,14 @@ function Trigger404() {
   return null;
 }
 
+function Trigger402() {
+  const gate = usePluginGate();
+  useEffect(() => {
+    gate.degrade(402);
+  }, [gate]);
+  return null;
+}
+
 const dummyPlugin: UIPlugin = {
   name: "test-plugin",
   routes: [],
@@ -44,7 +52,7 @@ describe("PluginGate", () => {
   it("(a) renders PluginDisabled when disabledPlugins matches", () => {
     renderGate(true, new Set<string>(["test-plugin"]), <div>Content</div>);
 
-    expect(screen.getByText("Plugin disabled")).not.toBeNull();
+    expect(screen.getByTestId("octarq-gate-disabled").textContent).toContain("Plugin disabled");
     expect(screen.queryByText("Not part of this build")).toBeNull();
   });
 
@@ -52,17 +60,27 @@ describe("PluginGate", () => {
     renderGate(true, new Set<string>(), <Trigger404 />);
 
     await waitFor(() => {
-      expect(screen.getByText("Not part of this build")).not.toBeNull();
+      expect(screen.getByTestId("octarq-gate-unavailable").textContent).toContain("Not part of this build");
     });
     expect(screen.queryByText("Plugin disabled")).toBeNull();
+    expect(screen.queryByText(/This is a/)).toBeNull();
   });
 
   it("(c) renders PluginDisabled for a 404 degrade on a disabled plugin", async () => {
     renderGate(false, new Set<string>(["test-plugin"]), <Trigger404 />);
 
     await waitFor(() => {
-      expect(screen.getByText("Plugin disabled")).not.toBeNull();
+      expect(screen.getByTestId("octarq-gate-disabled")).not.toBeNull();
     });
     expect(screen.queryByText("Not part of this build")).toBeNull();
+  });
+
+  it("(d) renders the unlicensed gate for a 402 degrade", async () => {
+    renderGate(true, new Set<string>(), <Trigger402 />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("octarq-gate-unlicensed").textContent).toContain("This is a Pro feature.");
+    });
+    expect(screen.queryByTestId("octarq-gate-unavailable")).toBeNull();
   });
 });

@@ -33,8 +33,10 @@ func (a *App) prepareMigrationAndCipher() error {
 	if err != nil {
 		return err
 	}
+	var backupPath string
 	if (upgrade || len(pendingPlugin) > 0) && a.gdb.Migrator().HasTable(&models.User{}) {
-		if err := a.backupBeforeMigration(); err != nil {
+		backupPath, err = a.backupBeforeMigration()
+		if err != nil {
 			return err
 		}
 	}
@@ -55,16 +57,19 @@ func (a *App) prepareMigrationAndCipher() error {
 	if err := db.RecordSchemaVersion(a.gdb, db.SchemaVersion); err != nil {
 		return err
 	}
+	if backupPath != "" {
+		slog.Warn("schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back.", "backup", backupPath)
+	}
 	if err := auth.BackfillPersonalOrgs(a.gdb); err != nil {
 		return fmt.Errorf("provision personal workspaces: %w", err)
 	}
 	return a.cipher.EnableEnvelope(settingsStore{a.gdb})
 }
 
-func (a *App) backupBeforeMigration() error {
+func (a *App) backupBeforeMigration() (string, error) {
 	dir := filepath.Join(filepath.Dir(a.cfg.StorageDir), "backups")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fmt.Errorf("create the backup directory %q: %w", dir, err)
+		return "", fmt.Errorf("create the backup directory %q: %w", dir, err)
 	}
 	name := "octarq-premigrate-" + time.Now().UTC().Format("20060102-150405") + ".db"
 	if a.cfg.DBDriver == "postgres" || a.cfg.DBDriver == "mysql" {
@@ -72,8 +77,8 @@ func (a *App) backupBeforeMigration() error {
 	}
 	path := filepath.Join(dir, name)
 	if err := db.Backup(a.cfg, path); err != nil {
-		return fmt.Errorf("back up the database before the schema upgrade: %w", err)
+		return "", fmt.Errorf("back up the database before the schema upgrade: %w", err)
 	}
 	slog.Info("pre-migration backup written", "path", path, "driver", a.cfg.DBDriver)
-	return nil
+	return path, nil
 }

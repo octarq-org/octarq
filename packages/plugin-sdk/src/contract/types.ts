@@ -41,8 +41,6 @@ import type { Lang } from "../i18n";
 
 export type PluginI18n = Partial<Record<Lang, Record<string, unknown>>>;
 
-export type LockedFallback = ComponentType<{ status: number }>;
-
 export interface UIPlugin {
   name: string;
   routes: UIRoute[];
@@ -50,7 +48,6 @@ export interface UIPlugin {
   widgets?: UIWidget[];
   areas?: UIArea[];
   i18n?: PluginI18n;
-  lockedFallback?: LockedFallback;
   onboarding?: { Component: LazyExoticComponent<ComponentType<{ onComplete?: () => void }>> };
   replaces?: string[];
 }

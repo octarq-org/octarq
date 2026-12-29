@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,8 +56,15 @@ func TestPrepareMigrationBacksUpBeforeAnUpgrade(t *testing.T) {
 	if err := a.gdb.Where("1 = 1").Delete(&models.SchemaMigration{}).Error; err != nil {
 		t.Fatalf("clear version rows: %v", err)
 	}
+	var logs bytes.Buffer
+	prevLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prevLogger) })
 	if err := a.prepareMigrationAndCipher(); err != nil {
 		t.Fatalf("second prepare: %v", err)
+	}
+	if !strings.Contains(logs.String(), "schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back.") {
+		t.Fatalf("the upgrade must warn about the previous release and the backup, got %s", logs.String())
 	}
 
 	entries, err := os.ReadDir(filepath.Join(backupRoot, "backups"))
