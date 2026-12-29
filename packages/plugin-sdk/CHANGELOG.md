@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.28.0
+
+### Minor Changes
+
+- e8a31f7: Add the canonical `RouteGateCard` four-state gate card (`unlicensed`, `denied`, `unavailable`, `disabled`) with per-state `data-testid` hooks. `LockedFeature` now renders the paid upsell for `402` only, `404` maps to `unavailable` or `disabled`, `LoadFailure` no longer prints raw `HTTP <status>` copy, and the unused `lockedFallback` plugin override is removed.
+
 ## 0.27.0
 
 ### Minor Changes
