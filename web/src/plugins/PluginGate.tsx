@@ -6,7 +6,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { LockedFeature, PluginGateContext, usePluginGateContext } from "@octarq/plugin-sdk";
+import { LoadFailure, LockedFeature, PluginGateContext, usePluginGateContext } from "@octarq/plugin-sdk";
 import type { UIPlugin, UIRoute, PluginGateContextValue } from "@octarq/plugin-sdk";
 import { AccessDenied, PluginUnavailable, PluginDisabled } from "./PluginRoutes";
 import { roleSatisfies, useCurrentRole } from "../shell/role";
@@ -29,29 +29,63 @@ function isPluginDisabled(disabledPlugins: Set<string>, plugin: UIPlugin): boole
   return disabledPlugins.has(plugin.name);
 }
 
-function GateFallback({ status, plugin, route }: { status: number; plugin: UIPlugin; route: UIRoute }) {
+function GateFallback({
+  status,
+  plugin,
+  route,
+  onRetry,
+}: {
+  status: number;
+  plugin: UIPlugin;
+  route: UIRoute;
+  onRetry?: () => void;
+}) {
   const { disabledPlugins, disabledPaths } = usePluginGateContext();
 
   if (status === 402) return <LockedFeature status={402} feature={plugin.name} />;
   if (status === 403) return <AccessDenied plugin={plugin} />;
-  if (status === 404 && (isPluginDisabled(disabledPlugins, plugin) || disabledPaths.has(route.path))) {
-    return <PluginDisabled plugin={plugin} />;
+  if (status === 404) {
+    return isPluginDisabled(disabledPlugins, plugin) || disabledPaths.has(route.path) ? (
+      <PluginDisabled plugin={plugin} />
+    ) : (
+      <PluginUnavailable plugin={plugin} />
+    );
   }
-  return <PluginUnavailable plugin={plugin} />;
+  return <LoadFailure status={status} feature={plugin.name} onRetry={onRetry} />;
 }
 
 class GateBoundary extends Component<
   { plugin: UIPlugin; route: UIRoute; children: ReactNode },
-  { status: number | null }
+  { status: number | null; error: unknown | null }
 > {
-  state: { status: number | null } = { status: null };
+  state: { status: number | null; error: unknown | null } = { status: null, error: null };
   static getDerivedStateFromError(error: unknown) {
     const status = (error as { status?: unknown })?.status;
-    return { status: typeof status === "number" ? status : 404 };
+    return typeof status === "number" ? { status, error } : { status: null, error };
   }
+  reset = () => {
+    this.setState({ status: null, error: null });
+  };
   render() {
     if (this.state.status !== null) {
-      return <GateFallback status={this.state.status} plugin={this.props.plugin} route={this.props.route} />;
+      return (
+        <GateFallback
+          status={this.state.status}
+          plugin={this.props.plugin}
+          route={this.props.route}
+          onRetry={this.reset}
+        />
+      );
+    }
+    if (this.state.error !== null) {
+      return (
+        <LoadFailure
+          error={this.state.error}
+          status={0}
+          feature={this.props.plugin.name}
+          onRetry={this.reset}
+        />
+      );
     }
     return this.props.children;
   }
@@ -74,7 +108,16 @@ export function PluginGate({
     () => ({ degrade: setStatus, requiredTier: route.requiredTier }),
     [route.requiredTier],
   );
-  if (status !== null) return <GateFallback status={status} plugin={plugin} route={route} />;
+  if (status !== null) {
+    return (
+      <GateFallback
+        status={status}
+        plugin={plugin}
+        route={route}
+        onRetry={() => setStatus(null)}
+      />
+    );
+  }
 
   if (loaded && (isPluginDisabled(disabledPlugins, plugin) || disabledPaths.has(route.path))) {
     return <PluginDisabled plugin={plugin} />;

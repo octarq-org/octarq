@@ -7,11 +7,11 @@ const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), ".."
 const productFile = "PRODUCT.md";
 const productPath = path.join(root, productFile);
 const LABELS = ["Entry criteria", "Success state", "Failure state", "Exit criteria", "Evidence"];
-const COMMAND = /^(cd|go|pnpm|node|bash|sh|make)\b/;
+const COMMAND = /^(cd|go|pnpm|node|bash|sh|make|curl)\b/;
 const PATH_HEADING = /^#{2,4}\s+\d+\.\s+\S/;
 const SIBLING_REPO = /^octarq(-pro|-plugins)?$/;
 const QUOTED_COPY = /["“][^"”\n]{2,}["”]/;
-const ARTIFACT = /!\[[^\]]*\]\([^)]+\)|https?:\/\/|```[\s\S]+?```|`[^`\n]+`/;
+const ARTIFACT = /!\[[^\]]*\]\([^)]+\)|https?:\/\/\S+|```[\s\S]+?```/;
 const STATUS_CODE = /\b[45]\d\d\b/;
 
 const errors = [];
@@ -250,15 +250,27 @@ function checkPullRequest(body) {
     }
   }
 
-  const evidenceLines = section.filter(
-    (line) => !/^\s*[-*]\s+(?:\*\*)?(User|Path|Cut or deferred by this change)(?:\*\*)?\s*:/i.test(line),
-  );
-  if (!ARTIFACT.test(evidenceLines.join("\n"))) {
-    fail(
-      "PR description",
-      0,
-      'The "## User Path" section carries no evidence artifact: add a backticked command, a link, an image, or an output block.',
+  const evidencePattern = /^\s*[-*]\s+(?:\*\*)?Evidence(?:\*\*)?\s*:\s*(.*)$/i;
+  const fieldPattern = /^\s*[-*]\s+(?:\*\*)?(User|Path|Evidence|Cut or deferred by this change)(?:\*\*)?\s*:/i;
+  const evidenceIndex = section.findIndex((line) => evidencePattern.test(line));
+  if (evidenceIndex !== -1) {
+    const evidenceLines = [section[evidenceIndex].match(evidencePattern)[1].trim()];
+    for (let i = evidenceIndex + 1; i < section.length; i++) {
+      if (fieldPattern.test(section[i])) break;
+      evidenceLines.push(section[i]);
+    }
+    const evidenceText = evidenceLines.join("\n");
+    const spans = [...evidenceText.matchAll(/`([^`\n]+)`/g)].map((match) => match[1].trim());
+    const hasRunnableOrFile = spans.some(
+      (span) => COMMAND.test(span) || (span !== "" && fs.existsSync(path.resolve(root, span))),
     );
+    if (!ARTIFACT.test(evidenceText) && !hasRunnableOrFile) {
+      fail(
+        "PR description",
+        0,
+        'The "Evidence:" line carries no valid artifact: add a runnable command, an existing file path, a URL, an image, or an output block.',
+      );
+    }
   }
 }
 
@@ -309,12 +321,15 @@ if (prBodyFile) {
 }
 
 if (body !== null) {
-  if (process.env.PR_AUTHOR_TYPE === "Bot") {
+  const isBot = process.env.PR_AUTHOR_TYPE === "Bot";
+  const isChangesetRelease = (process.env.PR_HEAD_REF ?? "").startsWith("changeset-release/");
+  if (isChangesetRelease && isBot) {
+    console.log("PR head branch is a changeset release branch authored by a bot. Evidence check skipped.");
+  } else if (isBot) {
     console.log("PR author is a bot. Evidence check skipped.");
-  } else if ((process.env.PR_HEAD_REF ?? "").startsWith("changeset-release/")) {
-    console.log("PR head branch is a changeset release branch. Evidence check skipped.");
   } else if (labels.includes("evidence-exempt")) {
-    const message = "The PR carries the evidence-exempt label. A reviewer must record the reason in the PR.";
+    const message =
+      "The PR carries the evidence-exempt label. Label only records exemption; the reviewer must verify the reason manually during review.";
     if (process.env.GITHUB_ACTIONS === "true") {
       console.log(`::warning title=Evidence gate exempted::${message}`);
     } else {
