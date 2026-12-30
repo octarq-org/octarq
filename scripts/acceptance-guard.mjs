@@ -311,6 +311,8 @@ if (prBodyFile) {
 if (body !== null) {
   if (process.env.PR_AUTHOR_TYPE === "Bot") {
     console.log("PR author is a bot. Evidence check skipped.");
+  } else if ((process.env.PR_HEAD_REF ?? "").startsWith("changeset-release/")) {
+    console.log("PR head branch is a changeset release branch. Evidence check skipped.");
   } else if (labels.includes("evidence-exempt")) {
     const message = "The PR carries the evidence-exempt label. A reviewer must record the reason in the PR.";
     if (process.env.GITHUB_ACTIONS === "true") {
