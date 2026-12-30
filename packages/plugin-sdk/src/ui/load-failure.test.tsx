@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
-import { AccessDenied, LoadFailure, RouteGateCard } from "./load-failure";
+import { AccessDenied, LoadFailure, RouteGateCard, appHref, routerBasename } from "./load-failure";
 import { LockedFeature } from "./locked";
 
 const resources = {
@@ -208,5 +208,19 @@ describe("AccessDenied", () => {
     expect(screen.getByTestId("octarq-gate-denied")).toBeTruthy();
     expect(screen.getByText("Access denied")).toBeTruthy();
     expect(screen.getByText("You don’t have permission to view this page.")).toBeTruthy();
+  });
+});
+
+describe("routerBasename and appHref", () => {
+  it("maps status, instance, and admin prefixes consistently", () => {
+    expect(routerBasename("/status")).toBe("/");
+    expect(routerBasename("/status/health")).toBe("/");
+    expect(routerBasename("/instance")).toBe("/instance");
+    expect(routerBasename("/instance/license")).toBe("/instance");
+    expect(routerBasename("/admin")).toBe("/admin");
+    expect(routerBasename("/settings/members")).toBe("/admin");
+    expect(appHref("/settings/members")).toBe("/admin/settings/members");
+    expect(appHref("/instance/license")).toBe("/instance/license");
+    expect(appHref("https://example.com")).toBe("https://example.com");
   });
 });

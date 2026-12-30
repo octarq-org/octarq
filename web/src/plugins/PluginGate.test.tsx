@@ -83,4 +83,52 @@ describe("PluginGate", () => {
     });
     expect(screen.queryByTestId("octarq-gate-unavailable")).toBeNull();
   });
+
+  it("(e) renders LoadFailure instead of PluginUnavailable for a 500 degrade", async () => {
+    function Trigger500() {
+      const gate = usePluginGate();
+      useEffect(() => {
+        gate.degrade(500);
+      }, [gate]);
+      return null;
+    }
+
+    renderGate(true, new Set<string>(), <Trigger500 />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /retry/i })).not.toBeNull();
+    });
+    expect(screen.queryByTestId("octarq-gate-unavailable")).toBeNull();
+    expect(screen.queryByText("Not part of this build")).toBeNull();
+  });
+
+  it("(f) renders retryable LoadFailure when a child throws without status and recovers on retry", async () => {
+    let shouldThrow = true;
+    function FlakyChild() {
+      if (shouldThrow) {
+        throw new Error("render boom");
+      }
+      return <div>Recovered content</div>;
+    }
+
+    const consoleError = console.error;
+    console.error = () => {};
+    try {
+      renderGate(true, new Set<string>(), <FlakyChild />);
+
+      const retry = await screen.findByRole("button", { name: /retry/i });
+      expect(screen.queryByTestId("octarq-gate-unavailable")).toBeNull();
+      expect(screen.queryByText("Not part of this build")).toBeNull();
+      expect(screen.getByText("render boom")).not.toBeNull();
+
+      shouldThrow = false;
+      retry.click();
+
+      await waitFor(() => {
+        expect(screen.getByText("Recovered content")).not.toBeNull();
+      });
+    } finally {
+      console.error = consoleError;
+    }
+  });
 });

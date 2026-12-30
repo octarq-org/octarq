@@ -9,10 +9,9 @@ OCTARQ_PLUGINS_REPO="${OCTARQ_PLUGINS_REPO:-$PARENT_DIR/octarq-plugins}"
 
 OLD_CORE_REF="${OLD_CORE_REF:-v0.8.0}"
 OLD_PRO_REF="${OLD_PRO_REF:-v0.10.2}"
-SCHEMA_V1_REF="${SCHEMA_V1_REF:-22da1b08f}"
-NEW_CORE_REF="${NEW_CORE_REF:-origin/main}"
+SCHEMA_V1_REF="${SCHEMA_V1_REF:-22da1b08f0b89bb27c0438de1ed832857c1a79d2}"
 NEW_PRO_REF="${NEW_PRO_REF:-origin/main}"
-NEW_PLUGINS_REF="${NEW_PLUGINS_REF:-origin/main}"
+SKIP_FETCH="${P07_SKIP_FETCH:-0}"
 
 WORK_DIR="${P07_WORK_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/octarq-p07-verify.XXXXXX")}"
 KEEP="${P07_KEEP:-0}"
@@ -50,6 +49,14 @@ pass() {
   echo "PASS: $*"
 }
 
+fetch_origin() {
+  local repo="$1"
+  if [ "$SKIP_FETCH" = "1" ]; then
+    return 0
+  fi
+  git -C "$repo" fetch --tags origin || fail "git fetch origin failed in $repo"
+}
+
 schema_version_at_ref() {
   local ref="$1" value
   value="$(git -C "$OCTARQ_REPO" show "$ref:server/internal/db/schema_version.go" 2>/dev/null | sed -n 's/^const SchemaVersion int64 = \([0-9][0-9]*\).*/\1/p')" || true
@@ -60,7 +67,9 @@ schema_version_at_ref() {
 }
 
 rev_of() {
-  git -C "$1" rev-parse --verify "${2}^{commit}"
+  local repo="$1" ref="$2" sha
+  sha="$(git -C "$repo" rev-parse --verify "${ref}^{commit}" 2>/dev/null)" || fail "cannot resolve ref '$ref' in $repo"
+  printf '%s\n' "$sha"
 }
 
 extract_ref() {
@@ -86,42 +95,55 @@ print(s.getsockname()[1])
 s.close()'
 }
 
+bin_path() {
+  local name="$1" sha="$2"
+  printf '%s/%s-%s\n' "$BIN_DIR" "$name" "$sha"
+}
+
 build_binary() {
-  local name="$1"
-  if [ -x "$BIN_DIR/$name" ]; then
+  local name="$1" sha="$2" out
+  out="$(bin_path "$name" "$sha")"
+  if [ -x "$out" ] && { [ "$name" != "new-pro" ] || [ -f "$out.core" ]; }; then
     return 0
   fi
+  rm -f "$out.core"
   mkdir -p "$BIN_DIR" "$SRC_DIR" "$LOG_DIR"
-  echo "building $name"
+  echo "building $name ($sha)"
   case "$name" in
     old-core)
-      extract_ref "$OCTARQ_REPO" "$OLD_CORE_REF" "$SRC_DIR/old-core"
-      ( cd "$SRC_DIR/old-core/server" && CGO_ENABLED=0 go build -o "$BIN_DIR/old-core" . )
+      extract_ref "$OCTARQ_REPO" "$sha" "$SRC_DIR/old-core"
+      ( cd "$SRC_DIR/old-core/server" && CGO_ENABLED=0 go build -o "$out" . )
       ;;
     schema-v1)
-      extract_ref "$OCTARQ_REPO" "$SCHEMA_V1_REF" "$SRC_DIR/schema-v1"
-      ( cd "$SRC_DIR/schema-v1/server" && CGO_ENABLED=0 go build -o "$BIN_DIR/schema-v1" . )
+      extract_ref "$OCTARQ_REPO" "$sha" "$SRC_DIR/schema-v1"
+      ( cd "$SRC_DIR/schema-v1/server" && CGO_ENABLED=0 go build -o "$out" . )
       ;;
     old-pro)
-      extract_ref "$OCTARQ_PRO_REPO" "$OLD_PRO_REF" "$SRC_DIR/old-pro"
-      ( cd "$SRC_DIR/old-pro" && GOWORK=off CGO_ENABLED=0 go build -o "$BIN_DIR/old-pro" ./cmd/octarq-pro )
+      extract_ref "$OCTARQ_PRO_REPO" "$sha" "$SRC_DIR/old-pro"
+      ( cd "$SRC_DIR/old-pro" && GOWORK=off CGO_ENABLED=0 go build -o "$out" ./cmd/octarq-pro )
       ;;
     new-pro)
-      extract_ref "$OCTARQ_REPO" "$NEW_CORE_REF" "$SRC_DIR/new/octarq"
-      extract_ref "$OCTARQ_PLUGINS_REPO" "$NEW_PLUGINS_REF" "$SRC_DIR/new/octarq-plugins"
-      extract_ref "$OCTARQ_PRO_REPO" "$NEW_PRO_REF" "$SRC_DIR/new/octarq-pro"
+      echo "release combination: octarq-pro=$sha with plugin tags and core pinned by octarq-pro/go.mod"
+      rm -rf "$SRC_DIR/new"
+      mkdir -p "$SRC_DIR/new/octarq-plugins"
+      extract_ref "$OCTARQ_PRO_REPO" "$sha" "$SRC_DIR/new/octarq-pro"
       (
         cd "$SRC_DIR/new/octarq-pro"
         rm -f go.work go.work.sum
-        GOWORK=off go mod edit \
-          -replace github.com/octarq-org/octarq/server=../octarq/server \
-          -replace github.com/octarq-org/octarq-plugins/dns=../octarq-plugins/dns \
-          -replace github.com/octarq-org/octarq-plugins/links=../octarq-plugins/links \
-          -replace github.com/octarq-org/octarq-plugins/mail=../octarq-plugins/mail \
-          -replace github.com/octarq-org/octarq-plugins/maillink=../octarq-plugins/maillink \
-          -replace github.com/octarq-org/octarq-plugins/pt=../octarq-plugins/pt \
-          -replace github.com/octarq-org/octarq-plugins/twofa=../octarq-plugins/twofa
-        GOWORK=off CGO_ENABLED=0 go build -mod=mod -o "$BIN_DIR/new-pro" ./cmd/octarq-pro
+        local plugin_args=()
+        local mod ver pkg tag
+        while read -r mod ver; do
+          pkg="${mod##*/}"
+          tag="${pkg}/${ver}"
+          git -C "$OCTARQ_PLUGINS_REPO" rev-parse --verify "${tag}^{commit}" >/dev/null 2>&1 || fail "pinned plugin tag '$tag' not found in $OCTARQ_PLUGINS_REPO"
+          git -C "$OCTARQ_PLUGINS_REPO" archive "$tag" "$pkg" | tar -x -C "$SRC_DIR/new/octarq-plugins"
+          plugin_args+=("-replace" "${mod}=../octarq-plugins/${pkg}")
+        done < <(awk '$1 ~ /^github\.com\/octarq-org\/octarq-plugins\// {print $1, $2}' go.mod)
+        if [ "${#plugin_args[@]}" -gt 0 ]; then
+          GOWORK=off go mod edit "${plugin_args[@]}"
+        fi
+        GOWORK=off CGO_ENABLED=0 go build -mod=mod -o "$out" ./cmd/octarq-pro
+        GOWORK=off go list -m -f '{{.Version}}' github.com/octarq-org/octarq/server > "$out.core"
       )
       ;;
     *)
@@ -202,7 +224,7 @@ run_schema_v1_refusal() {
   OCTARQ_SECRET_KEY="$TEST_SECRET_KEY" \
   OCTARQ_ADMIN_USER="$TEST_ADMIN_EMAIL" \
   OCTARQ_ADMIN_PASSWORD="$TEST_ADMIN_PASSWORD" \
-  "$BIN_DIR/schema-v1" >"$log" 2>&1
+  "$(bin_path schema-v1 "$SCHEMA_V1_SHA")" >"$log" 2>&1
   code=$?
   set -e
   [ "$code" -ne 0 ] || fail "schema-v1 binary exited 0 on the version $SCHEMA_VERSION database"
@@ -220,12 +242,12 @@ run_core_upgrade() {
   mkdir -p "$dir"
   port="$(free_port)"
 
-  start_server "$BIN_DIR/old-core" "$LOG_DIR/old-core.log" "$dir" "$port" || fail "v0.8.0 did not start on an empty data directory"
+  start_server "$(bin_path old-core "$OLD_CORE_SHA")" "$LOG_DIR/old-core.log" "$dir" "$port" || fail "v0.8.0 did not start on an empty data directory"
   slug="$(login_and_create_link "$dir" "$port")"
   assert_redirect "http://127.0.0.1:$port/$slug" "v0.8.0 serves the short link before the upgrade"
   stop_server
 
-  start_server "$BIN_DIR/new-pro" "$LOG_DIR/new-pro.log" "$dir" "$port" || fail "current release did not start on the v0.8.0 data directory"
+  start_server "$(bin_path new-pro "$NEW_PRO_SHA")" "$LOG_DIR/new-pro.log" "$dir" "$port" || fail "current release did not start on the v0.8.0 data directory"
   grep -q "$EXPECTED_BACKUP_LOG" "$LOG_DIR/new-pro.log" || fail "log is missing: $EXPECTED_BACKUP_LOG"
   pass "log contains: $EXPECTED_BACKUP_LOG"
   grep -q "$EXPECTED_UPGRADE_WARNING" "$LOG_DIR/new-pro.log" || fail "log is missing: $EXPECTED_UPGRADE_WARNING"
@@ -245,7 +267,7 @@ run_core_upgrade() {
 
   cp "$backup" "$dir/octarq.db"
   rm -f "$dir/octarq.db-wal" "$dir/octarq.db-shm"
-  start_server "$BIN_DIR/old-core" "$LOG_DIR/old-core-restored.log" "$dir" "$port" || fail "v0.8.0 did not start after restoring the backup"
+  start_server "$(bin_path old-core "$OLD_CORE_SHA")" "$LOG_DIR/old-core-restored.log" "$dir" "$port" || fail "v0.8.0 did not start after restoring the backup"
   assert_redirect "http://127.0.0.1:$port/$slug" "short link resolves after restoring the pre-migration backup on v0.8.0"
   stop_server
 }
@@ -255,7 +277,7 @@ run_pro_baseline() {
   mkdir -p "$dir"
   port="$(free_port)"
 
-  start_server "$BIN_DIR/old-pro" "$LOG_DIR/old-pro.log" "$dir" "$port" || fail "octarq-pro v0.10.2 did not start on an empty data directory"
+  start_server "$(bin_path old-pro "$OLD_PRO_SHA")" "$LOG_DIR/old-pro.log" "$dir" "$port" || fail "octarq-pro v0.10.2 did not start on an empty data directory"
   slug="$(login_and_create_link "$dir" "$port")"
   assert_redirect "http://127.0.0.1:$port/$slug" "octarq-pro v0.10.2 serves the short link before the upgrade"
   stop_server
@@ -265,7 +287,7 @@ run_pro_baseline() {
   [ "$version" = "$SCHEMA_VERSION" ] || fail "octarq-pro $OLD_PRO_REF records schema version $version, but the current release expects $SCHEMA_VERSION; the baseline path needs an already current database"
   pass "octarq-pro $OLD_PRO_REF already records schema version $version"
 
-  start_server "$BIN_DIR/new-pro" "$LOG_DIR/new-pro-on-pro.log" "$dir" "$port" || fail "current release did not start on the v0.10.2 data directory"
+  start_server "$(bin_path new-pro "$NEW_PRO_SHA")" "$LOG_DIR/new-pro-on-pro.log" "$dir" "$port" || fail "current release did not start on the v0.10.2 data directory"
   assert_redirect "http://127.0.0.1:$port/$slug" "short link resolves after starting the current release on the v0.10.2 data directory"
   if grep -q "$EXPECTED_BACKUP_LOG" "$LOG_DIR/new-pro-on-pro.log"; then
     fail "unexpected pre-migration backup on an already current schema"
@@ -278,28 +300,37 @@ run_pro_baseline() {
   echo "NOTE: octarq-pro $OLD_PRO_REF and the current release both record schema version $SCHEMA_VERSION, and no plugin declares Migrations(), so ApplyPluginMigrations has nothing to apply on this path."
 }
 
-SCHEMA_VERSION="$(schema_version_at_ref "$NEW_CORE_REF")" || fail "cannot read SchemaVersion from server/internal/db/schema_version.go at $NEW_CORE_REF"
-SCHEMA_V1_VERSION="$(schema_version_at_ref "$SCHEMA_V1_REF")" || fail "cannot read SchemaVersion from server/internal/db/schema_version.go at $SCHEMA_V1_REF"
-[ "$SCHEMA_V1_VERSION" -lt "$SCHEMA_VERSION" ] || fail "the schema-v1 fixture at $SCHEMA_V1_REF records schema version $SCHEMA_V1_VERSION and cannot be refused by a binary at $SCHEMA_VERSION; update SCHEMA_V1_REF to an older reference"
-EXPECTED_VERSION_PAIR="database version $SCHEMA_VERSION, this binary version $SCHEMA_V1_VERSION"
-
-mkdir -p "$LOG_DIR"
-build_binary old-core
-build_binary schema-v1
-build_binary old-pro
-build_binary new-pro
+fetch_origin "$OCTARQ_REPO"
+fetch_origin "$OCTARQ_PRO_REPO"
+fetch_origin "$OCTARQ_PLUGINS_REPO"
 
 OLD_CORE_SHA="$(rev_of "$OCTARQ_REPO" "$OLD_CORE_REF")"
 SCHEMA_V1_SHA="$(rev_of "$OCTARQ_REPO" "$SCHEMA_V1_REF")"
-NEW_CORE_SHA="$(rev_of "$OCTARQ_REPO" "$NEW_CORE_REF")"
 OLD_PRO_SHA="$(rev_of "$OCTARQ_PRO_REPO" "$OLD_PRO_REF")"
 NEW_PRO_SHA="$(rev_of "$OCTARQ_PRO_REPO" "$NEW_PRO_REF")"
-NEW_PLUGINS_SHA="$(rev_of "$OCTARQ_PLUGINS_REPO" "$NEW_PLUGINS_REF")"
 
-echo "pins: old-core=$OLD_CORE_SHA old-pro=$OLD_PRO_SHA schema-v1=$SCHEMA_V1_SHA new-core=$NEW_CORE_SHA new-pro=$NEW_PRO_SHA new-plugins=$NEW_PLUGINS_SHA"
+mkdir -p "$LOG_DIR"
+build_binary old-core "$OLD_CORE_SHA"
+build_binary schema-v1 "$SCHEMA_V1_SHA"
+build_binary old-pro "$OLD_PRO_SHA"
+build_binary new-pro "$NEW_PRO_SHA"
 
-echo "== core v0.8.0 data directory =="
+CORE_VERSION="$(cat "$(bin_path new-pro "$NEW_PRO_SHA").core")"
+CORE_REF="$CORE_VERSION"
+if [[ "$CORE_VERSION" =~ -([0-9a-f]{12})$ ]]; then
+  CORE_REF="${BASH_REMATCH[1]}"
+fi
+NEW_CORE_SHA="$(rev_of "$OCTARQ_REPO" "$CORE_REF")"
+
+SCHEMA_VERSION="$(schema_version_at_ref "$NEW_CORE_SHA")" || fail "cannot read SchemaVersion from server/internal/db/schema_version.go at $NEW_CORE_SHA"
+SCHEMA_V1_VERSION="$(schema_version_at_ref "$SCHEMA_V1_SHA")" || fail "cannot read SchemaVersion from server/internal/db/schema_version.go at $SCHEMA_V1_SHA"
+[ "$SCHEMA_V1_VERSION" -lt "$SCHEMA_VERSION" ] || fail "the schema-v1 fixture at $SCHEMA_V1_SHA records schema version $SCHEMA_V1_VERSION and cannot be refused by a binary at $SCHEMA_VERSION; update SCHEMA_V1_REF to an older reference"
+EXPECTED_VERSION_PAIR="database version $SCHEMA_VERSION, this binary version $SCHEMA_V1_VERSION"
+
+echo "pins: old-core=$OLD_CORE_SHA old-pro=$OLD_PRO_SHA schema-v1=$SCHEMA_V1_SHA new-core=$NEW_CORE_SHA ($CORE_VERSION) new-pro=$NEW_PRO_SHA"
+
+echo "== core v0.8.0 data directory (release combination: new-pro pinned by go.mod) =="
 run_core_upgrade
-echo "== octarq-pro v0.10.2 data directory =="
+echo "== octarq-pro v0.10.2 data directory (release combination: new-pro pinned by go.mod) =="
 run_pro_baseline
 echo "octarq upgrade verification passed"

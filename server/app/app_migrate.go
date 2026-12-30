@@ -58,12 +58,25 @@ func (a *App) prepareMigrationAndCipher() error {
 		return err
 	}
 	if backupPath != "" {
-		slog.Warn("schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back.", "backup", backupPath)
+		logMigrationBackup(upgrade, len(pendingPlugin), backupPath)
 	}
 	if err := auth.BackfillPersonalOrgs(a.gdb); err != nil {
 		return fmt.Errorf("provision personal workspaces: %w", err)
 	}
 	return a.cipher.EnableEnvelope(settingsStore{a.gdb})
+}
+
+func logMigrationBackup(upgrade bool, pendingPluginCount int, backupPath string) {
+	if backupPath == "" {
+		return
+	}
+	if upgrade {
+		slog.Warn("schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back.", "backup", backupPath)
+		return
+	}
+	if pendingPluginCount > 0 {
+		slog.Warn("plugin migrations applied. Restore the backup to roll back.", "backup", backupPath)
+	}
 }
 
 func (a *App) backupBeforeMigration() (string, error) {

@@ -32,17 +32,18 @@ export interface RouteGateCardProps {
 
 const APP_PREFIXES = ["/admin", "/instance", "/status"];
 
+export function routerBasename(pathname?: string): string {
+  const current = pathname ?? (typeof window === "undefined" ? "/admin" : window.location.pathname);
+  if (current === "/status" || current.startsWith("/status/")) return "/";
+  if (current.startsWith("/instance")) return "/instance";
+  return "/admin";
+}
+
 export function appHref(path: string): string {
   if (!path.startsWith("/")) return path;
   if (APP_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return path;
-  const pathname = typeof window === "undefined" ? "/admin" : window.location.pathname;
-  const base =
-    pathname === "/status" || pathname.startsWith("/status/")
-      ? ""
-      : pathname.startsWith("/instance")
-        ? "/instance"
-        : "/admin";
-  return `${base}${path}`;
+  const base = routerBasename();
+  return `${base === "/" ? "" : base}${path}`;
 }
 
 export const RouteGateCard = forwardRef<HTMLDivElement, RouteGateCardProps>(function RouteGateCard(

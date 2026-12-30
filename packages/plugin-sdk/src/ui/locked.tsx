@@ -88,32 +88,6 @@ export const LockedFeature = forwardRef<HTMLDivElement, LockedFeatureProps>(
 );
 LockedFeature.displayName = "LockedFeature";
 
-export interface LockedFallbackProps {
-  status: number;
-  feature: string;
-  description?: string;
-  perks?: string[];
-  tier?: "pro" | "elite";
-  pricingHref?: string;
-  className?: string;
-}
-
-export const LockedFallback = forwardRef<HTMLDivElement, LockedFallbackProps>(
-  ({ status, feature, description, perks, tier = "pro", pricingHref, className }, ref) => (
-    <LockedFeature
-      ref={ref}
-      status={status}
-      tier={tier}
-      feature={feature}
-      description={description}
-      perks={perks}
-      pricingHref={pricingHref}
-      className={className}
-    />
-  ),
-);
-LockedFallback.displayName = "LockedFallback";
-
 function DefaultLockIcon() {
   return (
     <svg
