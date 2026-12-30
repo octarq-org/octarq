@@ -28,7 +28,6 @@ LINK_TARGET="https://example.com/p07-upgrade-target"
 EXPECTED_BACKUP_LOG="pre-migration backup written"
 EXPECTED_UPGRADE_WARNING="schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back."
 EXPECTED_SCHEMA_NEWER="the database was migrated by a newer octarq release; start that release again, or restore the backup taken before the upgrade"
-EXPECTED_VERSION_PAIR="database version 2, this binary version 1"
 
 SERVER_PID=""
 
@@ -49,6 +48,15 @@ fail() {
 
 pass() {
   echo "PASS: $*"
+}
+
+schema_version_at_ref() {
+  local ref="$1" value
+  value="$(git -C "$OCTARQ_REPO" show "$ref:server/internal/db/schema_version.go" 2>/dev/null | sed -n 's/^const SchemaVersion int64 = \([0-9][0-9]*\).*/\1/p')" || true
+  case "$value" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  printf '%s\n' "$value"
 }
 
 rev_of() {
@@ -197,8 +205,8 @@ run_schema_v1_refusal() {
   "$BIN_DIR/schema-v1" >"$log" 2>&1
   code=$?
   set -e
-  [ "$code" -ne 0 ] || fail "schema-v1 binary exited 0 on the version 2 database"
-  pass "schema-v1 binary refused the version 2 database (exit $code)"
+  [ "$code" -ne 0 ] || fail "schema-v1 binary exited 0 on the version $SCHEMA_VERSION database"
+  pass "schema-v1 binary refused the version $SCHEMA_VERSION database (exit $code)"
   grep -q "$EXPECTED_SCHEMA_NEWER" "$log" || fail "refusal output is missing the schema-newer message"
   grep -q "$EXPECTED_VERSION_PAIR" "$log" || fail "refusal output is missing the version pair"
   pass "refusal output quotes the schema-newer message and the version pair"
@@ -230,7 +238,7 @@ run_core_upgrade() {
 
   checkpoint_db "$dir"
   version="$(sqlite3 "$dir/octarq.db" "SELECT MAX(version) FROM schema_migrations;")"
-  [ "$version" = "2" ] || fail "expected schema version 2 after the upgrade, got $version"
+  [ "$version" = "$SCHEMA_VERSION" ] || fail "expected schema version $SCHEMA_VERSION after the upgrade, got $version"
   pass "schema_migrations records version $version"
 
   run_schema_v1_refusal "$dir" "$port"
@@ -254,8 +262,8 @@ run_pro_baseline() {
 
   checkpoint_db "$dir"
   version="$(sqlite3 "$dir/octarq.db" "SELECT MAX(version) FROM schema_migrations;")"
-  [ "$version" = "2" ] || fail "octarq-pro v0.10.2 expected schema version 2, got $version"
-  pass "octarq-pro v0.10.2 already records schema version $version"
+  [ "$version" = "$SCHEMA_VERSION" ] || fail "octarq-pro $OLD_PRO_REF records schema version $version, but the current release expects $SCHEMA_VERSION; the baseline path needs an already current database"
+  pass "octarq-pro $OLD_PRO_REF already records schema version $version"
 
   start_server "$BIN_DIR/new-pro" "$LOG_DIR/new-pro-on-pro.log" "$dir" "$port" || fail "current release did not start on the v0.10.2 data directory"
   assert_redirect "http://127.0.0.1:$port/$slug" "short link resolves after starting the current release on the v0.10.2 data directory"
@@ -267,8 +275,13 @@ run_pro_baseline() {
   fi
   pass "no pre-migration backup written (schema version already current, no plugin migration pending)"
   stop_server
-  echo "NOTE: octarq-pro v0.10.2 and the current release both record schema version 2, and no plugin declares Migrations(), so ApplyPluginMigrations has nothing to apply on this path."
+  echo "NOTE: octarq-pro $OLD_PRO_REF and the current release both record schema version $SCHEMA_VERSION, and no plugin declares Migrations(), so ApplyPluginMigrations has nothing to apply on this path."
 }
+
+SCHEMA_VERSION="$(schema_version_at_ref "$NEW_CORE_REF")" || fail "cannot read SchemaVersion from server/internal/db/schema_version.go at $NEW_CORE_REF"
+SCHEMA_V1_VERSION="$(schema_version_at_ref "$SCHEMA_V1_REF")" || fail "cannot read SchemaVersion from server/internal/db/schema_version.go at $SCHEMA_V1_REF"
+[ "$SCHEMA_V1_VERSION" -lt "$SCHEMA_VERSION" ] || fail "the schema-v1 fixture at $SCHEMA_V1_REF records schema version $SCHEMA_V1_VERSION and cannot be refused by a binary at $SCHEMA_VERSION; update SCHEMA_V1_REF to an older reference"
+EXPECTED_VERSION_PAIR="database version $SCHEMA_VERSION, this binary version $SCHEMA_V1_VERSION"
 
 mkdir -p "$LOG_DIR"
 build_binary old-core
