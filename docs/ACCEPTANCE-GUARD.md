@@ -113,7 +113,7 @@ E2E（Playwright）是**粗粒度全链路冒烟与黑天鹅反向拦截器**，
 - PR 作者是 Bot（`github.event.pull_request.user.type == 'Bot'`）。
 - PR 带 `evidence-exempt` label；评审须在 PR 评论里写明原因。
 
-执行入口 `.github/workflows/acceptance-guard.yml`，job 名 `Acceptance guard`，在 `opened` / `edited` / `synchronize` / `reopened` 与 `push main` 触发：PR 事件同时校验 `PRODUCT.md` 与 PR 描述，`push main` 只校验 `PRODUCT.md`。三仓的 workflow 文件除 `runs-on` 外逐字节相同：`octarq` 与 `octarq-plugins` 用 `ubuntu-latest`，`octarq-pro` 用 `[self-hosted, macmini]`（该仓所有 CI job 都跑在自托管 runner 上）。
+执行入口 `.github/workflows/acceptance-guard.yml`，job 名 `Acceptance guard`，在 `opened` / `edited` / `synchronize` / `reopened` / `labeled` 与 `push main` 触发：PR 事件同时校验 `PRODUCT.md` 与 PR 描述，`push main` 只校验 `PRODUCT.md`。三仓的 workflow 文件除 `runs-on` 外逐字节相同：`octarq` 与 `octarq-plugins` 用 `ubuntu-latest`，`octarq-pro` 用 `[self-hosted, macmini]`（该仓所有 CI job 都跑在自托管 runner 上）。
 
 ---
 
