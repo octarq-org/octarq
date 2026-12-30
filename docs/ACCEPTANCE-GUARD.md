@@ -108,10 +108,11 @@ E2E（Playwright）是**粗粒度全链路冒烟与黑天鹅反向拦截器**，
 3. 证据段必须有产物：反引号命令、URL、Markdown 图片或代码块输出，四者其一。
 4. 没有用户可见行为的改动，`User:` 填 `infra`，`Evidence:` 贴 CI 运行链接。
 
-豁免只有两种，且都在 job 日志里留痕：
+豁免有三种，且都在 job 日志里留痕：
 
 - PR 作者是 Bot（`github.event.pull_request.user.type == 'Bot'`）。
-- PR 带 `evidence-exempt` label；评审须在 PR 评论里写明原因。
+- PR 的 head 分支是 `changeset-release/*`（changesets 发版 PR 的正文每次推送都会被重写，写不进 `## User Path`）。
+- PR 带 `evidence-exempt` label（兜底）；评审须在 PR 评论里写明原因。
 
 执行入口 `.github/workflows/acceptance-guard.yml`，job 名 `Acceptance guard`，在 `opened` / `edited` / `synchronize` / `reopened` 与 `push main` 触发：PR 事件同时校验 `PRODUCT.md` 与 PR 描述，`push main` 只校验 `PRODUCT.md`。三仓的 workflow 文件除 `runs-on` 外逐字节相同：`octarq` 与 `octarq-plugins` 用 `ubuntu-latest`，`octarq-pro` 用 `[self-hosted, macmini]`（该仓所有 CI job 都跑在自托管 runner 上）。
 
