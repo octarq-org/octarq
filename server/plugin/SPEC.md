@@ -114,6 +114,14 @@ A plugin pushes tenant-scoped progress or state changes to connected browsers th
 - Without `OCTARQ_REDIS_URL`, delivery stays inside the process. With `OCTARQ_REDIS_URL`, the broker publishes each event to the `octarq:realtime` Redis channel before local delivery so every replica serves the event to its own streams. A Redis connection, authentication, or publish failure fails closed: the publish returns an error and the event is not delivered locally. Startup fails when the configured Redis URL is invalid or unreachable.
 - Core events published through `plugin.PublishEvent` and reactors stay on the in-process bus; only `ctx.Realtime().Publish` traverses Redis.
 
+### 3.5 Public and Portal Layouts
+
+A plugin can own independent public or customer-facing layouts without touching `/admin`:
+
+- `ctx.HandleRoot(handler)` registers the root fallback for tenant-serving hosts. On such hosts `/admin/*` stays closed, `/` and unmatched root paths reach the handler, and `dashboardAllowed` host routing stays unchanged. Only the last registered root handler takes effect; keep root ownership in one plugin per binary.
+- `ctx.HandleStatic(prefix, fs)` mounts an SPA or static site at a clean prefix such as `/portal` or `/app`. The prefix must start with `/`, omit any trailing slash, stay unique, and avoid host-reserved prefixes (`/api`, `/auth`, `/admin`, `/status`, `/instance`, `/login`, `/signup`, `/robots.txt`, `/docs`, `/schemas`, OpenAPI documents). The filesystem must contain `index.html`; unmatched paths under the prefix return that index for client-side routing. Invalid mounts fail startup.
+- Workspace branding tokens reach every surface through `GET /api/auth/config`, resolved from the signed-in workspace or the request host (`appName`, `logoUrl`, `brandColor`, `brandColor2`). `useWorkspaceBrand` in `@octarq/plugin-sdk` loads those tokens; `brandAccentStyle` turns the two colors into `--primary` and `--accent-violet` CSS variables, and `BrandGlyph` renders the logo or initial.
+
 ---
 
 ## 4. Failure Modes & Invariant Rules

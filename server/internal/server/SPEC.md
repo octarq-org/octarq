@@ -12,7 +12,13 @@ metrics, request IDs, logging), and host-based dashboard gating.
 - spec paths (`/openapi.json`, `/docs`, `/schemas/...`) → API reference
 - `/admin/*`, `/status`, `/instance/*`, `/signup`, `/login`, `/robots.txt`
 - Plugin static mounts registered via `plugin.Context.HandleStatic`
-- Everything else in the root namespace → `rootFallback` (if any) else 404
+- On a dashboard host, `/` redirects to `/admin/`; on a tenant-serving host, `/` and every remaining root path go to `rootFallback` when registered, else `404`
+
+## Static Mounts and Public Portals
+
+Plugins register independent landing pages, customer portals, and white-label SPAs with `ctx.HandleStatic(prefix, fs)`. Every mount prefix must start with `/`, be clean without a trailing slash, be unique, and must not overlap a host-reserved prefix (`/api`, `/auth`, `/admin`, `/status`, `/instance`, `/login`, `/signup`, `/robots.txt`, `/docs`, `/schemas`, or the OpenAPI documents). The filesystem must contain `index.html`; unknown paths under a mount serve that index for client-side routing. Invalid mounts fail server construction.
+
+A tenant-bound host that serves traffic cannot reach `/admin/*`; its root falls through to `rootFallback` so a portal or landing page can own `/`. Dashboard hosts keep the `/admin/` redirect and the three-surface admin shell. Workspace branding resolves through `GET /api/auth/config` (`appName`, `logoUrl`, `brandColor`, `brandColor2`) from the active session workspace or the request host.
 
 ## Key Types
 

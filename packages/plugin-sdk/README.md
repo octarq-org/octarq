@@ -95,3 +95,23 @@ useRealtimeEvent<{ percent: number }>({
 ```
 
 The hook connects with credentials to `/api/realtime/stream?events=<topic>`, exposes `connected`, closes the stream on unmount, and ignores malformed frames. `parseRealtimeEnvelope` is exported for custom transports. Events from other workspaces are filtered by the server and never reach the callback.
+
+## Public portals and workspace brand tokens
+
+Public and customer-facing pages can read the workspace brand resolved from the active workspace or request host and apply it without touching the admin shell.
+
+```tsx
+import { BrandGlyph, brandAccentStyle, useWorkspaceBrand } from "@octarq/plugin-sdk";
+
+function Portal() {
+  const { brand, loading, error } = useWorkspaceBrand();
+  return (
+    <main style={brandAccentStyle(brand)}>
+      <BrandGlyph appName={brand.appName} logoUrl={brand.logoUrl} />
+      {loading ? <p>Loading</p> : error ? <p>Brand settings unavailable</p> : <h1>{brand.appName}</h1>}
+    </main>
+  );
+}
+```
+
+`useWorkspaceBrand` requests `/api/auth/config` with credentials and returns `appName`, `logoUrl`, `brandColor`, and `brandColor2`. `brandAccentStyle` maps valid hex colors to the `--primary` and `--accent-violet` CSS variables. `EMPTY_WORKSPACE_BRAND` is exported for initial or fallback state.

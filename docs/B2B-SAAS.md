@@ -1,0 +1,67 @@
+# Building B2B SaaS modules on Octarq
+
+Octarq applications compose tenant-safe CRUD, quotas, approvals, spend, realtime, and public portals from one plugin contract. Every reference below uses the public `server/plugin`, `server/resource`, and `@octarq/plugin-sdk` APIs.
+
+## Workspaces and role checks
+
+Put `RequireAuth: true` on every endpoint and declare the roles allowed to call it with `RequireRole`. Handlers read the tenant and actor from the request context and never accept an organization id from input.
+
+```go
+plugin.EndpointSpec[CreateInvoiceInput, InvoiceOutput]{
+    Name: "invoices_create", Method: "POST", Path: "/api/invoices",
+    RequireAuth: true, RequireRole: []string{"owner", "admin", "finance"},
+    RiskLevel: plugin.RiskLevelWrite, ExposeMCP: true,
+    Handler: p.createInvoice,
+}
+```
+
+`plugin.OrgIDFromContext(ctx)`, `plugin.UserIDFromContext(ctx)`, and `plugin.RoleFromContext(ctx)` carry the verified actor. Scope queries through `plugin.NewTenantDB(db, orgID)` or `tdb.TableScoped(table, "org_id")`. Reject missing tenant context with `401`; never fall back to a bootstrap workspace.
+
+For standard entities, `server/resource` generates the HTTP and MCP endpoints, audit rows, pagination, filters, sorting, search, and bulk operations. Set `ReadRoles` and `WriteRoles` per schema and render the same schema with `<ResourcePage resource="invoices" />`.
+
+## Plans, quotas, and usage
+
+A plan module owns limits and registers `plugin.ServiceQuotaChecker` (`plugin.QuotaChecker`). Its `Check(ctx, orgID, metric, n)` accepts the usage increase or returns `plugin.ErrQuotaExceeded` or `plugin.ErrQuotaUnavailable`.
+
+```go
+if err := plugin.CheckQuota(p.ctx, ctx, orgID, "customers", 1); err != nil {
+    return nil, plugin.NewAgentError(http.StatusPaymentRequired, "quota_exceeded", err.Error(), "", false)
+}
+p.ctx.RecordUsage(orgID, "customers", 1)
+```
+
+Gate plan-only endpoints with `EndpointSpec.Tier` (for example `EndpointSpec{..., Tier: "pro"}`). The host evaluates the tier gate before the handler and returns `402` when the workspace plan does not include it. Feature checks inside handlers use `ctx.FeatureActive(orgID, key)`.
+
+## Spend and metered billing
+
+Register `contracts.SpendLedger` under `contracts.ServiceSpendLedger` and `contracts.ModelPricing` under `contracts.ServiceModelPricing` from `github.com/octarq-org/octarq-plugins/contracts`. Plugins resolve the contracts lazily with `plugin.LookupServiceAs`; a binary without a ledger fails closed with `contracts.ErrSpendUnavailable`.
+
+- `AuthorizeTurn` gates a billable operation before work starts; unknown, paused, unpriced, or over-budget accounts are rejected.
+- `RecordSpend` writes the ledger row and accrues the monthly budget, refusing replayed turn ids with `ErrSpendReplayed`.
+- For subscriptions, store provider customer and price ids in a tenant-scoped table, verify signed webhook payloads before trusting them, and replay idempotently by provider event id inside a database transaction. Subscription state maps to the workspace plan, which drives `QuotaChecker`, `Tier`, and feature keys.
+
+## Approvals and audit
+
+Destructive actions must declare `RiskLevel: plugin.RiskLevelDestructive` and `RequireApproval: true`; registration rejects destructive endpoints without approval. The approval flow records the actor and target, and `ctx.Audit(r, action, targetType, targetID, meta)` writes the audit row for sensitive writes. Resource endpoints already audit `resource.<slug>.<verb>` with field and record details.
+
+## Schema upgrades and demo data
+
+Modules implement `plugin.Migrator` for versioned, prefixed migrations (`<plugin>/<slug>`) and `plugin.Seeder` for idempotent fixtures. `octarq db migrate status` shows applied and pending entries; `octarq db migrate up` backs up existing user tables and applies migrations; mark breaking cleanups `Irreversible: true` so only `--allow-irreversible` runs them. `octarq db seed` runs seeders in one transaction after the schema is current.
+
+## Enterprise SSO and login methods
+
+`ctx.RegisterAuthMethod(plugin.AuthMethod{...})` advertises an external provider on the login screen. After verifying the IdP assertion, call `ctx.LoginByIdentity(w, r, plugin.ExternalIdentity{Provider, Issuer, Subject, Email, OrgID, AllowJIT, JITRole})`; it enforces issuer matching, registration policy, and JIT membership before creating a session. Use `ctx.BindIdentity` for signed-in account linking and `ctx.LoginVerified` when the plugin completed its own credential verification and wants Core to apply email, workspace, two-factor, audit, and session policy.
+
+## Realtime progress and approvals
+
+Publish tenant-scoped events from long-running work with `p.ctx.Realtime().Publish(orgID, "ticket.updated", payload)`. Clients subscribe with `useRealtimeEvent({ topic: "ticket.updated", onEvent })`. With `OCTARQ_REDIS_URL`, events cross replicas; without it, delivery stays in-process. Always include the verified workspace id and keep payloads free of secrets.
+
+## Public portals and workspace branding
+
+- Register a customer portal or landing page with `ctx.HandleStatic("/portal", fsys)`; the filesystem must contain `index.html`, and the prefix must be clean, unique, and outside reserved host paths (`/api`, `/auth`, `/admin`, `/status`, `/instance`, `/login`, `/signup`, `/docs`, `/schemas`).
+- On a tenant-serving custom domain, `ctx.HandleRoot(handler)` owns `/` and unmatched paths while `/admin/*` stays closed. Dashboard hosts keep `/` → `/admin/`.
+- Read `appName`, `logoUrl`, `brandColor`, and `brandColor2` from `GET /api/auth/config`; it resolves workspace settings first and the request host second. In React use `useWorkspaceBrand()`, `brandAccentStyle(brand)`, and `<BrandGlyph>` from `@octarq/plugin-sdk`.
+
+## Testing and seeding
+
+Use `server/testkit` for in-memory tenant tests: `env := testkit.New(t)`, migrate your models, call `env.DoJSON(handler, actor, "POST", "/api/...", body)`, and assert cross-workspace attempts with `env.AssertCrossTenantDenied` or role attempts with `env.AssertRoleDenied`. Frontend tests mount pages through `TestHarness` and `mockPluginApi` from `@octarq/plugin-sdk/testing`.

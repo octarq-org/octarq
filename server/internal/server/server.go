@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path"
 	"strings"
 
 	"github.com/octarq-org/octarq/server/config"
@@ -124,7 +125,11 @@ func New(cfg *config.Config, db *gorm.DB, apiHandler http.Handler, rootFallback 
 		slog.Warn("metrics are off: set OCTARQ_METRICS_TOKEN or the instance metrics token to serve /metrics")
 	}
 
+	seenMounts := make(map[string]bool, len(mounts))
 	for _, m := range mounts {
+		if err := validateStaticMount(m, seenMounts); err != nil {
+			return nil, err
+		}
 		mIdx, err := fs.ReadFile(m.FS, "index.html")
 		if err != nil {
 			return nil, err
@@ -270,6 +275,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/admin/", http.StatusFound)
 			return
 		}
+		if s.rootFallback != nil {
+			s.rootFallback.ServeHTTP(w, r)
+			return
+		}
 		http.NotFound(w, r)
 		return
 	}
@@ -294,6 +303,28 @@ func isSpecPath(path string) bool {
 		return true
 	}
 	return strings.HasPrefix(path, "/schemas/")
+}
+
+var reservedMountPrefixes = []string{"/api", "/auth", "/admin", "/status", "/instance", "/login", "/signup", "/robots.txt", "/docs", "/openapi.json", "/openapi.yaml", "/openapi-3.0.json", "/openapi-3.0.yaml", "/schemas"}
+
+func validateStaticMount(m StaticMount, seen map[string]bool) error {
+	prefix := m.Prefix
+	if !strings.HasPrefix(prefix, "/") || prefix == "/" || path.Clean(prefix) != prefix || strings.Contains(prefix, "//") || strings.HasSuffix(prefix, "/") || strings.ContainsAny(prefix, "?#") {
+		return fmt.Errorf("invalid static mount prefix %q: use a clean absolute path without a trailing slash", m.Prefix)
+	}
+	if m.FS == nil {
+		return fmt.Errorf("static mount %q has no filesystem", prefix)
+	}
+	if seen[prefix] {
+		return fmt.Errorf("duplicate static mount prefix %q", prefix)
+	}
+	for _, reserved := range reservedMountPrefixes {
+		if prefix == reserved || strings.HasPrefix(prefix, reserved+"/") {
+			return fmt.Errorf("static mount prefix %q is reserved by the host", prefix)
+		}
+	}
+	seen[prefix] = true
+	return nil
 }
 
 func (s *Server) dashboardAllowed(host string) bool {
