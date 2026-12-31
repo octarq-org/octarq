@@ -6,3 +6,4 @@ export * from "./tokens";
 export * from "./hooks";
 export * from "./data";
 export * from "./nsgo";
+export * from "./resource";

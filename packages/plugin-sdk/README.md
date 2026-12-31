@@ -66,3 +66,15 @@ import { NsgoMount } from "@octarq/plugin-sdk";
 ```
 
 A load failure renders `fallback` (or an alert). It never renders a blank frame.
+
+## Declarative resource pages
+
+`ResourcePage` renders a complete CRUD table from the schema exposed by `server/resource` at `/api/resources/<slug>/schema`.
+
+```tsx
+import { ResourcePage } from "@octarq/plugin-sdk";
+
+<ResourcePage resource="customers" description="Accounts managed by the sales team." />
+```
+
+It supports server-side pagination, search through `q`, per-field filters, sorting, row selection, bulk delete, create and edit dialogs driven by field types and options, read-only mode, and explicit loading, empty, and error states. Pass `pageSize`, `initialSort`, or `readOnly` to adjust the page. The same package exports `resourceApi` and the `useResource*` hooks for custom screens.

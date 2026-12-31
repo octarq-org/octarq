@@ -1,0 +1,227 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TestHarness, mockPluginApi, type MockRoute } from "../testing";
+import { ResourcePage } from "./ResourcePage";
+import { ResourceApiError, buildListQuery, resourceApi, resourceErrorMessage } from "./api";
+import type { ResourceSchema } from "./types";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const schema: ResourceSchema = {
+  slug: "customers",
+  label: "Customer",
+  pluralLabel: "Customers",
+  description: "B2B accounts",
+  fields: [
+    { name: "name", type: "string", label: "Name", required: true, listColumn: true, filterable: true, sortable: true },
+    { name: "code", type: "string", label: "Code", listColumn: true },
+    { name: "seats", type: "integer", label: "Seats", listColumn: true, filterable: true, sortable: true },
+    { name: "vip", type: "boolean", label: "VIP", listColumn: true },
+    { name: "status", type: "string", label: "Status", options: ["active", "paused"], default: "active" },
+    { name: "notes", type: "text", label: "Notes" },
+    { name: "metadata", type: "json", label: "Metadata" },
+    { name: "created_by", type: "string", label: "Created by", readOnly: true },
+  ],
+};
+
+const record = { id: "c1", name: "Acme", code: "A-1", seats: 12, vip: true, notes: null, created_at: "2026-01-01T00:00:00Z" };
+
+function routes(extra: MockRoute[] = []): MockRoute[] {
+  return [
+    { path: "/api/resources/customers/schema", body: { resource: schema } },
+    { path: /^\/api\/resources\/customers(\?.*)?$/, body: { items: [record], total: 1, page: 1, pageSize: 20 } },
+    ...extra,
+  ];
+}
+
+describe("ResourcePage", () => {
+  it("lists, sorts, filters, creates, edits, deletes and bulk deletes through the resource API", async () => {
+    const api = mockPluginApi(
+      routes([
+        { method: "POST", path: "/api/resources/customers", body: { item: { ...record, id: "c2", name: "Beta" } } },
+        { method: "PATCH", path: "/api/resources/customers", body: { item: { ...record, name: "Acme 2" } } },
+        { method: "DELETE", path: /^\/api\/resources\/customers\/delete\?id=/, body: { ok: true, id: "c1" } },
+        { method: "POST", path: "/api/resources/customers/bulk", body: { action: "delete", affected: 1 } },
+      ]),
+    );
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Acme")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Customers" })).toBeTruthy();
+      expect(screen.getByText("Yes")).toBeTruthy();
+      expect(screen.queryByText("Created by")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Sort by Name" }));
+      await waitFor(() => expect(api.calls.some((call) => call.url.includes("sort=name"))).toBe(true));
+      fireEvent.click(screen.getByRole("button", { name: "Sort by Name" }));
+      await waitFor(() => expect(api.calls.some((call) => call.url.includes("sort=-name"))).toBe(true));
+      fireEvent.change(screen.getByLabelText("Filter by Seats"), { target: { value: "10" } });
+      await waitFor(() => expect(api.calls.some((call) => decodeURIComponent(call.url).includes('"seats":10'))).toBe(true));
+      fireEvent.change(screen.getByLabelText("Search"), { target: { value: "ac" } });
+      await waitFor(() => expect(api.calls.some((call) => call.url.includes("q=ac"))).toBe(true));
+
+      fireEvent.click(screen.getByRole("button", { name: "New Customer" }));
+      fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Beta" } });
+      fireEvent.change(screen.getByLabelText("Seats"), { target: { value: "3" } });
+      fireEvent.change(screen.getByLabelText("Metadata"), { target: { value: '{"tier":2}' } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(api.calls.find((call) => call.method === "POST" && call.url === "/api/resources/customers")?.body).toMatchObject({
+          name: "Beta",
+          seats: 3,
+          metadata: { tier: 2 },
+          status: "active",
+        }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "New Customer" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Name is required.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const name = await screen.findByLabelText("Name");
+      expect((name as HTMLInputElement).value).toBe("Acme");
+      fireEvent.change(name, { target: { value: "Acme 2" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(api.calls.find((call) => call.method === "PATCH")?.body).toMatchObject({
+          id: "c1",
+          name: "Acme 2",
+          seats: 12,
+          vip: true,
+        }),
+      );
+
+      const row = screen.getByText("Acme").closest("tr") as HTMLTableRowElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+      await screen.findByText("Delete Customer?");
+      const forms = Array.from(document.querySelectorAll("form"));
+      const confirm = forms[forms.length - 1];
+      fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(api.calls.some((call) => call.method === "DELETE" && call.url.includes("id=c1"))).toBe(true));
+
+      fireEvent.click(screen.getByLabelText("Select c1"));
+      fireEvent.click(screen.getByRole("button", { name: "Delete selected" }));
+      await screen.findByText("Delete 1 records?");
+      const bulkForms = Array.from(document.querySelectorAll("form"));
+      fireEvent.click(within(bulkForms[bulkForms.length - 1]).getByRole("button", { name: "Delete" }));
+      await waitFor(() =>
+        expect(api.calls.find((call) => call.url === "/api/resources/customers/bulk")?.body).toEqual({ action: "delete", ids: ["c1"] }),
+      );
+    } finally {
+      api.restore();
+    }
+  });
+
+  it("shows schema/list errors and an empty state with a working create action", async () => {
+    const api = mockPluginApi([{ path: "/api/resources/customers/schema", status: 500, body: { detail: "Schema unavailable" } }]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Schema unavailable")).toBeTruthy();
+    } finally {
+      api.restore();
+    }
+    cleanup();
+    const api2 = mockPluginApi([
+      { path: "/api/resources/customers/schema", body: { resource: schema } },
+      { path: /^\/api\/resources\/customers(\?.*)?$/, body: { items: [], total: 0, page: 1, pageSize: 20 } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" readOnly />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("No customers found")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "New Customer" })).toBeNull();
+    } finally {
+      api2.restore();
+    }
+    cleanup();
+    const api3 = mockPluginApi([
+      { path: /^\/api\/resources\/customers(\?.*)?$/, status: 503, body: { message: "List unavailable" } },
+      ...routes(),
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("List unavailable")).toBeTruthy();
+    } finally {
+      api3.restore();
+    }
+  });
+
+  it("supports select all, page size, readOnly rows, option filters and validation errors", async () => {
+    const api = mockPluginApi(
+      routes([
+        { method: "POST", path: "/api/resources/customers", status: 409, body: { message: "Duplicate code" } },
+      ]),
+    );
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" pageSize={10} />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Acme")).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("Select all records"));
+      expect(await screen.findByText("1 selected")).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("Select all records"));
+      expect(screen.queryByText("1 selected")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "New Customer" }));
+      fireEvent.change(await screen.findByLabelText("Seats"), { target: { value: "1.5" } });
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Bad" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Seats must be a whole number.")).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("Seats"), { target: { value: "2" } });
+      fireEvent.change(screen.getByLabelText("Metadata"), { target: { value: "{bad" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Metadata must be valid JSON.")).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("Metadata"), { target: { value: "{}" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Duplicate code")).toBeTruthy();
+    } finally {
+      api.restore();
+    }
+  });
+});
+
+describe("resourceApi", () => {
+  it("builds list queries and maps failures", async () => {
+    expect(buildListQuery()).toBe("");
+    expect(buildListQuery({ page: 2, pageSize: 50, sort: "-name", q: "x", filter: { status: "active" } })).toBe(
+      "?page=2&pageSize=50&sort=-name&q=x&filter=%7B%22status%22%3A%22active%22%7D",
+    );
+    const api = mockPluginApi([
+      { path: "/api/resources/customers/get?id=c1", body: { item: record } },
+      { path: "/api/resources/customers/bulk", method: "POST", body: { action: "delete", affected: 1 } },
+      { path: "/api/resources/customers", method: "PATCH", status: 422, body: { detail: "Bad fields" } },
+    ]);
+    try {
+      expect((await resourceApi.get("customers", "c1")).item.name).toBe("Acme");
+      expect(await resourceApi.bulk("customers", { action: "delete", ids: ["c1"] })).toEqual({ action: "delete", affected: 1 });
+      await expect(resourceApi.update("customers", "c1", { name: "x" })).rejects.toBeInstanceOf(ResourceApiError);
+      await expect(resourceApi.update("customers", "c1", { name: "x" })).rejects.toThrow("Bad fields");
+    } finally {
+      api.restore();
+    }
+    expect(resourceErrorMessage(new Error("plain"))).toBe("plain");
+    expect(resourceErrorMessage("bad")).toBe("The request failed. Try again.");
+  });
+});
