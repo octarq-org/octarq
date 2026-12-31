@@ -42,7 +42,7 @@ export const LockedFeature = forwardRef<HTMLDivElement, LockedFeatureProps>(
             <ProPill>{label}</ProPill>
           </div>
           <p className="text-[13px] leading-relaxed text-muted-foreground">
-            {t("uiCommon.lockedIntro", "This is a {{tier}} feature.", { tier: label })}
+            {t("uiCommon.lockedIntro", "This feature is part of the {{tier}} plan.", { tier: label })}
             {description ? ` ${description}` : ""}
           </p>
         </div>

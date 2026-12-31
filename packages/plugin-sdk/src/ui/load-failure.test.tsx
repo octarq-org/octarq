@@ -11,7 +11,7 @@ const resources = {
       retry: "Retry",
     },
     uiCommon: {
-      lockedIntro: "This is a {{tier}} feature.",
+      lockedIntro: "This feature is part of the {{tier}} plan.",
       upgradeTo: "Upgrade to {{tier}}",
       comparePlans: "Compare plans",
       notAvailable: "{{feature}} is not available.",
@@ -60,7 +60,7 @@ describe("LoadFailure", () => {
     );
     expect(screen.getByTestId("octarq-gate-unlicensed")).toBeTruthy();
     expect(screen.getByText(/Storefront products/i)).toBeTruthy();
-    expect(screen.getByText(/This is a/i)).toBeTruthy();
+    expect(screen.getByText(/This feature is part of/i)).toBeTruthy();
     expect(screen.queryByTestId("page-header")).toBeNull();
     expectNoStatusCodes(container);
   });
@@ -72,7 +72,7 @@ describe("LoadFailure", () => {
     expect(screen.getByTestId("octarq-gate-unavailable")).toBeTruthy();
     expect(screen.getByText("Not part of this build")).toBeTruthy();
     expect(screen.getByText("This installation does not include this plugin.")).toBeTruthy();
-    expect(screen.queryByText(/This is a/i)).toBeNull();
+    expect(screen.queryByText(/This feature is part of/i)).toBeNull();
     expect(screen.queryByTestId("octarq-gate-unlicensed")).toBeNull();
     expectNoStatusCodes(container);
   });
@@ -97,7 +97,7 @@ describe("LoadFailure", () => {
     expect(screen.getByTestId("octarq-gate-denied")).toBeTruthy();
     expect(screen.getByText("Access denied")).toBeTruthy();
     expect(screen.getByText("You don’t have permission to view this page.")).toBeTruthy();
-    expect(screen.queryByText(/This is a/i)).toBeNull();
+    expect(screen.queryByText(/This feature is part of/i)).toBeNull();
     expectSteCopy(container);
   });
 

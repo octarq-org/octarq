@@ -1,6 +1,6 @@
 export const uiCommon = {
   en: {
-    lockedIntro: "This is a {{tier}} feature.",
+    lockedIntro: "This feature is part of the {{tier}} plan.",
     routeUnavailableTitle: "Not part of this build",
     routeUnavailableBody: "This installation does not include this plugin.",
     pluginDisabledTitle: "Plugin disabled",

@@ -79,7 +79,7 @@ describe("PluginGate", () => {
     renderGate(true, new Set<string>(), <Trigger402 />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("octarq-gate-unlicensed").textContent).toContain("This is a Pro feature.");
+      expect(screen.getByTestId("octarq-gate-unlicensed").textContent).toContain("This feature is part of the Pro plan.");
     });
     expect(screen.queryByTestId("octarq-gate-unavailable")).toBeNull();
   });
@@ -99,7 +99,7 @@ describe("PluginGate", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("octarq-gate-unlicensed").textContent).toContain("This is a Elite feature.");
+      expect(screen.getByTestId("octarq-gate-unlicensed").textContent).toContain("This feature is part of the Elite plan.");
     });
   });
 

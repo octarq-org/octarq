@@ -11,7 +11,7 @@ const resources = {
       lockedFeature: "Data tables",
     },
     uiCommon: {
-      lockedIntro: "This is a {{tier}} feature.",
+      lockedIntro: "This feature is part of the {{tier}} plan.",
       upgradeTo: "Upgrade to {{tier}}",
       comparePlans: "Compare plans",
       notAvailable: "{{feature}} is not available.",
@@ -30,7 +30,7 @@ describe("TableError", () => {
 
   it("renders the 402 upsell mask for a licensed-feature error", () => {
     renderWithI18n(<TableError error={{ status: 402 }} />);
-    expect(screen.getByText(/This is a/i)).toBeTruthy();
+    expect(screen.getByText(/This feature is part of/i)).toBeTruthy();
     expect(screen.getByText(/Data tables/i)).toBeTruthy();
   });
 
