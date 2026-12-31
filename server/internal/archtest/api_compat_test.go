@@ -212,10 +212,14 @@ func pluginAPISurface(t *testing.T, dir string) map[string]string {
 	return surface
 }
 
-func TestPluginPublicAPIBaseline(t *testing.T) {
+func TestPublicAPIBaseline(t *testing.T) {
 	server := findServerDir(t)
-	baselinePath := filepath.Join(server, "internal", "archtest", "testdata", "plugin-api-baseline.json")
-	current := pluginAPISurface(t, filepath.Join(server, "plugin"))
+	baselinePath := filepath.Join(server, "internal", "archtest", "testdata", "public-api-baseline.json")
+	packages := []string{"boot", "plugin", "resource", "testkit"}
+	current := map[string]map[string]string{}
+	for _, pkg := range packages {
+		current[pkg] = pluginAPISurface(t, filepath.Join(server, pkg))
+	}
 	if os.Getenv("UPDATE_API_BASELINE") == "1" {
 		encoded, err := json.MarshalIndent(current, "", "  ")
 		if err != nil {
@@ -232,29 +236,36 @@ func TestPluginPublicAPIBaseline(t *testing.T) {
 	}
 	raw, err := os.ReadFile(baselinePath)
 	if err != nil {
-		t.Fatalf("read plugin API baseline: %v", err)
+		t.Fatalf("read public API baseline: %v", err)
 	}
-	var baseline map[string]string
+	var baseline map[string]map[string]string
 	if err := json.Unmarshal(raw, &baseline); err != nil {
-		t.Fatalf("decode plugin API baseline: %v", err)
+		t.Fatalf("decode public API baseline: %v", err)
 	}
 	if reflect.DeepEqual(baseline, current) {
 		return
 	}
 	var diffs []string
-	for key, oldValue := range baseline {
-		newValue, ok := current[key]
-		if !ok {
-			diffs = append(diffs, fmt.Sprintf("- removed %s: %s", key, oldValue))
-		} else if newValue != oldValue {
-			diffs = append(diffs, fmt.Sprintf("~ changed %s:\n    old: %s\n    new: %s", key, oldValue, newValue))
+	for _, pkg := range packages {
+		oldSurface := baseline[pkg]
+		newSurface := current[pkg]
+		if len(oldSurface) == 0 {
+			diffs = append(diffs, fmt.Sprintf("+ added package server/%s", pkg))
 		}
-	}
-	for key, newValue := range current {
-		if _, ok := baseline[key]; !ok {
-			diffs = append(diffs, fmt.Sprintf("+ added %s: %s", key, newValue))
+		for key, oldValue := range oldSurface {
+			newValue, ok := newSurface[key]
+			if !ok {
+				diffs = append(diffs, fmt.Sprintf("- removed %s.%s: %s", pkg, key, oldValue))
+			} else if newValue != oldValue {
+				diffs = append(diffs, fmt.Sprintf("~ changed %s.%s:\n    old: %s\n    new: %s", pkg, key, oldValue, newValue))
+			}
+		}
+		for key, newValue := range newSurface {
+			if _, ok := oldSurface[key]; !ok {
+				diffs = append(diffs, fmt.Sprintf("+ added %s.%s: %s", pkg, key, newValue))
+			}
 		}
 	}
 	sort.Strings(diffs)
-	t.Fatalf("the public server/plugin API changed. Review each line as a SemVer contract change, then regenerate the baseline with UPDATE_API_BASELINE=1 go test ./internal/archtest -run TestPluginPublicAPIBaseline -count=1:\n%s", strings.Join(diffs, "\n"))
+	t.Fatalf("the public server API changed. Review each line as a SemVer contract change, then regenerate the baseline with UPDATE_API_BASELINE=1 go test ./internal/archtest -run TestPublicAPIBaseline -count=1:\n%s", strings.Join(diffs, "\n"))
 }
