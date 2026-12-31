@@ -63,6 +63,7 @@ See [docs/APP-DEVELOPERS.md](docs/APP-DEVELOPERS.md) for the application develop
 
 ```bash
 go install github.com/octarq-org/octarq/server@latest
+mv "$(go env GOPATH)/bin/server" "$(go env GOPATH)/bin/octarq"
 octarq new my-saas
 cd my-saas
 octarq dev
