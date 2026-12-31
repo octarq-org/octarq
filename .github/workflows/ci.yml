@@ -174,8 +174,8 @@ jobs:
         env:
           OCTARQ_PLUGINS: >-
             [{"go":"github.com/octarq-org/octarq-plugins/dns","npm":"@octarq/plugin-dns"},
-            {"go":"github.com/octarq-org/octarq-plugins/links","npm":"@octarq/plugin-links"},
-            {"go":"github.com/octarq-org/octarq-plugins/mail","npm":"@octarq/plugin-mail"}]
+            {"go":"github.com/octarq-org/octarq-plugins/links","gomod":"github.com/octarq-org/octarq-plugins/links@v0.2.4","npm":"@octarq/plugin-links"},
+            {"go":"github.com/octarq-org/octarq-plugins/mail","gomod":"github.com/octarq-org/octarq-plugins/mail@v0.1.4","npm":"@octarq/plugin-mail"}]
         run: |
           go run ./cmd/octarq-build
           go build ./...
