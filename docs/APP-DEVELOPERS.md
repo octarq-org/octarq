@@ -1,0 +1,130 @@
+# Application developer guide
+
+Octarq is a full-stack framework for multi-tenant B2B SaaS and AI-native back-office applications. One Go binary serves the HTTP API, the MCP server, and the embedded React application.
+
+## Create an application
+
+```bash
+go install github.com/octarq-org/octarq/server@latest
+octarq new my-saas
+cd my-saas
+octarq dev
+```
+
+`octarq new` generates a standalone repository:
+
+- `cmd/server/main.go` is the composition root. It passes your plugins to `boot.Run`.
+- `modules/` holds local Go plugins. The sample `tickets` module registers an `EndpointSpec`, exposes it through HTTP and MCP, and mounts the React build with `ctx.HandleStatic("/app", webassets.Dist())`.
+- `web/` is a Vite, React, and Tailwind SPA that uses `@octarq/plugin-sdk`. Production assets live in `web/dist` and are embedded into the Go binary by `web/embed.go`.
+- `octarq.yaml` configures code generation. `Dockerfile` builds a distroless image with both the Go server and the embedded UI.
+
+The generated module requires the published `github.com/octarq-org/octarq/server` module. Use `--octarq-version` to pin another released version.
+
+## Develop
+
+```bash
+octarq dev
+```
+
+`octarq dev` checks for `air`, `pnpm`, and `octarq.yaml` before starting anything. It runs the Go server through Air, starts Vite for the app UI, proxies the `/app` static mount to Vite through `OCTARQ_DEV_MOUNT_PROXY`, and reruns `octarq codegen` when Go files or `octarq.yaml` change.
+
+- Backend and embedded application: `http://localhost:8680/admin/` and `http://localhost:8680/app/`
+- Vite HMR: `http://localhost:5173/app/`
+- Flags: `--dir`, `--port`, `--web-port`
+
+## Type-safe API client
+
+`octarq codegen` reads the application OpenAPI document and writes typed TypeScript into `web/src/api/generated`:
+
+- `types.ts` and `schemas.ts` contain request and response types plus Zod validators.
+- `client.ts` contains a typed fetch client and `OctarqApiError`.
+- `hooks.ts` contains TanStack Query `useQuery` and `useMutation` hooks named after each operation.
+
+Configure it through `octarq.yaml` or flags:
+
+```bash
+octarq codegen --spec openapi.json --out web/src/api/generated
+octarq codegen --config octarq.yaml
+```
+
+Each plugin endpoint registered through `plugin.RegisterEndpoint` gets an `operationId` equal to its endpoint `Name`, so names such as `tickets_list` become `useTicketsList`.
+
+## Declarative resources
+
+`server/resource` turns one `resource.Schema` into a tenant-scoped table plus list, get, create, update, delete, bulk, and schema endpoints. Register the plugin from the composition root:
+
+```go
+plugin.Plugin{
+    resource.NewPlugin("crm", resource.Schema{ /* ... */ }),
+}
+```
+
+Resources include filters, sorting, search, role checks, audit logs, and MCP tools. On the frontend, render a resource with:
+
+```tsx
+import { ResourcePage } from "@octarq/plugin-sdk";
+
+export function Customers() {
+  return <ResourcePage resource="customers" title="Customers" />;
+}
+```
+
+See [server/resource/README.md](../server/resource/README.md) for the schema reference.
+
+## Migrations and seed data
+
+Plugins can implement `plugin.Migrator` with module-prefixed migration IDs. Startup applies pending migrations and writes a pre-migration backup before changing an existing database. Irreversible migrations are never applied automatically.
+
+```bash
+./server db migrate status
+./server db migrate up --dry-run
+./server db migrate up
+./server db migrate up --allow-irreversible
+./server db seed
+```
+
+Any plugin can implement `plugin.Seeder` to seed demonstration or end-to-end data. Seeders run in one transaction after the schema is current. See [docs/UPGRADING.md](UPGRADING.md) and [server/plugin/SPEC.md](../server/plugin/SPEC.md).
+
+## Testing an application
+
+`server/testkit` provides an in-memory SQLite environment, tenant contexts, and helpers for asserting role and cross-tenant denials:
+
+```go
+env := testkit.New(t)
+env.AutoMigrate(&Widget{})
+rec := env.DoJSON(handler, testkit.Actor{OrgID: 1, UserID: 7, Role: "member"}, http.MethodGet, "/api/resources/widgets", nil)
+env.AssertRoleDenied(t, handler, actor, http.MethodPost, "/api/resources/widgets", body)
+env.AssertCrossTenantDenied(t, handler, actor, http.MethodGet, "/api/resources/widgets/get?id=1", nil)
+```
+
+Frontend tests use `TestHarness` and `mockPluginApi` from `@octarq/plugin-sdk/testing`. See [server/testkit/README.md](../server/testkit/README.md).
+
+## SaaS building blocks
+
+- **Tenancy and permissions**: every request carries an organization context. Use `plugin.TenantDB` or `resource` for scoped data and `EndpointSpec.RequireRole` for role gates.
+- **Quotas and usage**: check `plugin.ServiceQuotaChecker` and `CheckQuota` before expensive work, and record usage through the usage service.
+- **Billing contracts**: spend and model pricing interfaces live in `octarq-plugins/contracts`.
+- **Approvals and audit**: destructive endpoints require `RequireApproval`; resource mutations write `models.AuditLog` rows.
+- **Realtime**: call `ctx.Realtime().Publish(orgID, topic, payload)` and subscribe on the client with `useRealtimeEvent({ topic, onEvent })`. With `OCTARQ_REDIS_URL` configured, events bridge across replicas; without it they stay in-process.
+- **Public pages and portals**: plugins mount independent SPAs with `ctx.HandleStatic("/portal", fs)` and provide a tenant root page with `ctx.HandleRoot(handler)`. Workspace branding is read with `useWorkspaceBrand()` and applied with `brandAccentStyle()`.
+- **Authentication extensions**: register an auth method with `plugin.RegisterAuthMethod` and issue sessions through `ctx.LoginVerified` after verifying your own credential.
+
+See [docs/B2B-SAAS.md](B2B-SAAS.md) for a walkthrough of these contracts.
+
+## Reference applications
+
+- [examples/helpdesk-saas](../examples/helpdesk-saas): ticket desk with customers, tickets, messages, a custom console endpoint, embedded React UI, and Kubernetes manifests.
+- [examples/agent-ops](../examples/agent-ops): agent operations console with agents, runs, approvals, a usage ledger, and the same deployment path.
+
+Both examples build from the repository root:
+
+```bash
+docker build -f examples/helpdesk-saas/Dockerfile -t helpdesk-saas:v1.0.0 .
+```
+
+## Stability and production
+
+- [docs/API-STABILITY.md](API-STABILITY.md): SemVer policy and frozen Go and TypeScript API baselines.
+- [docs/UPGRADING.md](UPGRADING.md): migration, backup, rollback, and upgrade verification.
+- `octarq doctor --live`: checks secrets, cookies, CORS, backups, TLS proxy settings, database connectivity, and Redis health.
+- `scripts/verify-upgrade.sh`: automated upgrade and rollback drill for an existing installation.
