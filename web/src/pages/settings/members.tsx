@@ -142,23 +142,26 @@ export function OrgMembersManager() {
                   />
                 </Field>
               </div>
-              <div className="sm:w-32">
-                <span className="label text-xs">{t("settings.accessRole")}</span>
-                <Select
-                  className="mt-1 text-xs"
-                  aria-label={t("settings.accessRole")}
-                  value={role}
-                  onValueChange={setRole}
-                  options={[
-                    { value: "member", label: t("settings.roleMember") },
-                    { value: "admin", label: t("settings.roleAdmin") },
-                    { value: "owner", label: t("settings.roleOwner") },
-                  ]}
-                />
+              <div className="sm:w-36">
+                <Field label={t("settings.accessRole")}>
+                  <Select
+                    className="text-xs"
+                    aria-label={t("settings.accessRole")}
+                    value={role}
+                    onValueChange={setRole}
+                    options={[
+                      { value: "member", label: t("settings.roleMember") },
+                      { value: "admin", label: t("settings.roleAdmin") },
+                      { value: "owner", label: t("settings.roleOwner") },
+                    ]}
+                  />
+                </Field>
               </div>
-              <Button variant="primary" className="sm:w-auto py-2 text-xs shrink-0" disabled={busy || !email}>
-                {busy ? t("settings.inviting") : t("settings.inviteMember")}
-              </Button>
+              <div className="mb-4 shrink-0">
+                <Button variant="primary" className="w-full sm:w-auto text-xs" disabled={busy || !email}>
+                  {busy ? t("settings.inviting") : t("settings.inviteMember")}
+                </Button>
+              </div>
             </form>
           </PageCard>
         </PageSection>

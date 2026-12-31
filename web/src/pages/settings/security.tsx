@@ -201,6 +201,7 @@ export function SecuritySettings() {
   const [enrollCode, setEnrollCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
 
+  const [disableOpen, setDisableOpen] = useState(false);
   const [disableCode, setDisableCode] = useState("");
 
   async function load() {
@@ -268,6 +269,7 @@ export function SecuritySettings() {
     try {
       await api.twoFADisable({ code: disableCode.trim(), password });
       setDisableCode("");
+      setDisableOpen(false);
       setMsg(t("settings.twoFADisabledMsg"));
       toast.success(t("settings.twoFADisabledMsg"));
       await load();
@@ -300,14 +302,6 @@ export function SecuritySettings() {
         action={<StatusBadge tone={enabled == null ? "idle" : enabled ? "success" : "idle"}>{enabled == null ? "…" : enabled ? t("settings.enabled") : t("settings.disabled")}</StatusBadge>}
       >
         <PageCard className="space-y-4">
-          {enabled && (
-            <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">{t("settings.twoFACoverageBase")}</p>
-              {hasOauth && <p className="text-xs text-muted-foreground">{t("settings.twoFACoverageOauth")}</p>}
-              {hasSso && <p className="text-xs text-muted-foreground">{t("settings.twoFACoverageSso")}</p>}
-            </div>
-          )}
-
           {err && <p className="text-sm text-danger-fg">{err}</p>}
           {msg && <p className="text-sm text-success-fg">{msg}</p>}
 
@@ -349,13 +343,27 @@ export function SecuritySettings() {
             </div>
           )}
 
-          {enabled && (
+          {enabled && !disableOpen && (
+            <Button variant="danger" size="sm" onClick={() => setDisableOpen(true)} disabled={busy}>
+              {t("settings.disable2FA")}
+            </Button>
+          )}
+
+          {enabled && disableOpen && (
             <div className="space-y-3 rounded-lg border border-border bg-well p-4">
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">{t("settings.twoFACoverageBase")}</p>
+                {hasOauth && <p className="text-xs text-muted-foreground">{t("settings.twoFACoverageOauth")}</p>}
+                {hasSso && <p className="text-xs text-muted-foreground">{t("settings.twoFACoverageSso")}</p>}
+              </div>
               <p className="text-xs text-muted-foreground">{t("settings.disableInstructions")}</p>
               <Field label={t("settings.verificationCode")}>
                 <Input className="text-sm" value={disableCode} onChange={(e) => setDisableCode(e.target.value)} placeholder={t("settings.disableCodePlaceholder")} autoComplete="one-time-code" />
               </Field>
-              <Button variant="danger" size="sm" onClick={disable} disabled={busy || !disableCode.trim()}>{busy ? "…" : t("settings.disable2FA")}</Button>
+              <div className="flex gap-2">
+                <Button variant="danger" size="sm" onClick={disable} disabled={busy || !disableCode.trim()}>{busy ? "…" : t("settings.disable2FA")}</Button>
+                <Button variant="ghost" size="sm" onClick={() => { setDisableOpen(false); setDisableCode(""); }}>{t("settings.cancel")}</Button>
+              </div>
             </div>
           )}
         </PageCard>

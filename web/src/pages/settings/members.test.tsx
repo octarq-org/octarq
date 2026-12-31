@@ -44,6 +44,9 @@ describe("OrgMembersManager suite", () => {
     renderMembersManager("admin", false);
 
     const emailInput = await screen.findByPlaceholderText("colleague@example.com");
+    const roleTrigger = screen.getByRole("combobox", { name: /^role$/i });
+    expect(roleTrigger.closest("div.mb-4")).not.toBeNull();
+    expect(emailInput.closest("div.mb-4")).not.toBeNull();
     fireEvent.change(emailInput, { target: { value: "newbie@acme.com" } });
     fireEvent.click(screen.getByRole("button", { name: /invite member/i }));
 
