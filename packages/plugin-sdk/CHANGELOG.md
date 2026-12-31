@@ -1,5 +1,14 @@
 # @octarq-org/plugin-sdk
 
+## 0.29.0
+
+### Minor Changes
+
+- 28a8843: Export `routerBasename` from `@octarq/plugin-sdk` so the dashboard router and `appHref` share one base path. Remove the unused `LockedFallback` export.
+- 7c7b0e2: Add `upgradeHref` and `onUpgrade` to `RouteGateCard` and `LoadFailure`. Stop linking denied pages to `/settings/members` unless the caller passes both `backHref` and `backLabel`.
+
+  Reword the English locked-feature line to "This feature is part of the {{tier}} plan." so the Elite tier reads grammatically.
+
 ## 0.28.0
 
 ### Minor Changes
