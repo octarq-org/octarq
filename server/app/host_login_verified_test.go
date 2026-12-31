@@ -27,3 +27,18 @@ func TestBuildPluginContextLoginVerifiedWiring(t *testing.T) {
 		t.Fatal("expected LoginVerified to be wired when apiHandler is present")
 	}
 }
+
+func TestBuildPluginContextRealtimeWiring(t *testing.T) {
+	a := bootApp(t)
+	pctx := a.buildPluginContext(pluginContextParams{gdb: a.gdb})
+	if pctx.Realtime == nil {
+		t.Fatal("expected Realtime to be wired")
+	}
+	broker := pctx.Realtime()
+	if broker == nil {
+		t.Fatal("expected a non-nil realtime broker")
+	}
+	if err := broker.Publish(0, "ticket.updated", map[string]any{"id": "t1"}); err == nil {
+		t.Fatal("expected Publish with org 0 to fail")
+	}
+}

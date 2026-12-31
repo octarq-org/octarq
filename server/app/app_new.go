@@ -28,6 +28,9 @@ func New() (*App, error) {
 	}
 
 	eventbus.Init(gdb)
+	if err := eventbus.InitRealtime(cfg.RedisURL); err != nil {
+		return nil, fmt.Errorf("open the realtime bus: %w", err)
+	}
 	safehttp.SetAllowPrivateWebhooks(cfg.AllowPrivateWebhooks)
 	safehttp.SetAllowPrivateSMTP(cfg.AllowPrivateSMTP)
 

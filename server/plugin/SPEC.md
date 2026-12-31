@@ -105,6 +105,17 @@ not matter and core never imports the feature plugin.
 
 ---
 
+### 3.4 Realtime Channel
+
+A plugin pushes tenant-scoped progress or state changes to connected browsers through `ctx.Realtime().Publish(orgID, topic, payload)`. The broker validates that `orgID` is non-zero, `topic` matches `^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$`, and `payload` marshals to JSON; a refused publish returns an error and delivers nothing.
+
+- The topic is the SSE event name. Browsers subscribe with `useRealtimeEvent({ topic, onEvent })` from `@octarq/plugin-sdk`, which opens `/api/realtime/stream?events=<topic>` with credentials and reconnects through `EventSource`.
+- The stream is authenticated and filtered to the caller's active workspace, so an event published for one workspace never reaches another workspace's stream.
+- Without `OCTARQ_REDIS_URL`, delivery stays inside the process. With `OCTARQ_REDIS_URL`, the broker publishes each event to the `octarq:realtime` Redis channel before local delivery so every replica serves the event to its own streams. A Redis connection, authentication, or publish failure fails closed: the publish returns an error and the event is not delivered locally. Startup fails when the configured Redis URL is invalid or unreachable.
+- Core events published through `plugin.PublishEvent` and reactors stay on the in-process bus; only `ctx.Realtime().Publish` traverses Redis.
+
+---
+
 ## 4. Failure Modes & Invariant Rules
 
 | Invariant Rule | Violation Behavior | Required Remediation |

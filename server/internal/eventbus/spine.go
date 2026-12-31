@@ -79,9 +79,9 @@ func Subscribe(opts SubscribeOpts) (<-chan Envelope, func()) {
 	return s.ch, cancel
 }
 
-func PublishEnvelope(env Envelope) {
+func normalizeEnvelope(env Envelope) (Envelope, bool) {
 	if env.OrgID == 0 || env.Key == "" {
-		return
+		return env, false
 	}
 	if env.ID == "" {
 		env.ID = spineRandHex(16)
@@ -89,7 +89,18 @@ func PublishEnvelope(env Envelope) {
 	if env.OccurredAt.IsZero() {
 		env.OccurredAt = time.Now()
 	}
+	return env, true
+}
 
+func PublishEnvelope(env Envelope) {
+	env, ok := normalizeEnvelope(env)
+	if !ok {
+		return
+	}
+	dispatchEnvelope(env)
+}
+
+func dispatchEnvelope(env Envelope) {
 	spMu.RLock()
 	subs := make([]*spineSub, len(spSubs))
 	copy(subs, spSubs)

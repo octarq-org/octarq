@@ -17,3 +17,10 @@ export {
   type PluginStreamHandle,
   type PluginStreamOptions,
 } from "./hooks";
+export {
+  useRealtimeEvent,
+  parseRealtimeEnvelope,
+  type RealtimeEvent,
+  type RealtimeEventOptions,
+  type RealtimeEventHandle,
+} from "./realtime";

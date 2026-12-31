@@ -19,6 +19,7 @@ import (
 	"github.com/octarq-org/octarq/server/internal/api"
 	"github.com/octarq-org/octarq/server/internal/cron"
 	"github.com/octarq-org/octarq/server/internal/endpoint"
+	"github.com/octarq-org/octarq/server/internal/eventbus"
 	"github.com/octarq-org/octarq/server/internal/monitor"
 	"github.com/octarq-org/octarq/server/internal/server"
 	"github.com/octarq-org/octarq/server/plugin"
@@ -195,6 +196,9 @@ func (a *App) serve(ctx context.Context, p serverRunParams) error {
 	if err := stopPlugins(shutCtx, p.stopPluginContext, a.plugins); err != nil {
 		slog.Warn("plugin shutdown reported errors", "err", err)
 		shutErr = errors.Join(shutErr, err)
+	}
+	if err := eventbus.ShutdownRealtime(); err != nil {
+		slog.Warn("realtime shutdown failed", "err", err)
 	}
 	return shutErr
 }

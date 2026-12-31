@@ -78,3 +78,20 @@ import { ResourcePage } from "@octarq/plugin-sdk";
 ```
 
 It supports server-side pagination, search through `q`, per-field filters, sorting, row selection, bulk delete, create and edit dialogs driven by field types and options, read-only mode, and explicit loading, empty, and error states. Pass `pageSize`, `initialSort`, or `readOnly` to adjust the page. The same package exports `resourceApi` and the `useResource*` hooks for custom screens.
+
+
+## Realtime events
+
+`useRealtimeEvent` subscribes to the authenticated server event stream for one tenant-scoped topic. The backend publishes it with `ctx.Realtime().Publish(orgID, topic, payload)`.
+
+```tsx
+import { useRealtimeEvent } from "@octarq/plugin-sdk";
+
+useRealtimeEvent<{ percent: number }>({
+  topic: "job.progress",
+  onEvent: (event) => setProgress(event.payload.percent),
+  onError: () => setOffline(true),
+});
+```
+
+The hook connects with credentials to `/api/realtime/stream?events=<topic>`, exposes `connected`, closes the stream on unmount, and ignores malformed frames. `parseRealtimeEnvelope` is exported for custom transports. Events from other workspaces are filtered by the server and never reach the callback.

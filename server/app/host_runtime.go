@@ -341,7 +341,8 @@ func (a *App) buildPluginContext(params pluginContextParams) *plugin.Context {
 			}
 			return errors.New("cron engine not configured")
 		},
-		Cron: params.cronEngine,
+		Cron:     params.cronEngine,
+		Realtime: func() plugin.RealtimeBroker { return eventbus.Realtime() },
 	}
 
 	if params.httpMode {

@@ -58,6 +58,14 @@ plugin SPI).
   drain-modify-refill under backpressure.
 - `DroppedTotal` exposes cumulative drops as a metrics seam.
 
+### Realtime Channel
+
+- `Realtime().Publish(orgID, topic, payload)` validates org, topic pattern, and JSON payload before delivery.
+- Without a Redis URL the envelope dispatches through the in-process spine only.
+- With `OCTARQ_REDIS_URL`, `InitRealtime` pings, subscribes to `octarq:realtime`, and stores a random per-process origin. `Publish` sends the origin-tagged wire envelope to Redis first; a Redis failure fails the publish with no local dispatch. The subscriber dispatches envelopes from other origins and skips its own origin so each process delivers once.
+- Malformed or incomplete wire messages are ignored; `ShutdownRealtime` cancels the subscriber and closes the client and pub/sub connection.
+- Internet core events from `PublishEnvelope` stay in-process; only `Realtime().Publish` traverses Redis.
+
 ## Reactor Engine
 
 - `ReactorRegistry.Start` builds `reactorsByKey` routing and spawns one worker

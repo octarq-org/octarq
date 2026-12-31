@@ -187,6 +187,7 @@ type Context struct {
 	RegisterNotificationChannel func(ch NotificationChannel)
 	RegisterCron                func(name string, spec string, handler func(ctx context.Context) error) error
 	Cron                        CronService
+	Realtime                    func() RealtimeBroker
 	Host                        Host
 	TenantDB                    func(orgID uint) *TenantDB
 }
