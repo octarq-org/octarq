@@ -3,6 +3,7 @@ package scaffold
 import (
 	"embed"
 	"fmt"
+	"go/format"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,8 +11,7 @@ import (
 	"text/template"
 )
 
-//go:embed app_templates
-//go:embed app_templates/.gitignore.tmpl
+//go:embed all:app_templates
 var appTemplatesFS embed.FS
 
 type AppOptions struct {
@@ -87,11 +87,20 @@ func GenerateApp(o AppOptions) ([]string, error) {
 			return fmt.Errorf("rendering template %s: %w", path, err)
 		}
 
+		rendered := []byte(buf.String())
+		if strings.HasSuffix(rel, ".go") {
+			formatted, err := format.Source(rendered)
+			if err != nil {
+				return fmt.Errorf("formatting template %s: %w", path, err)
+			}
+			rendered = formatted
+		}
+
 		outPath := filepath.Join(o.Dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(outPath, []byte(buf.String()), 0o644); err != nil {
+		if err := os.WriteFile(outPath, rendered, 0o644); err != nil {
 			return err
 		}
 		created = append(created, rel)

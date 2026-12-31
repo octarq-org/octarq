@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/octarq-org/octarq/server/plugin"
+	webassets "{{.Module}}/web"
 )
 
 type Plugin struct{}
@@ -46,6 +47,9 @@ func (Plugin) Mount(_ plugin.Mux, ctx *plugin.Context) {
 			}, nil
 		},
 	})
+	if ctx.HandleStatic != nil {
+		ctx.HandleStatic("/app", webassets.Dist())
+	}
 }
 
 func (Plugin) Menus() []plugin.MenuItem {

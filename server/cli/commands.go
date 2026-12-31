@@ -108,6 +108,51 @@ Specify either codegen.openapi or codegen.spec (not both). Relative paths resolv
 	return cmd
 }
 
+func newDevCommand(d Deps) *cobra.Command {
+	var dirFlag string
+	var portFlag string
+	var webPortFlag string
+	cmd := &cobra.Command{
+		Use:   "dev",
+		Short: "Run the backend, Vite dev server, and typed API regeneration",
+		Long: `Run a standalone octarq app in development.
+
+Starts Air for the Go backend, Vite for the application UI with hot module reload, and a watcher that regenerates TypeScript API types when Go code or octarq.yaml changes.
+
+Requirements:
+  octarq.yaml in the app directory
+  air on PATH or in $(go env GOPATH)/bin
+  pnpm on PATH
+  Backend port and web port must differ
+
+Flags:
+  --dir <app>         App directory (default: .)
+  --port <port>       Backend port (default: OCTARQ_PORT or 8680)
+  --web-port <port>   Vite dev server port (default: 5173)`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var forwarded []string
+			if cmd.Flags().Changed("dir") {
+				forwarded = append(forwarded, "--dir", dirFlag)
+			}
+			if cmd.Flags().Changed("port") {
+				forwarded = append(forwarded, "--port", portFlag)
+			}
+			if cmd.Flags().Changed("web-port") {
+				forwarded = append(forwarded, "--web-port", webPortFlag)
+			}
+			if d.Dev != nil {
+				return codeErr(d.Dev(forwarded))
+			}
+			return codeErr(RunDev(forwarded, cmd.OutOrStdout(), cmd.ErrOrStderr()))
+		},
+	}
+	cmd.Flags().StringVar(&dirFlag, "dir", "", "App directory (default: .)")
+	cmd.Flags().StringVar(&portFlag, "port", "", "Backend port (default: OCTARQ_PORT or 8680)")
+	cmd.Flags().StringVar(&webPortFlag, "web-port", "", "Vite dev server port (default: 5173)")
+	return cmd
+}
+
 func newBackupCommand(d Deps) *cobra.Command {
 	var out string
 	var remote bool

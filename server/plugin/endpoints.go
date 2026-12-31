@@ -205,6 +205,7 @@ func (s EndpointSpec[In, Out]) RegisterHTTP(api huma.API, opts HTTPOptions) erro
 		return err
 	}
 	op := huma.Operation{
+		OperationID: s.Name,
 		Method:      s.EndpointMethod(),
 		Path:        s.EndpointPath(),
 		Summary:     s.EndpointSummary(),

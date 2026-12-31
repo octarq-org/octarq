@@ -1,0 +1,71 @@
+import { Alert, Button, PageEmpty, PageRow, PageRows, PageShell, Skeleton } from "@octarq/plugin-sdk";
+import { OctarqApiError, useTicketsList } from "./api/generated";
+
+function TicketsError({ error, retry }: { error: unknown; retry: () => void }) {
+  const status = error instanceof OctarqApiError ? error.status : 0;
+  if (status === 401) {
+    return <PageEmpty title="Sign in required" detail="Sign in to the admin console, then reload this page." />;
+  }
+  if (status === 402) {
+    return <PageEmpty title="Upgrade required" detail="This feature is not included in the current license." />;
+  }
+  if (status === 404) {
+    return <PageEmpty title="Module not installed" detail="The tickets module is not built into this installation." />;
+  }
+  return (
+    <Alert
+      variant="danger"
+      actions={
+        <Button variant="secondary" size="sm" onClick={retry}>
+          Retry
+        </Button>
+      }
+    >
+      Could not load tickets.
+    </Alert>
+  );
+}
+
+export function App() {
+  const tickets = useTicketsList();
+  const retry = () => {
+    void tickets.refetch();
+  };
+
+  return (
+    <PageShell
+      title="Tickets"
+      description="Sample tickets served by the Go module."
+      action={
+        <Button variant="secondary" onClick={retry}>
+          Refresh tickets
+        </Button>
+      }
+    >
+      {tickets.isPending ? (
+        <div role="status" aria-label="Loading tickets">
+          <PageRows>
+            <PageRow title={<Skeleton className="h-4 w-40" />} description={<Skeleton className="h-3 w-24" />} />
+            <PageRow title={<Skeleton className="h-4 w-52" />} description={<Skeleton className="h-3 w-24" />} />
+            <PageRow title={<Skeleton className="h-4 w-36" />} description={<Skeleton className="h-3 w-24" />} />
+          </PageRows>
+        </div>
+      ) : tickets.error ? (
+        <TicketsError error={tickets.error} retry={retry} />
+      ) : tickets.data.items.length === 0 ? (
+        <PageEmpty title="No tickets found" detail="Connect a module to create the first ticket." />
+      ) : (
+        <PageRows>
+          {tickets.data.items.map((ticket) => (
+            <PageRow
+              key={ticket.id}
+              title={ticket.title}
+              description={`Ticket ${ticket.id}`}
+              control={<span>{ticket.status}</span>}
+            />
+          ))}
+        </PageRows>
+      )}
+    </PageShell>
+  );
+}

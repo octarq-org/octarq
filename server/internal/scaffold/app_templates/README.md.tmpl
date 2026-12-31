@@ -6,16 +6,26 @@ Standalone Octarq application scaffolded with `octarq new {{.Name}}`.
 
 - `cmd/server/main.go`: composition root calling `github.com/octarq-org/octarq/server/boot`
 - `modules/tickets/`: sample backend module exposing `GET /api/tickets/list` over HTTP and MCP
-- `web/`: React UI extension package implementing `UIPlugin` against `@octarq/plugin-sdk`
-- `octarq.yaml`: application metadata
-- `Dockerfile`: multi-stage Go build producing a single binary
+- `web/`: React, Vite, and Tailwind SPA consuming `@octarq/plugin-sdk` and the generated API client
+- `web/src/api/generated/`: typed API client, Zod schemas, and TanStack Query hooks
+- `octarq.yaml`: application metadata and codegen settings
+- `Dockerfile`: multi-stage pnpm and Go build producing a single binary
 
 ## Commands
 
 ```sh
-go mod tidy
+cd web && pnpm install && pnpm build
 go build ./cmd/server
-go run ./cmd/server
-go run ./cmd/server openapi
-go run ./cmd/server mcp
+octarq dev
+octarq codegen
+octarq new
 ```
+
+`octarq dev` runs the Go backend with Air, the Vite dev server, and the OpenAPI codegen watcher together.
+
+## URLs
+
+- `/app/`: embedded application UI
+- `/admin/`: Octarq admin console
+
+`octarq dev` serves the app UI through Vite with hot module reload at `http://localhost:5173/app/`.

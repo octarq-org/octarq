@@ -316,6 +316,43 @@ func TestDevWebProxyConfig(t *testing.T) {
 	}
 }
 
+func TestDevMountProxyConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("OCTARQ_SECRET_KEY", "1234567890123456")
+	t.Setenv("OCTARQ_ADMIN_PASSWORD", "octarq-test-pw")
+	t.Setenv("OCTARQ_DB_DRIVER", "sqlite")
+	t.Setenv("OCTARQ_DB_DSN", filepath.Join(dir, "octarq.db"))
+	t.Setenv("OCTARQ_DEV_MOUNT_PROXY", "http://localhost:5173")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.DevMountProxy != "http://localhost:5173" {
+		t.Errorf("DevMountProxy = %q, want http://localhost:5173", cfg.DevMountProxy)
+	}
+}
+
+func TestDevMountProxyConfigFromYAML(t *testing.T) {
+	dir := t.TempDir()
+	yamlPath := filepath.Join(dir, "octarq.yaml")
+	if err := os.WriteFile(yamlPath, []byte("dev:\n  mount_proxy: http://localhost:5174\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OCTARQ_SECRET_KEY", "1234567890123456")
+	t.Setenv("OCTARQ_ADMIN_PASSWORD", "octarq-test-pw")
+	t.Setenv("OCTARQ_DB_DRIVER", "sqlite")
+	t.Setenv("OCTARQ_DB_DSN", filepath.Join(dir, "octarq.db"))
+
+	cfg, err := LoadWithOptions(LoadOptions{YAMLPath: yamlPath})
+	if err != nil {
+		t.Fatalf("LoadWithOptions: %v", err)
+	}
+	if cfg.DevMountProxy != "http://localhost:5174" {
+		t.Errorf("DevMountProxy = %q, want http://localhost:5174", cfg.DevMountProxy)
+	}
+}
+
 func TestBackupS3Config(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("OCTARQ_SECRET_KEY", "1234567890123456")

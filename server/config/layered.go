@@ -32,6 +32,7 @@ var layeredKeys = []struct {
 	{"OCTARQ_REDIS_URL", "redis.url"},
 	{"OCTARQ_CORS_ORIGINS", "cors.origins"},
 	{"OCTARQ_DEV_WEB_PROXY", "dev.web_proxy"},
+	{"OCTARQ_DEV_MOUNT_PROXY", "dev.mount_proxy"},
 	{"OCTARQ_LOG_LEVEL", "log.level"},
 	{"OCTARQ_RATELIMIT_AUTH_RPM", "ratelimit.auth_rpm"},
 	{"OCTARQ_RATELIMIT_API_RPM", "ratelimit.api_rpm"},
@@ -160,7 +161,8 @@ func buildFromValues(values map[string]string) (*Config, error) {
 
 		PublicCORSOrigins: get("OCTARQ_CORS_ORIGINS", ""),
 
-		DevWebProxy: get("OCTARQ_DEV_WEB_PROXY", ""),
+		DevWebProxy:   get("OCTARQ_DEV_WEB_PROXY", ""),
+		DevMountProxy: get("OCTARQ_DEV_MOUNT_PROXY", ""),
 
 		LogLevel: normalizeLogLevel(get("OCTARQ_LOG_LEVEL", "info")),
 

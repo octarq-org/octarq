@@ -55,7 +55,8 @@ type Config struct {
 
 	LoginWindow time.Duration
 
-	DevWebProxy string
+	DevWebProxy   string
+	DevMountProxy string
 
 	OTelEnabled         bool
 	OTelEndpoint        string

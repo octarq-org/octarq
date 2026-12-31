@@ -25,6 +25,8 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 	}
 
 	want := []string{
+		".air.toml",
+		".dockerignore",
 		".gitignore",
 		"Dockerfile",
 		"README.md",
@@ -32,10 +34,21 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 		"go.mod",
 		"modules/tickets/tickets.go",
 		"octarq.yaml",
-		"web/Page.tsx",
-		"web/index.ts",
+		"web/dist/index.html",
+		"web/embed.go",
+		"web/index.html",
 		"web/package.json",
+		"web/pnpm-workspace.yaml",
+		"web/src/App.tsx",
+		"web/src/api/generated/client.ts",
+		"web/src/api/generated/hooks.ts",
+		"web/src/api/generated/index.ts",
+		"web/src/api/generated/schemas.ts",
+		"web/src/api/generated/types.ts",
+		"web/src/main.tsx",
+		"web/src/styles.css",
 		"web/tsconfig.json",
+		"web/vite.config.ts",
 	}
 	for _, f := range want {
 		if !slices.Contains(created, f) {
@@ -56,7 +69,7 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 		}
 	}
 
-	for _, relGo := range []string{"cmd/server/main.go", "modules/tickets/tickets.go"} {
+	for _, relGo := range []string{"cmd/server/main.go", "modules/tickets/tickets.go", "web/embed.go"} {
 		goPath := filepath.Join(dir, filepath.FromSlash(relGo))
 		src, err := os.ReadFile(goPath)
 		if err != nil {
@@ -112,6 +125,8 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 		"ExposeMCP:   true",
 		"RequireAuth: true",
 		"/api/tickets/list",
+		modPath + `/web"`,
+		`ctx.HandleStatic("/app", webassets.Dist())`,
 	} {
 		if !strings.Contains(ticketsStr, substr) {
 			t.Errorf("modules/tickets/tickets.go missing %q:\n%s", substr, ticketsStr)
@@ -138,27 +153,106 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 	pkgBytes, _ := os.ReadFile(filepath.Join(dir, "web/package.json"))
 	pkgStr := string(pkgBytes)
 	for _, dep := range []string{
+		`"@octarq/plugin-sdk": "^0.29.0"`,
 		`"@tanstack/react-query": "^5.102.8"`,
 		`"zod": "^4.5.4"`,
+		`"vite": "^5.4.21"`,
+		`"@vitejs/plugin-react": "^4.3.1"`,
+		`"tailwindcss": "^4.0.0"`,
+		`"@tailwindcss/vite": "^4.0.0"`,
+		`"dev": "vite"`,
+		`"build": "tsc --noEmit && vite build"`,
+		`"typecheck": "tsc --noEmit"`,
+		`"packageManager": "pnpm@11.8.0"`,
 	} {
 		if !strings.Contains(pkgStr, dep) {
 			t.Errorf("web/package.json missing %q:\n%s", dep, pkgStr)
 		}
 	}
+	workspaceYAML, _ := os.ReadFile(filepath.Join(dir, "web/pnpm-workspace.yaml"))
+	workspaceStr := string(workspaceYAML)
+	for _, substr := range []string{"onlyBuiltDependencies:", "- esbuild", "allowBuilds:", "esbuild: true", "verifyDepsBeforeRun: false"} {
+		if !strings.Contains(workspaceStr, substr) {
+			t.Errorf("web/pnpm-workspace.yaml missing %q:\n%s", substr, workspaceStr)
+		}
+	}
+
+	viteConfig, _ := os.ReadFile(filepath.Join(dir, "web/vite.config.ts"))
+	viteStr := string(viteConfig)
+	for _, substr := range []string{`base: "/app/"`, `OCTARQ_PORT`, `"/api"`, `outDir: "dist"`, `emptyOutDir: true`} {
+		if !strings.Contains(viteStr, substr) {
+			t.Errorf("web/vite.config.ts missing %q:\n%s", substr, viteStr)
+		}
+	}
+
+	appTSX, _ := os.ReadFile(filepath.Join(dir, "web/src/App.tsx"))
+	appStr := string(appTSX)
+	for _, substr := range []string{
+		`from "@octarq/plugin-sdk"`,
+		`useTicketsList`,
+		`OctarqApiError`,
+		`status === 401`,
+		`status === 402`,
+		`status === 404`,
+		`Loading tickets`,
+	} {
+		if !strings.Contains(appStr, substr) {
+			t.Errorf("web/src/App.tsx missing %q:\n%s", substr, appStr)
+		}
+	}
+
+	embedGo, _ := os.ReadFile(filepath.Join(dir, "web/embed.go"))
+	embedStr := string(embedGo)
+	for _, substr := range []string{"package webassets", "//go:embed all:dist", "func Dist() fs.FS"} {
+		if !strings.Contains(embedStr, substr) {
+			t.Errorf("web/embed.go missing %q:\n%s", substr, embedStr)
+		}
+	}
+
+	stylesCSS, _ := os.ReadFile(filepath.Join(dir, "web/src/styles.css"))
+	stylesStr := string(stylesCSS)
+	for _, substr := range []string{`@import "tailwindcss";`, `@octarq/plugin-sdk/dist/**/*.js`} {
+		if !strings.Contains(stylesStr, substr) {
+			t.Errorf("web/src/styles.css missing %q", substr)
+		}
+	}
 
 	dockerfile, _ := os.ReadFile(filepath.Join(dir, "Dockerfile"))
-	if !strings.Contains(string(dockerfile), "go build") || !strings.Contains(string(dockerfile), "./cmd/server") {
-		t.Errorf("Dockerfile missing go build ./cmd/server:\n%s", dockerfile)
+	dockerStr := string(dockerfile)
+	for _, substr := range []string{
+		"pnpm install",
+		"pnpm build",
+		"CGO_ENABLED=0",
+		"go build",
+		"./cmd/server",
+		"web/dist",
+	} {
+		if !strings.Contains(dockerStr, substr) {
+			t.Errorf("Dockerfile missing %q:\n%s", substr, dockerStr)
+		}
+	}
+
+	gitignore, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
+	gitignoreStr := string(gitignore)
+	if !strings.Contains(gitignoreStr, "web/dist/assets/") {
+		t.Errorf(".gitignore missing web/dist/assets/:\\n%s", gitignoreStr)
+	}
+	for _, line := range strings.Split(gitignoreStr, "\n") {
+		if strings.TrimSpace(line) == "web/dist/" {
+			t.Errorf(".gitignore must keep web/dist/index.html trackable:\\n%s", gitignoreStr)
+		}
 	}
 
 	readme, _ := os.ReadFile(filepath.Join(dir, "README.md"))
 	readmeStr := string(readme)
 	for _, cmd := range []string{
-		"go mod tidy",
+		"cd web && pnpm install && pnpm build",
 		"go build ./cmd/server",
-		"go run ./cmd/server",
-		"go run ./cmd/server openapi",
-		"go run ./cmd/server mcp",
+		"octarq dev",
+		"octarq codegen",
+		"octarq new",
+		"/app/",
+		"/admin/",
 	} {
 		if !strings.Contains(readmeStr, cmd) {
 			t.Errorf("README.md missing command %q", cmd)
@@ -199,5 +293,33 @@ func TestGenerateAppRefusesNonEmptyDir(t *testing.T) {
 	}
 	if _, err := GenerateApp(AppOptions{Name: "billing", Dir: dir, Force: true}); err != nil {
 		t.Errorf("Force should allow overwrite: %v", err)
+	}
+}
+
+func TestGenerateAppDefaultsDirToAppName(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if _, err := GenerateApp(AppOptions{Name: "billing"}); err != nil {
+		t.Fatalf("GenerateApp: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join("billing", "go.mod")); err != nil {
+		t.Fatalf("default directory missing go.mod: %v", err)
+	}
+}
+
+func TestGenerateAppFailsWhenOutputCannotBeWritten(t *testing.T) {
+	base := t.TempDir()
+	blocker := filepath.Join(base, "out")
+	if err := os.WriteFile(blocker, []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GenerateApp(AppOptions{Name: "billing", Dir: blocker}); err == nil {
+		t.Fatal("GenerateApp succeeded with a regular file as the output directory")
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "cmd", "server", "main.go"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GenerateApp(AppOptions{Name: "billing", Dir: dir, Force: true}); err == nil {
+		t.Fatal("GenerateApp succeeded when a template path was already a directory")
 	}
 }

@@ -29,17 +29,18 @@ type preparedMount struct {
 }
 
 type Server struct {
-	cfg          *config.Config
-	api          http.Handler
-	rootFallback http.Handler
-	static       http.Handler
-	spaIdx       []byte
-	assets       fs.FS
-	devProxy     *httputil.ReverseProxy
-	mounts       []preparedMount
-	apiPrefixes  []string
-	mw           *middleware
-	origins      *origin.Resolver
+	cfg           *config.Config
+	api           http.Handler
+	rootFallback  http.Handler
+	static        http.Handler
+	spaIdx        []byte
+	assets        fs.FS
+	devProxy      *httputil.ReverseProxy
+	devMountProxy *httputil.ReverseProxy
+	mounts        []preparedMount
+	apiPrefixes   []string
+	mw            *middleware
+	origins       *origin.Resolver
 }
 
 func New(cfg *config.Config, db *gorm.DB, apiHandler http.Handler, rootFallback http.Handler, webFS fs.FS, mounts []StaticMount, rs RuntimeSettings) (*Server, error) {
@@ -58,6 +59,24 @@ func New(cfg *config.Config, db *gorm.DB, apiHandler http.Handler, rootFallback 
 		devProxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.Warn("dev web proxy connection error", "target", target.String(), "path", r.URL.Path, "err", err)
 			http.Error(w, fmt.Sprintf("OCTARQ_DEV_WEB_PROXY failed to connect to frontend dev server (%s): %v\nMake sure your frontend dev server is running (e.g. 'cd web && pnpm dev')", target.String(), err), http.StatusBadGateway)
+		}
+	}
+
+	var devMountProxy *httputil.ReverseProxy
+	if cfg != nil && cfg.DevMountProxy != "" {
+		target, err := url.Parse(cfg.DevMountProxy)
+		if err != nil || target.Scheme == "" || target.Host == "" {
+			return nil, fmt.Errorf("invalid OCTARQ_DEV_MOUNT_PROXY URL %q: scheme and host required", cfg.DevMountProxy)
+		}
+		devMountProxy = &httputil.ReverseProxy{
+			Rewrite: func(pr *httputil.ProxyRequest) {
+				pr.SetURL(target)
+				pr.SetXForwarded()
+			},
+		}
+		devMountProxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+			slog.Warn("dev mount proxy connection error", "target", target.String(), "path", r.URL.Path, "err", err)
+			http.Error(w, fmt.Sprintf("OCTARQ_DEV_MOUNT_PROXY failed to connect to frontend dev server (%s): %v\nMake sure your frontend dev server is running", target.String(), err), http.StatusBadGateway)
 		}
 	}
 
@@ -88,16 +107,17 @@ func New(cfg *config.Config, db *gorm.DB, apiHandler http.Handler, rootFallback 
 		trustProxy = cfg.TrustProxy
 	}
 	s := &Server{
-		cfg:          cfg,
-		api:          apiHandler,
-		rootFallback: rootFallback,
-		static:       staticHandler,
-		spaIdx:       idx,
-		assets:       webFS,
-		devProxy:     devProxy,
-		apiPrefixes:  append([]string(nil), rs.APIPrefixes...),
-		mw:           newMiddleware(rs),
-		origins:      origin.NewResolver(db),
+		cfg:           cfg,
+		api:           apiHandler,
+		rootFallback:  rootFallback,
+		static:        staticHandler,
+		spaIdx:        idx,
+		assets:        webFS,
+		devProxy:      devProxy,
+		devMountProxy: devMountProxy,
+		apiPrefixes:   append([]string(nil), rs.APIPrefixes...),
+		mw:            newMiddleware(rs),
+		origins:       origin.NewResolver(db),
 	}
 
 	if s.mw.metricsOn() && s.mw.currentMetricsToken() == "" {
@@ -206,6 +226,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	for i := range s.mounts {
 		m := &s.mounts[i]
 		if path == m.prefix || strings.HasPrefix(path, m.prefix+"/") {
+			if s.devMountProxy != nil {
+				s.devMountProxy.ServeHTTP(w, r)
+				return
+			}
 			rest := strings.TrimPrefix(strings.TrimPrefix(path, m.prefix), "/")
 			if rest != "" && mountAssetExists(m.assets, rest) {
 				m.handler.ServeHTTP(w, r)
