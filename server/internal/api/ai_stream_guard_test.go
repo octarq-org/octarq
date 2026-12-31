@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -238,5 +239,32 @@ func TestAIChatStream_AuditRecordsTheStepOutcome(t *testing.T) {
 	}
 	if _, ok := first["failed"]; ok {
 		t.Errorf("the audit step still carries the old failed flag: %v", first)
+	}
+}
+
+func TestReadOnlyGuard_FailsClosedOnMissingSourceOrUnknownTool(t *testing.T) {
+	cases := []struct {
+		name string
+		src  harness.EndpointSource
+		tool string
+	}{
+		{name: "nil source", src: nil, tool: "missing_tool"},
+		{name: "unknown tool", src: &fakeEndpointSource{endpoints: map[string]plugin.Endpoint{}}, tool: "missing_tool"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			guard := &readOnlyGuard{base: harness.NewRiskGuard(tc.src), src: tc.src}
+			err := guard.Allow(context.Background(), 1, tc.tool, "{}")
+			if err == nil {
+				t.Fatal("expected UNKNOWN_TOOL error, got nil")
+			}
+			var ae *plugin.AgentError
+			if !errors.As(err, &ae) {
+				t.Fatalf("expected *plugin.AgentError, got %T (%v)", err, err)
+			}
+			if ae.HTTPCode != 404 || ae.Code != "UNKNOWN_TOOL" {
+				t.Fatalf("got (%d, %q), want (404, UNKNOWN_TOOL)", ae.HTTPCode, ae.Code)
+			}
+		})
 	}
 }

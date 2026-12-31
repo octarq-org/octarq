@@ -96,7 +96,7 @@ Workspace SPA routes mount under `/admin` in the browser (for example `/admin/ov
 - **Success state**: The current release starts, logs `pre-migration backup written`, prints EN `"schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back."`, and a short link created before the upgrade returns the same page.
 - **Failure state**: Starting the previous release on the upgraded database prints no refusal and rewrites the database. The only copy the user sees at upgrade time is the EN `"schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back."` line.
 - **Exit criteria**: After the upgrade the pre-upgrade short link returns the same page; after restoring the backup and starting `v0.8.0`, that short link returns the same page again.
-- **Rollback**: Stop the current release, copy `backups/octarq-premigrate-<UTC>.db` over `octarq.db`, then start `v0.8.0`.
+- **Rollback**: Stop the current release, copy `backups/octarq-premigrate-<UTC>.db` over `octarq.db`, remove `octarq.db-wal` and `octarq.db-shm`, then start `v0.8.0`.
 - **Coverage**: Core migrations and plugin-registry migrations only. Ontology DDL runs after the schema-version record and stays outside the pre-migration backup and the version check.
 - **Evidence**: `bash scripts/verify-upgrade.sh` + log excerpt with `pre-migration backup written` and the warning line + `curl` output before upgrade, after upgrade, and after rollback + `sha256` of `octarq.db` before and after the restore.
 

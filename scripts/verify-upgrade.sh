@@ -87,6 +87,30 @@ sha256_of() {
   fi
 }
 
+sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print $1}'
+  else
+    shasum -a 256 | awk '{print $1}'
+  fi
+}
+
+pro_gomod_hash() {
+  local sha="$1"
+  git -C "$OCTARQ_PRO_REPO" show "$sha:go.mod" | sha256_stdin
+}
+
+pro_core_version_at() {
+  local sha="$1"
+  git -C "$OCTARQ_PRO_REPO" show "$sha:go.mod" | awk '
+    { sub(/\r$/, "") }
+    /^[ \t]*require[ \t]*\(/ { in_req = 1; next }
+    in_req && /^[ \t]*\)/ { in_req = 0; next }
+    $1 == "require" && $2 == "github.com/octarq-org/octarq/server" { print $3; exit }
+    in_req && $1 == "github.com/octarq-org/octarq/server" { print $2; exit }
+  '
+}
+
 free_port() {
   python3 -c 'import socket
 s = socket.socket()
@@ -97,14 +121,29 @@ s.close()'
 
 bin_path() {
   local name="$1" sha="$2"
+  if [ "$name" = "new-pro" ]; then
+    local gomod_hash
+    gomod_hash="$(pro_gomod_hash "$sha")"
+    printf '%s/%s-%s-%s\n' "$BIN_DIR" "$name" "$sha" "${gomod_hash:0:12}"
+    return 0
+  fi
   printf '%s/%s-%s\n' "$BIN_DIR" "$name" "$sha"
 }
 
 build_binary() {
-  local name="$1" sha="$2" out
+  local name="$1" sha="$2" out expected_core cached_core
   out="$(bin_path "$name" "$sha")"
-  if [ -x "$out" ] && { [ "$name" != "new-pro" ] || [ -f "$out.core" ]; }; then
-    return 0
+  if [ -x "$out" ]; then
+    if [ "$name" != "new-pro" ]; then
+      return 0
+    fi
+    if [ -f "$out.core" ]; then
+      expected_core="$(pro_core_version_at "$sha")"
+      cached_core="$(cat "$out.core")"
+      if [ -n "$expected_core" ] && [ "$cached_core" = "$expected_core" ]; then
+        return 0
+      fi
+    fi
   fi
   rm -f "$out.core"
   mkdir -p "$BIN_DIR" "$SRC_DIR" "$LOG_DIR"
@@ -138,7 +177,13 @@ build_binary() {
           git -C "$OCTARQ_PLUGINS_REPO" rev-parse --verify "${tag}^{commit}" >/dev/null 2>&1 || fail "pinned plugin tag '$tag' not found in $OCTARQ_PLUGINS_REPO"
           git -C "$OCTARQ_PLUGINS_REPO" archive "$tag" "$pkg" | tar -x -C "$SRC_DIR/new/octarq-plugins"
           plugin_args+=("-replace" "${mod}=../octarq-plugins/${pkg}")
-        done < <(awk '$1 ~ /^github\.com\/octarq-org\/octarq-plugins\// {print $1, $2}' go.mod)
+        done < <(awk '
+          { sub(/\r$/, "") }
+          /^[ \t]*require[ \t]*\(/ { in_req = 1; next }
+          in_req && /^[ \t]*\)/ { in_req = 0; next }
+          $1 == "require" && $2 ~ /^github\.com\/octarq-org\/octarq-plugins\// { print $2, $3; next }
+          in_req && $1 ~ /^github\.com\/octarq-org\/octarq-plugins\// { print $1, $2; next }
+        ' go.mod)
         if [ "${#plugin_args[@]}" -gt 0 ]; then
           GOWORK=off go mod edit "${plugin_args[@]}"
         fi
@@ -211,7 +256,8 @@ assert_redirect() {
 }
 
 checkpoint_db() {
-  sqlite3 "$1/octarq.db" "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1 || true
+  command -v sqlite3 >/dev/null 2>&1 || fail "sqlite3 CLI is required for WAL checkpoint"
+  sqlite3 "$1/octarq.db" "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null || fail "WAL checkpoint failed on $1/octarq.db"
 }
 
 run_schema_v1_refusal() {

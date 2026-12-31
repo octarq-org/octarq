@@ -84,13 +84,13 @@ E2E（Playwright）是**粗粒度全链路冒烟与黑天鹅反向拦截器**，
 1. 每条编号路径标题（`##` 到 `####`）五行齐全。
 2. `Failure state` 至少含一段引号包裹的用户文案，且不含裸 4xx/5xx 状态码数字。
 3. `Evidence` 至少含一条命令（`cd` / `go` / `pnpm` / `node` / `bash` / `sh` / `make`）。
-4. 命令可复现：`cd` 目录、`pnpm <script>`（所在目录的 `package.json`）、命令里的文件路径、`go test ./<pkg>/...` 的包目录、`node` / `bash` / `sh` 的脚本路径、`make` 的 target（所在目录的 `Makefile`）都必须真实存在。兄弟仓名片段（`octarq` / `octarq-pro` / `octarq-plugins`）之后的命令由所属仓校验。
+4. 命令可复现：`cd` 目录、`pnpm <script>`（所在目录的 `package.json`）、命令里的文件路径、`go test ./<pkg>/...` 的包目录、`node` / `bash` / `sh` 的脚本路径、`make` 的 target（所在目录的 `Makefile`）都必须真实存在。兄弟仓名片段（`octarq` / `octarq-pro` / `octarq-plugins`）仅跳过紧随其后的一条命令，后续命令仍由本仓校验。
 
 ---
 
 ## 5. PR 证据门禁
 
-非机器人 PR 的描述必须带 `## User Path` 段（模板见 `.github/pull_request_template.md`）：
+PR 的描述必须带 `## User Path` 段（模板见 `.github/pull_request_template.md`）：
 
 ```markdown
 ## User Path (required)
@@ -105,16 +105,15 @@ E2E（Playwright）是**粗粒度全链路冒烟与黑天鹅反向拦截器**，
 
 1. 存在 `## User Path` 标题段。
 2. `User:`、`Path:`、`Evidence:` 三行都在，不留空，也不留 `___` 占位符。
-3. 证据只校验 `Evidence:` 行（及其续行/代码块）：必须是可执行命令（`cd` / `go` / `pnpm` / `node` / `bash` / `sh` / `make` / `curl`）、仓库内真实存在的文件路径、URL、Markdown 图片或代码块输出之一。单个裸反引号 token（例如 `` `x` ``）不算证据。
-4. 没有用户可见行为的改动，`User:` 填 `infra`，`Evidence:` 贴 CI 运行链接。
+3. 证据只校验 `Evidence:` 行（及其续行/代码块）：必须是可执行命令（`cd` / `go` / `pnpm` / `node` / `bash` / `sh` / `make` / `curl`）、仓库内真实存在的文件路径、Markdown 图片或至少含一行非空内容的代码块输出之一。单个裸反引号 token（例如 `` `x` ``）、裸 URL 或空代码块都不算证据。
+4. 没有用户可见行为的改动，`User:` 填 `infra`，`Evidence:` 贴可执行命令或非空输出代码块。
 
-豁免有三种，且都在 job 日志里留痕：
+豁免有两种，且都在 job 日志里留痕：
 
-- PR 作者是 Bot（`github.event.pull_request.user.type == 'Bot'`）。
-- PR 的 head 分支是 `changeset-release/*` 且作者类型是 Bot（changesets 发版 PR 的正文每次推送都会被重写，写不进 `## User Path`）。非 Bot 作者的 `changeset-release/*` 分支不豁免。
+- PR 的 head 分支是 `changeset-release/*` 且作者类型是 Bot（changesets 发版 PR 的正文每次推送都会被重写，写不进 `## User Path`）。非 Bot 作者的 `changeset-release/*` 分支或其他 Bot PR 不豁免。
 - PR 带 `evidence-exempt` label（兜底）；脚本仅记录 warning，不通过 API 自动校验评论，由 reviewer 在评审时人工核验原因。
 
-执行入口 `.github/workflows/acceptance-guard.yml`，job 名 `Acceptance guard`，在 `opened` / `edited` / `synchronize` / `reopened` 与 `push main` 触发：PR 事件同时校验 `PRODUCT.md` 与 PR 描述，`push main` 只校验 `PRODUCT.md`。三仓的 workflow 文件除 `runs-on` 外逐字节相同：`octarq` 与 `octarq-plugins` 用 `ubuntu-latest`，`octarq-pro` 用 `[self-hosted, macmini]`（该仓所有 CI job 都跑在自托管 runner 上）。
+执行入口 `.github/workflows/acceptance-guard.yml`，job 名 `Acceptance guard`，在 `opened` / `edited` / `synchronize` / `reopened` / `labeled` / `unlabeled` 与 `push main` 触发：PR 事件同时校验 `PRODUCT.md` 与 PR 描述，`push main` 只校验 `PRODUCT.md`。三仓的 workflow 文件除 `runs-on` 外逐字节相同：`octarq` 与 `octarq-plugins` 用 `ubuntu-latest`，`octarq-pro` 用 `[self-hosted, macmini]`（该仓所有 CI job 都跑在自托管 runner 上）。
 
 ---
 

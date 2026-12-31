@@ -9,7 +9,6 @@ const GATE_KEYS = [
   "upgradeTo",
   "accessDeniedTitle",
   "accessDeniedBody",
-  "accessDeniedLink",
   "routeUnavailableTitle",
   "routeUnavailableBody",
   "pluginDisabledTitle",

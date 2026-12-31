@@ -22,6 +22,8 @@ export interface RouteGateCardProps {
   icon?: ReactNode;
   tier?: "pro" | "elite";
   pricingHref?: string;
+  upgradeHref?: string;
+  onUpgrade?: () => void;
   canEnablePlugin?: boolean;
   backHref?: string;
   backLabel?: string;
@@ -56,6 +58,8 @@ export const RouteGateCard = forwardRef<HTMLDivElement, RouteGateCardProps>(func
     icon,
     tier = "pro",
     pricingHref,
+    upgradeHref,
+    onUpgrade,
     canEnablePlugin,
     backHref,
     backLabel,
@@ -78,6 +82,8 @@ export const RouteGateCard = forwardRef<HTMLDivElement, RouteGateCardProps>(func
         perks={perks}
         icon={icon}
         pricingHref={pricingHref}
+        upgradeHref={upgradeHref}
+        onUpgrade={onUpgrade}
         className={className}
       />
     );
@@ -155,10 +161,10 @@ function gateAction(
   backLabel: string | undefined,
 ): { href: string; label: string } | null {
   if (state === "denied") {
-    return {
-      href: appHref(backHref ?? "/settings/members"),
-      label: backLabel ?? t("uiCommon.accessDeniedLink", "Open Settings → Members"),
-    };
+    if (backHref && backLabel) {
+      return { href: appHref(backHref), label: backLabel };
+    }
+    return null;
   }
   if (state === "disabled" && canEnablePlugin) {
     return { href: appHref("/settings/plugins"), label: t("uiCommon.pluginDisabledAdminLink", "Open Settings → Features") };
@@ -201,6 +207,8 @@ export interface LoadFailureProps {
   icon?: ReactNode;
   tier?: "pro" | "elite";
   pricingHref?: string;
+  upgradeHref?: string;
+  onUpgrade?: () => void;
   canEnablePlugin?: boolean;
   header?: ReactNode;
   onRetry?: () => void;
@@ -249,6 +257,8 @@ export function LoadFailure({
   icon,
   tier = "pro",
   pricingHref,
+  upgradeHref,
+  onUpgrade,
   canEnablePlugin,
   header,
   onRetry,
@@ -271,6 +281,8 @@ export function LoadFailure({
         icon={icon}
         tier={tier}
         pricingHref={pricingHref}
+        upgradeHref={upgradeHref}
+        onUpgrade={onUpgrade}
         className={className}
       />
     );

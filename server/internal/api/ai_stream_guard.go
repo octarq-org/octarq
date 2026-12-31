@@ -26,11 +26,23 @@ func (g *readOnlyGuard) Allow(ctx context.Context, orgID uint, tool, argsJSON st
 		return err
 	}
 	if g.src == nil {
-		return nil
+		return plugin.NewAgentError(
+			404,
+			"UNKNOWN_TOOL",
+			fmt.Sprintf("tool %q not found", tool),
+			"Use only tools listed in the system prompt. Call the tool-listing endpoint to see available tools.",
+			false,
+		)
 	}
 	ep, ok := g.src.Lookup(tool)
 	if !ok {
-		return nil
+		return plugin.NewAgentError(
+			404,
+			"UNKNOWN_TOOL",
+			fmt.Sprintf("tool %q not found", tool),
+			"Use only tools listed in the system prompt. Call the tool-listing endpoint to see available tools.",
+			false,
+		)
 	}
 	risk := ep.EndpointRisk()
 	if risk != plugin.RiskLevelRead {

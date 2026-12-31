@@ -2,10 +2,29 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
 )
+
+func TestWrapMigrationErr(t *testing.T) {
+	base := errors.New("boom")
+
+	if got := wrapMigrationErr(nil, "/tmp/backup.db"); got != nil {
+		t.Fatalf("expected nil error, got %v", got)
+	}
+	if got := wrapMigrationErr(base, ""); got != base {
+		t.Fatalf("expected unwrapped error when backupPath is empty, got %v", got)
+	}
+	got := wrapMigrationErr(base, "/tmp/octarq-premigrate-20261231.db")
+	if !errors.Is(got, base) {
+		t.Fatalf("expected wrapped error to preserve base error, got %v", got)
+	}
+	if !strings.Contains(got.Error(), "/tmp/octarq-premigrate-20261231.db") {
+		t.Fatalf("expected error %q to contain backup path", got.Error())
+	}
+}
 
 func TestLogMigrationBackup(t *testing.T) {
 	cases := []struct {

@@ -46,24 +46,31 @@ func (a *App) prepareMigrationAndCipher() error {
 		extra = append(extra, p.Models()...)
 	}
 	if err := db.Migrate(a.gdb, extra...); err != nil {
-		return err
+		return wrapMigrationErr(err, backupPath)
 	}
 	if _, err := db.ApplyCoreMigrations(a.gdb); err != nil {
-		return err
+		return wrapMigrationErr(err, backupPath)
 	}
 	if _, err := db.ApplyPluginMigrations(a.gdb, a.plugins); err != nil {
-		return err
+		return wrapMigrationErr(err, backupPath)
 	}
 	if err := db.RecordSchemaVersion(a.gdb, db.SchemaVersion); err != nil {
-		return err
+		return wrapMigrationErr(err, backupPath)
 	}
 	if backupPath != "" {
 		logMigrationBackup(upgrade, len(pendingPlugin), backupPath)
 	}
 	if err := auth.BackfillPersonalOrgs(a.gdb); err != nil {
-		return fmt.Errorf("provision personal workspaces: %w", err)
+		return wrapMigrationErr(fmt.Errorf("provision personal workspaces: %w", err), backupPath)
 	}
-	return a.cipher.EnableEnvelope(settingsStore{a.gdb})
+	return wrapMigrationErr(a.cipher.EnableEnvelope(settingsStore{a.gdb}), backupPath)
+}
+
+func wrapMigrationErr(err error, backupPath string) error {
+	if err == nil || backupPath == "" {
+		return err
+	}
+	return fmt.Errorf("%w; restore the pre-migration backup at %s", err, backupPath)
 }
 
 func logMigrationBackup(upgrade bool, pendingPluginCount int, backupPath string) {

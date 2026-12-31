@@ -11,7 +11,8 @@ const COMMAND = /^(cd|go|pnpm|node|bash|sh|make|curl)\b/;
 const PATH_HEADING = /^#{2,4}\s+\d+\.\s+\S/;
 const SIBLING_REPO = /^octarq(-pro|-plugins)?$/;
 const QUOTED_COPY = /["“][^"”\n]{2,}["”]/;
-const ARTIFACT = /!\[[^\]]*\]\([^)]+\)|https?:\/\/\S+|```[\s\S]+?```/;
+const ARTIFACT = /!\[[^\]]*\]\([^)]+\)/;
+const CODE_BLOCK = /```[^\n`]*\n([\s\S]*?)```/g;
 const STATUS_CODE = /\b[45]\d\d\b/;
 
 const errors = [];
@@ -207,7 +208,10 @@ function checkProduct() {
         }
         if (!COMMAND.test(span)) continue;
         commands++;
-        if (external) continue;
+        if (external) {
+          external = false;
+          continue;
+        }
         resolveCommand(span, evidence.line);
       }
       if (commands === 0) {
@@ -264,11 +268,12 @@ function checkPullRequest(body) {
     const hasRunnableOrFile = spans.some(
       (span) => COMMAND.test(span) || (span !== "" && fs.existsSync(path.resolve(root, span))),
     );
-    if (!ARTIFACT.test(evidenceText) && !hasRunnableOrFile) {
+    const hasNonEmptyCodeBlock = [...evidenceText.matchAll(CODE_BLOCK)].some((match) => /\S/.test(match[1]));
+    if (!ARTIFACT.test(evidenceText) && !hasNonEmptyCodeBlock && !hasRunnableOrFile) {
       fail(
         "PR description",
         0,
-        'The "Evidence:" line carries no valid artifact: add a runnable command, an existing file path, a URL, an image, or an output block.',
+        'The "Evidence:" line carries no valid artifact: add a runnable command, an existing file path, an image, or a non-empty code block.',
       );
     }
   }
@@ -325,8 +330,6 @@ if (body !== null) {
   const isChangesetRelease = (process.env.PR_HEAD_REF ?? "").startsWith("changeset-release/");
   if (isChangesetRelease && isBot) {
     console.log("PR head branch is a changeset release branch authored by a bot. Evidence check skipped.");
-  } else if (isBot) {
-    console.log("PR author is a bot. Evidence check skipped.");
   } else if (labels.includes("evidence-exempt")) {
     const message =
       "The PR carries the evidence-exempt label. Label only records exemption; the reviewer must verify the reason manually during review.";

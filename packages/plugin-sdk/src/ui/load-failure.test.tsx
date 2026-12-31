@@ -17,7 +17,6 @@ const resources = {
       notAvailable: "{{feature}} is not available.",
       accessDeniedTitle: "Access denied",
       accessDeniedBody: "You don’t have permission to view this page.",
-      accessDeniedLink: "Open Settings → Members",
       routeUnavailableTitle: "Not part of this build",
       routeUnavailableBody: "This installation does not include this plugin.",
       pluginDisabledTitle: "Plugin disabled",
@@ -102,13 +101,51 @@ describe("LoadFailure", () => {
     expectSteCopy(container);
   });
 
-  it("links the denied and disabled actions under the dashboard base path", () => {
+  it("does not render a default members link for denied, and keeps disabled admin action", () => {
     renderWithI18n(<RouteGateCard state="denied" />);
-    expect(screen.getByRole("link", { name: "Open Settings → Members" }).getAttribute("href")).toBe("/admin/settings/members");
+    expect(screen.queryByRole("link")).toBeNull();
     cleanup();
 
     renderWithI18n(<RouteGateCard state="disabled" canEnablePlugin />);
     expect(screen.getByRole("link", { name: "Open Settings → Features" }).getAttribute("href")).toBe("/admin/settings/plugins");
+  });
+
+  it("forwards upgradeHref and onUpgrade to LockedFeature on 402", () => {
+    const onUpgrade = vi.fn();
+    renderWithI18n(
+      <LoadFailure
+        status={402}
+        tier="elite"
+        feature="Audit logs"
+        upgradeHref="/admin/settings/subscription"
+        onUpgrade={onUpgrade}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Upgrade to Elite" }));
+    expect(onUpgrade).toHaveBeenCalledOnce();
+    cleanup();
+
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, href: "http://localhost/admin" },
+    });
+    try {
+      renderWithI18n(
+        <LoadFailure
+          status={402}
+          feature="Audit logs"
+          upgradeHref="/admin/settings/subscription"
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Upgrade to Pro" }));
+      expect(window.location.href).toBe("/admin/settings/subscription");
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
   });
 
   it("keeps an explicit back href verbatim for the instance console", () => {

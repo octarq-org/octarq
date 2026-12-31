@@ -42,7 +42,10 @@ function GateFallback({
 }) {
   const { disabledPlugins, disabledPaths } = usePluginGateContext();
 
-  if (status === 402) return <LockedFeature status={402} feature={plugin.name} />;
+  if (status === 402) {
+    const tier = route.requiredTier === "elite" ? "elite" : "pro";
+    return <LockedFeature status={402} tier={tier} feature={plugin.name} />;
+  }
   if (status === 403) return <AccessDenied plugin={plugin} />;
   if (status === 404) {
     return isPluginDisabled(disabledPlugins, plugin) || disabledPaths.has(route.path) ? (

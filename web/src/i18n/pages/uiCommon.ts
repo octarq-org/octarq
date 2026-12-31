@@ -31,7 +31,6 @@ export const uiCommon = {
     errStatus429: "Too many requests. Wait a moment and try again.",
     errStatus500: "The server encountered an error. Refresh the page or try again.",
     pluginId: "Plugin",
-    accessDeniedLink: "Open Settings → Members",
   },
   zh: {
     lockedIntro: "这是 {{tier}} 功能。",
@@ -65,7 +64,6 @@ export const uiCommon = {
     errStatus429: "请求过于频繁。稍后再试。",
     errStatus500: "服务器发生错误。刷新页面或重试。",
     pluginId: "插件",
-    accessDeniedLink: "打开 设置 → 成员",
   },
   es: {
     lockedIntro: "Esta es una función {{tier}}.",
@@ -99,7 +97,6 @@ export const uiCommon = {
     errStatus429: "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
     errStatus500: "El servidor encontró un error. Actualiza la página o inténtalo de nuevo.",
     pluginId: "Complemento",
-    accessDeniedLink: "Abrir Ajustes → Miembros",
   },
   pt: {
     lockedIntro: "Este é um recurso {{tier}}.",
@@ -133,7 +130,6 @@ export const uiCommon = {
     errStatus429: "Muitas solicitações. Aguarde um momento e tente novamente.",
     errStatus500: "O servidor encontrou um erro. Atualize a página ou tente novamente.",
     pluginId: "Plugin",
-    accessDeniedLink: "Abrir Configurações → Membros",
   },
   ja: {
     lockedIntro: "これは {{tier}} の機能です。",
@@ -167,6 +163,5 @@ export const uiCommon = {
     errStatus429: "リクエストが多すぎます。少し待ってから再試行してください。",
     errStatus500: "サーバーでエラーが発生しました。ページを更新するか、もう一度お試しください。",
     pluginId: "プラグイン",
-    accessDeniedLink: "設定 → メンバー を開く",
   },
 };

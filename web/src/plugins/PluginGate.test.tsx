@@ -84,6 +84,25 @@ describe("PluginGate", () => {
     expect(screen.queryByTestId("octarq-gate-unavailable")).toBeNull();
   });
 
+  it("(d2) renders the Elite tier copy for an elite route 402 degrade", async () => {
+    const eliteRoute: UIRoute = {
+      ...dummyRoute,
+      requiredTier: "elite",
+    };
+    renderWithProviders(
+      <PluginGateContext.Provider value={{ loaded: true, disabledPlugins: new Set<string>(), disabledPaths: new Set<string>() } as any}>
+        <PluginGate plugin={dummyPlugin} route={eliteRoute}>
+          <Trigger402 />
+        </PluginGate>
+      </PluginGateContext.Provider>,
+      { router: true },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("octarq-gate-unlicensed").textContent).toContain("This is a Elite feature.");
+    });
+  });
+
   it("(e) renders LoadFailure instead of PluginUnavailable for a 500 degrade", async () => {
     function Trigger500() {
       const gate = usePluginGate();
