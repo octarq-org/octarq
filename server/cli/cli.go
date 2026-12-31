@@ -14,6 +14,7 @@ type Deps struct {
 	Boot             func(ctx context.Context) int
 	MCP              func(ctx context.Context) int
 	OpenAPI          func(w io.Writer) int
+	Codegen          func(args []string) int
 	Backup           func(args []string) int
 	Restore          func(args []string) int
 	Plugin           func(args []string) int
@@ -58,6 +59,7 @@ func NewRootCmd(d Deps) *cobra.Command {
 		newServerCmd(d),
 		newMCPCommand(d),
 		newOpenAPICommand(d),
+		newCodegenCommand(d),
 		newBackupCommand(d),
 		newRestoreCommand(d),
 		newPluginCommand(d),

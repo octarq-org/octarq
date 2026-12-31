@@ -21,6 +21,7 @@ func testDeps() Deps {
 		Boot:         func(ctx context.Context) int { return 0 },
 		MCP:          func(ctx context.Context) int { return 0 },
 		OpenAPI:      func(w io.Writer) int { _, _ = w.Write([]byte(`{"openapi":"x"}`)); return 0 },
+		Codegen:      func(args []string) int { return 0 },
 		Backup:       func(args []string) int { return 0 },
 		Restore:      func(args []string) int { return 0 },
 		Plugin:       func(args []string) int { return 0 },
@@ -59,7 +60,7 @@ func TestExecuteHelpListsSubcommands(t *testing.T) {
 	if code := Execute(context.Background(), []string{"--help"}, &out, &errb, testDeps()); code != 0 {
 		t.Fatalf("help exit = %d, want 0", code)
 	}
-	for _, want := range []string{"server", "mcp", "openapi", "backup", "restore", "plugin", "new", "service", "completion", "version", "status", "reload", "top", "setup"} {
+	for _, want := range []string{"server", "mcp", "openapi", "codegen", "backup", "restore", "plugin", "new", "service", "completion", "version", "status", "reload", "top", "setup"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help output missing %q", want)
 		}

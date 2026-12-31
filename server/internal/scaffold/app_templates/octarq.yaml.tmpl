@@ -4,3 +4,6 @@ go: "1.27.5"
 web: ./web
 plugins:
   - tickets
+codegen:
+  openapi: go run ./cmd/server openapi
+  out: web/src/api/generated

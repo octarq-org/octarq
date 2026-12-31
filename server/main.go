@@ -32,6 +32,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Boot:    bootServer,
 		MCP:     runMCPServer,
 		OpenAPI: runOpenAPI,
+		Codegen: runCodegenCommand,
 		Backup:  runBackupCommand,
 		Restore: runRestoreCommand,
 		Plugin:  runPluginCommand,
@@ -67,6 +68,10 @@ func runMCPServerWith(ctx context.Context, plugins []plugin.Plugin) int {
 
 func runOpenAPI(stdout io.Writer) int {
 	return boot.RunOpenAPI(stdout, composePluginsForCLI())
+}
+
+func runCodegenCommand(args []string) int {
+	return cli.RunCodegen(args, os.Stdout, os.Stderr)
 }
 
 func bootServer(ctx context.Context) int {

@@ -120,9 +120,29 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 
 	yamlBytes, _ := os.ReadFile(filepath.Join(dir, "octarq.yaml"))
 	yamlStr := string(yamlBytes)
-	for _, key := range []string{"name: acme-ops", "module: " + modPath, "go:", "web:", "plugins:"} {
+	for _, key := range []string{
+		"name: acme-ops",
+		"module: " + modPath,
+		"go:",
+		"web:",
+		"plugins:",
+		"codegen:",
+		"openapi: go run ./cmd/server openapi",
+		"out: web/src/api/generated",
+	} {
 		if !strings.Contains(yamlStr, key) {
 			t.Errorf("octarq.yaml missing %q:\n%s", key, yamlStr)
+		}
+	}
+
+	pkgBytes, _ := os.ReadFile(filepath.Join(dir, "web/package.json"))
+	pkgStr := string(pkgBytes)
+	for _, dep := range []string{
+		`"@tanstack/react-query": "^5.102.8"`,
+		`"zod": "^4.5.4"`,
+	} {
+		if !strings.Contains(pkgStr, dep) {
+			t.Errorf("web/package.json missing %q:\n%s", dep, pkgStr)
 		}
 	}
 

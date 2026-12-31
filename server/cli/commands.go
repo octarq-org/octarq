@@ -62,6 +62,52 @@ func newOpenAPICommand(d Deps) *cobra.Command {
 	}
 }
 
+func newCodegenCommand(d Deps) *cobra.Command {
+	var specFlag string
+	var outFlag string
+	var configFlag string
+	cmd := &cobra.Command{
+		Use:   "codegen",
+		Short: "Generate TypeScript client, Zod schemas, and TanStack Query hooks",
+		Long: `Generate deterministic TypeScript API files (types.ts, schemas.ts, client.ts, hooks.ts, index.ts) from an OpenAPI JSON document.
+
+Flags:
+  --spec <file>    Path to OpenAPI JSON file, or - to read from stdin.
+  --out <dir>      Output directory (default: web/src/api/generated).
+  --config <file>  Path to octarq.yaml (default: octarq.yaml when present).
+
+When --spec is omitted, octarq.yaml is loaded and its codegen section is used:
+  codegen:
+    openapi: go run ./cmd/server openapi
+    spec: openapi.json
+    out: web/src/api/generated
+Specify either codegen.openapi or codegen.spec (not both). Relative paths resolve against the config file directory.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				return fmt.Errorf("unexpected arguments: %v", args)
+			}
+			var forwarded []string
+			if cmd.Flags().Changed("spec") {
+				forwarded = append(forwarded, "--spec", specFlag)
+			}
+			if cmd.Flags().Changed("out") {
+				forwarded = append(forwarded, "--out", outFlag)
+			}
+			if cmd.Flags().Changed("config") {
+				forwarded = append(forwarded, "--config", configFlag)
+			}
+			if d.Codegen != nil {
+				return codeErr(d.Codegen(forwarded))
+			}
+			return codeErr(RunCodegen(forwarded, cmd.OutOrStdout(), cmd.ErrOrStderr()))
+		},
+	}
+	cmd.Flags().StringVar(&specFlag, "spec", "", "OpenAPI JSON file path, or - for stdin")
+	cmd.Flags().StringVar(&outFlag, "out", "", "Output directory (default: web/src/api/generated)")
+	cmd.Flags().StringVar(&configFlag, "config", "", "Config file path (default: octarq.yaml when present)")
+	return cmd
+}
+
 func newBackupCommand(d Deps) *cobra.Command {
 	var out string
 	var remote bool
