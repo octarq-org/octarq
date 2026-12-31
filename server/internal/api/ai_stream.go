@@ -18,6 +18,7 @@ import (
 
 	aguievents "github.com/ag-ui-protocol/ag-ui/sdks/community/go/pkg/core/events"
 	ssewriter "github.com/ag-ui-protocol/ag-ui/sdks/community/go/pkg/encoding/sse"
+	"github.com/octarq-org/octarq-plugins/contracts"
 	"github.com/octarq-org/octarq/server/agent/agui"
 	"github.com/octarq-org/octarq/server/agent/harness"
 	"github.com/octarq-org/octarq/server/internal/apierror"
@@ -271,7 +272,7 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 	} else {
 		defaultID, err := ledger.DefaultAccount(r.Context(), orgID)
 		if err != nil {
-			if !errors.Is(err, plugin.ErrSpendUnavailable) {
+			if !errors.Is(err, contracts.ErrSpendUnavailable) {
 				writeBillingRefusal(w, r, err)
 				return
 			}
@@ -418,7 +419,7 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if billingAccount != "" {
-		err := recordTurnSpend(r.Context(), ledger, orgID, plugin.TurnSpend{
+		err := recordTurnSpend(r.Context(), ledger, orgID, contracts.TurnSpend{
 			AccountID:        billingAccount,
 			Model:            model,
 			InputTokens:      turn.InputTokens,
@@ -430,7 +431,7 @@ func (h *Handler) aiChatStream(w http.ResponseWriter, r *http.Request) {
 			SessionID:        threadID,
 			TurnID:           runID,
 		})
-		if err != nil && !errors.Is(err, plugin.ErrSpendReplayed) {
+		if err != nil && !errors.Is(err, contracts.ErrSpendReplayed) {
 			slog.Error("failed to record turn spend", "orgId", orgID, "accountId", billingAccount, "err", err)
 			stream.Fail(apierror.CodeSpendNotRecorded,
 				"The turn finished, but its spend was not recorded. Check the billing setup before the next turn.")

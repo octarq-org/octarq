@@ -336,15 +336,17 @@ func TestStatusPageDisallowedHost(t *testing.T) {
 func TestStatusTierFor(t *testing.T) {
 	for _, path := range []string{"/status", "/status/"} {
 		req := httptest.NewRequest("GET", path, nil)
-		if got := tierFor(req); got != tierAPI {
+		if got := tierFor(req, nil); got != tierAPI {
 			t.Errorf("tierFor(%q) = %d, want %d (tierAPI)", path, got, tierAPI)
 		}
 	}
 }
 
-func TestAgentAPIPathReachesTheAPIMux(t *testing.T) {
+func TestDeclaredAPIPrefixesReachTheAPIMux(t *testing.T) {
 	webFS := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("index html")}}
-	srv, err := New(&config.Config{}, hostsDB(t), mockAPI{}, nil, webFS, nil, RuntimeSettings{})
+	srv, err := New(&config.Config{}, hostsDB(t), mockAPI{}, nil, webFS, nil, RuntimeSettings{
+		APIPrefixes: []string{"/v1/", "/v1beta/", "/.well-known/"},
+	})
 	if err != nil {
 		t.Fatalf("build server: %v", err)
 	}
@@ -356,5 +358,11 @@ func TestAgentAPIPathReachesTheAPIMux(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "api response") {
 			t.Fatalf("%s reached %d %q, want the API mux", path, rec.Code, rec.Body.String())
 		}
+	}
+
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/undeclared/models", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("/undeclared/models reached %d, want 404", rec.Code)
 	}
 }

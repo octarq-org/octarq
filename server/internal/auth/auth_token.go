@@ -55,7 +55,7 @@ func bearerToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, pfx) {
 		return strings.TrimSpace(h[len(pfx):])
 	}
-	return strings.TrimSpace(r.Header.Get("X-Goog-Api-Key"))
+	return ""
 }
 
 func (m *Manager) tokenAuthed(r *http.Request) bool {

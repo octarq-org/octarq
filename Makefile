@@ -1,4 +1,4 @@
-.PHONY: all web build run dev docker clean tidy plugin-build plugin-build-reset test lint vulncheck openapi release pricing demo demo-seed demo-reset
+.PHONY: all web build run dev docker clean tidy plugin-build plugin-build-reset test lint vulncheck openapi release demo demo-seed demo-reset
 
 BINARY := octarq
 AIR    := $(shell go env GOPATH)/bin/air
@@ -20,9 +20,6 @@ LDFLAGS     := -s -w \
 	-X github.com/octarq-org/octarq/server/config.Version=$(GIT_VERSION) \
 	-X github.com/octarq-org/octarq/server/config.Commit=$(GIT_COMMIT) \
 	-X github.com/octarq-org/octarq/server/config.BuiltAt=$(BUILD_TIME)
-
-pricing:
-	cd server && go run ./cmd/pricinggen -out plugins/llmgateway/bundled/models.json.gz
 
 # Build the single binary (assumes web is already built).
 build:

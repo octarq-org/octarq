@@ -67,19 +67,21 @@ A core plugin that needs a one-time data change returns an ordered `[]plugin.Mig
   - `WithUserID(ctx, uid)` & `UserIDFromContext(ctx)`
 - MCP Tools contributed by plugins must extract `org_id` dynamically from context via `plugin.OrgIDFromContext(ctx)`. Caching `org_id` during `Mount` is strictly forbidden.
 
-### 3.3 Host Spend Ledger (`plugin.Host.SpendLedger`)
+### 3.3 Spend and Pricing Contracts (`octarq-plugins/contracts`)
 
-A plugin that runs turns reports to the host's ledger instead of keeping its own
+A plugin that runs turns reports to the ledger instead of keeping its own
 budget counter. Two ledgers disagree the first time one
 of them misses a turn, and the operator's monthly budget is the number that has to
 be right.
 
-The contract is core; the implementation is not. Core ships the interface and a
-host that refuses every call. The plugin that owns spend registers the ledger
-under `spend.ledger`, and the published-harness store under `harness.spec`
-(`plugin.HarnessSpecProvider`). `plugin.Host.SpendLedger()` and
-`plugin.Host.HarnessSpec()` resolve those services lazily on each call, so mount
-order does not matter and core never imports the feature plugin.
+The contracts live in `github.com/octarq-org/octarq-plugins/contracts`. Core
+imports the interfaces but ships no implementation. The plugin that owns spend
+registers `contracts.SpendLedger` under `contracts.ServiceSpendLedger`, and the
+pricing owner registers `contracts.ModelPricing` under
+`contracts.ServiceModelPricing`. The published-harness store registers
+`plugin.HarnessSpecProvider` under `plugin.ServiceHarnessSpec`. Consumers resolve
+these services through `plugin.LookupServiceAs` on each call, so mount order does
+not matter and core never imports the feature plugin.
 
 | Method | Contract |
 |---|---|
@@ -88,13 +90,13 @@ order does not matter and core never imports the feature plugin.
 | `RecordSpend` | Prices the turn, appends the ledger row, and accrues the account's monthly budget. A runtime turn must carry `TurnID`; a replay is refused with `ErrSpendReplayed`. |
 | `ResolveVirtualKey` | Resolves a virtual API key (`sk-octarq-...`) to its spend account authorization (`SpendAccountAuth`). |
 
-- Prices come from `plugin.ModelPricing` (`llmgateway.pricing`). The ledger has no
+- Prices come from `contracts.ModelPricing` (`llmgateway.pricing`). The ledger has no
   price table of its own, so a ceiling and a charge over the same model are the
   same number.
 - Every outcome a caller branches on is a `ErrSpend*` sentinel, so a plugin
   never parses a store error message.
-- A build with no ledger plugin registered has no ledger: `SpendLedger()` returns
-  the fail-closed host and every call returns `ErrSpendUnavailable`. A turn
+- A build with no ledger plugin registered has no ledger: the core handler's
+  fail-closed ledger returns `ErrSpendUnavailable` on every call. A turn
   nobody can bill must not start on a zero-cost answer.
 
 ---

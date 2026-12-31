@@ -216,6 +216,7 @@ func TestClientIP(t *testing.T) {
 }
 
 func TestTierFor(t *testing.T) {
+	prefixes := []string{"/v1/", "/v1beta/", "/.well-known/"}
 	cases := []struct {
 		method, path string
 		want         tier
@@ -236,7 +237,7 @@ func TestTierFor(t *testing.T) {
 	}
 	for _, c := range cases {
 		req := httptest.NewRequest(c.method, c.path, nil)
-		if got := tierFor(req); got != c.want {
+		if got := tierFor(req, prefixes); got != c.want {
 			t.Errorf("tierFor(%s %s) = %d, want %d", c.method, c.path, got, c.want)
 		}
 	}
@@ -252,7 +253,7 @@ func TestTierForAuthRoutesKeepsStrictTier(t *testing.T) {
 		{"GET", "/api/links", tierAPI},
 	}
 	for _, c := range cases {
-		got := tierFor(httptest.NewRequest(c.method, c.path, nil))
+		got := tierFor(httptest.NewRequest(c.method, c.path, nil), nil)
 		if got != c.want {
 			t.Errorf("tierFor(%s %s) = %d, want %d", c.method, c.path, got, c.want)
 		}

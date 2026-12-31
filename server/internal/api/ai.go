@@ -7,31 +7,20 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/octarq-org/octarq/server/llmprovider"
+	"github.com/octarq-org/octarq/server/plugin"
 )
 
 var errLLMNotConfigured = errors.New("AI is not configured: add an LLM provider in Workspace → LLM Gateway")
 
-func (h *Handler) SetLLMResolverForOrg(f func(orgID uint) (llmprovider.Provider, error)) {
-	if f == nil {
-		return
-	}
-	h.llmMu.Lock()
-	h.llmResolver = f
-	h.llmMu.Unlock()
-}
-
-func (h *Handler) LLMProviderForOrg(orgID uint) (llmprovider.Provider, error) {
-	return h.llmFor(orgID)
-}
-
 func (h *Handler) llmFor(orgID uint) (llmprovider.Provider, error) {
-	h.llmMu.RLock()
-	f := h.llmResolver
-	h.llmMu.RUnlock()
-	if f == nil {
+	if h == nil || h.lookupService == nil {
 		return nil, errLLMNotConfigured
 	}
-	p, err := f(orgID)
+	gw, ok := plugin.LookupServiceAs[plugin.LLMGateway](h.lookupService, plugin.ServiceLLMProvider)
+	if !ok || gw == nil {
+		return nil, errLLMNotConfigured
+	}
+	p, err := gw.Provider(context.Background(), orgID)
 	if err == nil && p == nil {
 		err = errLLMNotConfigured
 	}

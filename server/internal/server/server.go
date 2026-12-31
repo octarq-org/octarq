@@ -37,6 +37,7 @@ type Server struct {
 	assets       fs.FS
 	devProxy     *httputil.ReverseProxy
 	mounts       []preparedMount
+	apiPrefixes  []string
 	mw           *middleware
 	origins      *origin.Resolver
 }
@@ -94,6 +95,7 @@ func New(cfg *config.Config, db *gorm.DB, apiHandler http.Handler, rootFallback 
 		spaIdx:       idx,
 		assets:       webFS,
 		devProxy:     devProxy,
+		apiPrefixes:  append([]string(nil), rs.APIPrefixes...),
 		mw:           newMiddleware(rs),
 		origins:      origin.NewResolver(db),
 	}
@@ -145,17 +147,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if strings.HasPrefix(path, "/v1/") {
-		s.api.ServeHTTP(w, r)
-		return
-	}
-
-	if strings.HasPrefix(path, "/v1beta/") {
-		s.api.ServeHTTP(w, r)
-		return
-	}
-
-	if strings.HasPrefix(path, "/.well-known/") {
+	if hasAnyPrefix(path, s.apiPrefixes) {
 		s.api.ServeHTTP(w, r)
 		return
 	}

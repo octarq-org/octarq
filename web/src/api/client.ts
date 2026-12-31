@@ -30,11 +30,6 @@ import type {
   Overview,
   PluginsResponse,
   ReadinessCheck,
-  DiscoverModelsInput,
-  LLMModel,
-  LLMProviderDTO,
-  LLMProviderInput,
-  ModelPriceDTO,
   RegisteredChannel,
   SessionRecord,
   Settings,
@@ -285,33 +280,6 @@ export const api = {
     if (limit) params.set("limit", String(limit));
     if (category) params.set("category", category);
     return req<HelpSearchResponse>("GET", `/api/help/search?${params.toString()}`, undefined, lang, signal);
-  },
-
-  llmBackends: async (): Promise<string[]> => {
-    const res = await req<{ backends?: string[] }>("GET", "/api/llm-gateway/backends");
-    return res.backends ?? [];
-  },
-  llmProviders: async (): Promise<LLMProviderDTO[]> => {
-    const res = await req<{ providers?: LLMProviderDTO[] }>("GET", "/api/llm-gateway/providers");
-    return res.providers ?? [];
-  },
-  createLLMProvider: (input: LLMProviderInput): Promise<LLMProviderDTO> =>
-    req<{ provider: LLMProviderDTO }>("POST", "/api/llm-gateway/providers", input).then((r) => r.provider),
-  updateLLMProvider: (id: number, input: LLMProviderInput): Promise<LLMProviderDTO> =>
-    req<{ provider: LLMProviderDTO }>("PUT", `/api/llm-gateway/providers/${id}`, input).then((r) => r.provider),
-  deleteLLMProvider: (id: number): Promise<{ ok: boolean }> =>
-    req<{ ok: boolean }>("DELETE", `/api/llm-gateway/providers/${id}`),
-  setDefaultLLMProvider: (id: number): Promise<{ ok: boolean }> =>
-    req<{ ok: boolean }>("POST", `/api/llm-gateway/providers/${id}/default`),
-  testLLMProvider: (id: number): Promise<{ ok: boolean; model: string }> =>
-    req<{ ok: boolean; model: string }>("POST", `/api/llm-gateway/providers/${id}/test`),
-  discoverModels: async (input: DiscoverModelsInput): Promise<LLMModel[]> => {
-    const res = await req<{ models?: LLMModel[] }>("POST", "/api/llm-gateway/models", input);
-    return res.models ?? [];
-  },
-  modelPrices: async (): Promise<ModelPriceDTO[]> => {
-    const res = await req<{ prices?: ModelPriceDTO[] }>("GET", "/api/llm-gateway/prices");
-    return res.prices ?? [];
   },
 
   vaultSchemas: () => req<VaultCategorySchema[]>("GET", "/api/vault/schemas"),

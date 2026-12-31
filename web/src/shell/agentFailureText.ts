@@ -1,3 +1,4 @@
+import { uiRoutes } from "@octarq/plugin-sdk";
 import type { TFunc } from "../i18n";
 import type { ChatFailure } from "./command/streamChat";
 
@@ -12,16 +13,18 @@ export interface AgentFailureInfo {
 
 const UNCONFIGURED_PATTERN = /not configured|add an llm provider|model gateway/i;
 
+function hasRoute(path: string): boolean {
+  return uiRoutes().some((r) => r.path === path);
+}
+
 export function resolveAgentFailure(
   t: TFunc,
   failure: ChatFailure | undefined,
   fallback: string,
 ): AgentFailureInfo {
-  const gatewayAction: AgentFailureAction = {
-    kind: "navigate",
-    to: "/settings/gateway",
-    label: t("nav.gateway", "Model Gateway"),
-  };
+  const gatewayActions: AgentFailureAction[] = hasRoute("/settings/gateway")
+    ? [{ kind: "navigate", to: "/settings/gateway", label: t("nav.gateway", "Model Gateway") }]
+    : [];
   const spendAction: AgentFailureAction = {
     kind: "navigate",
     to: "/spend",
@@ -48,7 +51,7 @@ export function resolveAgentFailure(
           "copilot.agentPriceMissing",
           "The pricing dataset has no price for this model. Choose another model.",
         ),
-        actions: [gatewayAction],
+        actions: gatewayActions,
       };
     case "spend_not_recorded":
       return {
@@ -66,8 +69,10 @@ export function resolveAgentFailure(
     case "llm_not_configured":
     case "provider_not_configured":
       return {
-        message: fallback.trim() || t("copilot.llmUnconfigured", "AI is not configured. Add an LLM provider in Model Gateway."),
-        actions: [gatewayAction],
+        message:
+          fallback.trim() ||
+          t("copilot.llmUnconfigured", "AI is not configured. No LLM gateway plugin is installed."),
+        actions: gatewayActions,
       };
   }
 
@@ -80,8 +85,10 @@ export function resolveAgentFailure(
 
   if (UNCONFIGURED_PATTERN.test(fallback)) {
     return {
-      message: fallback.trim() || t("copilot.llmUnconfigured", "AI is not configured. Add an LLM provider in Model Gateway."),
-      actions: [gatewayAction],
+      message:
+        fallback.trim() ||
+        t("copilot.llmUnconfigured", "AI is not configured. No LLM gateway plugin is installed."),
+      actions: gatewayActions,
     };
   }
 

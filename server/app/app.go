@@ -300,6 +300,10 @@ func (a *App) Run(ctx context.Context) error {
 	if a.cfg.DevWebProxy != "" {
 		slog.Info("dev web proxy enabled", "target", a.cfg.DevWebProxy)
 	}
+	apiPrefixes, err := collectAPIPrefixes(a.plugins)
+	if err != nil {
+		return err
+	}
 	return a.serve(ctx, serverRunParams{
 		mux:               b.mux,
 		rootHandler:       rootHandler,
@@ -310,5 +314,6 @@ func (a *App) Run(ctx context.Context) error {
 		cronEngine:        b.cronEngine,
 		healthCollector:   healthCollector,
 		stopPluginContext: stopPluginContext,
+		apiPrefixes:       apiPrefixes,
 	})
 }

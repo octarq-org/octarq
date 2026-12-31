@@ -63,6 +63,7 @@ type serverRunParams struct {
 	cronEngine        *cron.Engine
 	healthCollector   *monitor.Collector
 	stopPluginContext context.CancelFunc
+	apiPrefixes       []string
 }
 
 func (a *App) runtimeSettings(p serverRunParams) server.RuntimeSettings {
@@ -72,6 +73,7 @@ func (a *App) runtimeSettings(p serverRunParams) server.RuntimeSettings {
 		RateLimits:     p.apiHandler.RateLimits,
 		PublicGET:      api.PublicGETMatcher(p.apiHandler.Huma()),
 		CORSOrigins:    p.apiHandler.CORSOrigins,
+		APIPrefixes:    p.apiPrefixes,
 	}
 }
 

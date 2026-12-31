@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/octarq-org/octarq-plugins/contracts"
 	"github.com/octarq-org/octarq/server/agent/harness"
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/internal/auth"
@@ -79,14 +80,13 @@ func newAIStreamTestHandlerFull(t *testing.T, p llmprovider.Provider, src harnes
 	g, _ := geo.Open("")
 	h := New(cfg, db, cipher, authMgr, g, testQueue())
 	h.SetHost(&plugin.TestHost{})
+	reg := plugin.NewRegistry()
 	if p != nil {
-		h.SetLLMResolverForOrg(func(_ uint) (llmprovider.Provider, error) { return p, nil })
+		reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return p, nil }))
 	}
 	if src != nil {
 		h.SetEndpointSource(src)
 	}
-
-	reg := plugin.NewRegistry()
 	h.SetServiceLookup(reg.Lookup)
 
 	srv := h.Routes()
@@ -433,7 +433,7 @@ type fakeSpendLedger struct {
 	defaultErr     error
 	authCalls      int
 	lastAuthAcct   string
-	recorded       []plugin.TurnSpend
+	recorded       []contracts.TurnSpend
 }
 
 func (f *fakeSpendLedger) AuthorizeTurn(_ context.Context, _ uint, accountID, _ string) error {
@@ -451,16 +451,16 @@ func (f *fakeSpendLedger) TurnCost(context.Context, uint, string) (func(int, int
 
 func (*fakeSpendLedger) IsVirtualKey(string) bool { return true }
 
-func (f *fakeSpendLedger) RecordSpend(_ context.Context, _ uint, in plugin.TurnSpend) (*plugin.SpendRecord, error) {
+func (f *fakeSpendLedger) RecordSpend(_ context.Context, _ uint, in contracts.TurnSpend) (*contracts.SpendRecord, error) {
 	f.recorded = append(f.recorded, in)
 	if f.recordErr != nil {
 		return nil, f.recordErr
 	}
-	return &plugin.SpendRecord{CostUSD: 0.001, BudgetUsed: 0.001, BudgetLimit: 10}, nil
+	return &contracts.SpendRecord{CostUSD: 0.001, BudgetUsed: 0.001, BudgetLimit: 10}, nil
 }
 
-func (f *fakeSpendLedger) ResolveVirtualKey(context.Context, string) (*plugin.SpendAccountAuth, error) {
-	return nil, plugin.ErrSpendUnavailable
+func (f *fakeSpendLedger) ResolveVirtualKey(context.Context, string) (*contracts.SpendAccountAuth, error) {
+	return nil, contracts.ErrSpendUnavailable
 }
 
 func (f *fakeSpendLedger) DefaultAccount(context.Context, uint) (string, error) {
@@ -473,11 +473,11 @@ func TestAIChatStream_SpendBillingAndRefusals(t *testing.T) {
 		wantStatus int
 		wantCode   string
 	}{
-		{plugin.ErrSpendUnavailable, http.StatusConflict, "spend_account_not_found"},
-		{plugin.ErrSpendAccountNotFound, http.StatusNotFound, "spend_account_not_found"},
-		{plugin.ErrSpendAccountPaused, http.StatusConflict, "spend_account_paused"},
-		{plugin.ErrSpendBudgetExhausted, http.StatusConflict, "spend_budget_exceeded"},
-		{plugin.ErrSpendModelUnpriced, http.StatusBadRequest, "spend_model_price_missing"},
+		{contracts.ErrSpendUnavailable, http.StatusConflict, "spend_account_not_found"},
+		{contracts.ErrSpendAccountNotFound, http.StatusNotFound, "spend_account_not_found"},
+		{contracts.ErrSpendAccountPaused, http.StatusConflict, "spend_account_paused"},
+		{contracts.ErrSpendBudgetExhausted, http.StatusConflict, "spend_budget_exceeded"},
+		{contracts.ErrSpendModelUnpriced, http.StatusBadRequest, "spend_model_price_missing"},
 		{errors.New("db error"), http.StatusInternalServerError, "internal_error"},
 	} {
 		rec := httptest.NewRecorder()
@@ -491,11 +491,14 @@ func TestAIChatStream_SpendBillingAndRefusals(t *testing.T) {
 	fake := &fakeStreamingLLM{texts: []string{"billed answer"}, resp: llmprovider.Response{StopReason: "end_turn"}}
 	srv, db, h := newAIStreamTestHandlerFull(t, fake, nil)
 	ledger := &fakeSpendLedger{}
+	reg := plugin.NewRegistry()
+	reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return fake, nil }))
+	reg.Provide(contracts.ServiceSpendLedger, ledger)
+	h.SetServiceLookup(reg.Lookup)
 	spec := harness.DefaultHarnessSpec()
 	spec.MaxCostUSD = 1.5
 	specRaw, _ := json.Marshal(spec)
 	h.SetHost(&plugin.TestHost{
-		SpendLedgerMock: ledger,
 		HarnessSpecFn: func(context.Context, uint) (json.RawMessage, error) {
 			return specRaw, nil
 		},
@@ -517,13 +520,13 @@ func TestAIChatStream_SpendBillingAndRefusals(t *testing.T) {
 	}
 
 	adminCookies := sessionCookies(t, 1, 1)
-	ledger.authErr = plugin.ErrSpendBudgetExhausted
+	ledger.authErr = contracts.ErrSpendBudgetExhausted
 	if rec := postAccountTurn(adminCookies); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "spend_budget_exceeded") {
 		t.Fatalf("exhausted budget status = %d %s", rec.Code, rec.Body.String())
 	}
 
 	ledger.authErr = nil
-	ledger.costErr = plugin.ErrSpendModelUnpriced
+	ledger.costErr = contracts.ErrSpendModelUnpriced
 	if rec := postAccountTurn(adminCookies); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "spend_model_price_missing") {
 		t.Fatalf("unpriced model status = %d %s", rec.Code, rec.Body.String())
 	}
@@ -550,14 +553,17 @@ func TestAIChatStream_DefaultSpendAccount(t *testing.T) {
 			acct string
 			err  error
 		}{
-			{name: "unavailable", err: plugin.ErrSpendUnavailable},
+			{name: "unavailable", err: contracts.ErrSpendUnavailable},
 			{name: "empty", acct: ""},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				fake := &fakeStreamingLLM{texts: []string{"ok"}, resp: llmprovider.Response{StopReason: "end_turn"}}
 				srv, _, h := newAIStreamTestHandlerFull(t, fake, nil)
 				ledger := &fakeSpendLedger{defaultAccount: tc.acct, defaultErr: tc.err}
-				h.SetHost(&plugin.TestHost{SpendLedgerMock: ledger})
+				reg := plugin.NewRegistry()
+				reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return fake, nil }))
+				reg.Provide(contracts.ServiceSpendLedger, ledger)
+				h.SetServiceLookup(reg.Lookup)
 
 				rec := do(srv, "POST", "/api/ai/chat/stream", sessionCookies(t, 1, 1),
 					`{"messages":[{"role":"user","content":"hi"}]}`)
@@ -572,8 +578,11 @@ func TestAIChatStream_DefaultSpendAccount(t *testing.T) {
 	t.Run("unexpected DefaultAccount error fails closed", func(t *testing.T) {
 		fake := &fakeStreamingLLM{texts: []string{"ok"}}
 		srv, _, h := newAIStreamTestHandlerFull(t, fake, nil)
-		ledger := &fakeSpendLedger{defaultErr: plugin.ErrSpendAccountPaused}
-		h.SetHost(&plugin.TestHost{SpendLedgerMock: ledger})
+		ledger := &fakeSpendLedger{defaultErr: contracts.ErrSpendAccountPaused}
+		reg := plugin.NewRegistry()
+		reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return fake, nil }))
+		reg.Provide(contracts.ServiceSpendLedger, ledger)
+		h.SetServiceLookup(reg.Lookup)
 
 		rec := do(srv, "POST", "/api/ai/chat/stream", sessionCookies(t, 1, 1),
 			`{"messages":[{"role":"user","content":"hi"}]}`)
@@ -590,7 +599,10 @@ func TestAIChatStream_DefaultSpendAccount(t *testing.T) {
 		}
 		srv, db, h := newAIStreamTestHandlerFull(t, fake, nil)
 		ledger := &fakeSpendLedger{defaultAccount: "default-acct"}
-		h.SetHost(&plugin.TestHost{SpendLedgerMock: ledger})
+		reg := plugin.NewRegistry()
+		reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return fake, nil }))
+		reg.Provide(contracts.ServiceSpendLedger, ledger)
+		h.SetServiceLookup(reg.Lookup)
 
 		memberCookies := sessionCookies(t, 2, 1)
 		must(t, db.Exec(`UPDATE org_members SET role = 'member' WHERE org_id = 1 AND user_id = 2`).Error)
@@ -609,8 +621,11 @@ func TestAIChatStream_DefaultSpendAccount(t *testing.T) {
 	t.Run("default account AuthorizeTurn failure fails closed", func(t *testing.T) {
 		fake := &fakeStreamingLLM{texts: []string{"ok"}}
 		srv, _, h := newAIStreamTestHandlerFull(t, fake, nil)
-		ledger := &fakeSpendLedger{defaultAccount: "default-acct", authErr: plugin.ErrSpendBudgetExhausted}
-		h.SetHost(&plugin.TestHost{SpendLedgerMock: ledger})
+		ledger := &fakeSpendLedger{defaultAccount: "default-acct", authErr: contracts.ErrSpendBudgetExhausted}
+		reg := plugin.NewRegistry()
+		reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return fake, nil }))
+		reg.Provide(contracts.ServiceSpendLedger, ledger)
+		h.SetServiceLookup(reg.Lookup)
 
 		rec := do(srv, "POST", "/api/ai/chat/stream", sessionCookies(t, 1, 1),
 			`{"messages":[{"role":"user","content":"hi"}]}`)
@@ -714,6 +729,7 @@ func TestAIChatStream_ApprovalProposerCatalogAndGuard(t *testing.T) {
 
 		reg := plugin.NewRegistry()
 		proposer := &fakeApprovalProposer{ticket: &plugin.ApprovalTicket{ID: 1, Status: "pending"}}
+		reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return fake, nil }))
 		reg.Provide(plugin.ServiceApprovalProposer, proposer)
 		h.SetServiceLookup(reg.Lookup)
 
@@ -786,8 +802,6 @@ func TestAIChatStream_InlineHITLApprovalProposal(t *testing.T) {
 		srv, _, h := newAIStreamTestHandlerFull(t, fake, src)
 
 		ledger := &fakeSpendLedger{defaultAccount: "default-acct"}
-		h.SetHost(&plugin.TestHost{SpendLedgerMock: ledger})
-
 		proposer := &fakeApprovalProposer{
 			ticket: &plugin.ApprovalTicket{
 				ID:     99,
@@ -796,6 +810,8 @@ func TestAIChatStream_InlineHITLApprovalProposal(t *testing.T) {
 			},
 		}
 		reg := plugin.NewRegistry()
+		reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return fake, nil }))
+		reg.Provide(contracts.ServiceSpendLedger, ledger)
 		reg.Provide(plugin.ServiceApprovalProposer, proposer)
 		h.SetServiceLookup(reg.Lookup)
 
@@ -874,6 +890,7 @@ func TestAIChatStream_InlineHITLApprovalProposal(t *testing.T) {
 
 		proposer := &fakeApprovalProposer{err: errors.New("approval store unavailable")}
 		reg := plugin.NewRegistry()
+		reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) { return fake, nil }))
 		reg.Provide(plugin.ServiceApprovalProposer, proposer)
 		h.SetServiceLookup(reg.Lookup)
 

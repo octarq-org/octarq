@@ -22,7 +22,6 @@ import (
 	"github.com/octarq-org/octarq/server/internal/notification"
 	"github.com/octarq-org/octarq/server/internal/queue"
 	"github.com/octarq-org/octarq/server/internal/tenantsql"
-	"github.com/octarq-org/octarq/server/llmprovider"
 	"github.com/octarq-org/octarq/server/pkg/telemetry"
 	"github.com/octarq-org/octarq/server/plugin"
 	"go.opentelemetry.io/otel"
@@ -88,17 +87,6 @@ func (h *hostRuntime) LookupCredential(ctx context.Context, orgID uint, query pl
 }
 
 var _ plugin.Host = (*hostRuntime)(nil)
-
-func (h *hostRuntime) SpendLedger() plugin.SpendLedger {
-	if h == nil || h.services == nil {
-		return plugin.EnsureHost(nil).SpendLedger()
-	}
-	ledger, ok := plugin.LookupServiceAs[plugin.SpendLedger](h.services.Lookup, plugin.ServiceSpendLedger)
-	if !ok || ledger == nil {
-		return plugin.EnsureHost(nil).SpendLedger()
-	}
-	return ledger
-}
 
 type pluginContextParams struct {
 	apiHandler      *api.Handler
@@ -279,17 +267,6 @@ func (a *App) buildPluginContext(params pluginContextParams) *plugin.Context {
 			})
 		},
 		Audit: auditFn,
-		SetLLMResolverForOrg: func(resolver func(orgID uint) (llmprovider.Provider, error)) {
-			if params.apiHandler != nil {
-				params.apiHandler.SetLLMResolverForOrg(resolver)
-			}
-		},
-		LLMProviderForOrg: func(orgID uint) (llmprovider.Provider, error) {
-			if params.apiHandler == nil {
-				return nil, errors.New("llm provider unavailable: api handler not configured")
-			}
-			return params.apiHandler.LLMProviderForOrg(orgID)
-		},
 		RecordUsage: func(orgID uint, metric string, n int64) {
 			if params.services != nil {
 				if fn, ok := plugin.LookupServiceAs[plugin.UsageMeter](params.services.Lookup, plugin.ServiceCloudUsage); ok {

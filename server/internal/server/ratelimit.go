@@ -107,13 +107,21 @@ func (rl *rateLimiter) sweepLocked(now time.Time) {
 	}
 }
 
-func tierFor(r *http.Request) tier {
+func hasAnyPrefix(path string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func tierFor(r *http.Request, apiPrefixes []string) tier {
 	p := r.URL.Path
 	switch {
 	case strings.HasPrefix(p, "/api/auth/"), strings.HasPrefix(p, "/api/webhook/"):
 		return tierAuth
-	case strings.HasPrefix(p, "/api/"), strings.HasPrefix(p, "/v1/"), strings.HasPrefix(p, "/v1beta/"),
-		strings.HasPrefix(p, "/.well-known/"):
+	case strings.HasPrefix(p, "/api/"), hasAnyPrefix(p, apiPrefixes):
 		return tierAPI
 	case p == "/admin" || strings.HasPrefix(p, "/admin/"),
 		p == "/portal" || strings.HasPrefix(p, "/portal/"),

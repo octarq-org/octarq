@@ -66,8 +66,7 @@ func (h *stubHelpHost) HarnessSpec(context.Context, uint) (json.RawMessage, erro
 func (h *stubHelpHost) LookupCredential(context.Context, uint, plugin.CredentialQuery) (*plugin.Credential, error) {
 	return nil, plugin.ErrCredentialNotFound
 }
-func (h *stubHelpHost) SpendLedger() plugin.SpendLedger { return (&plugin.TestHost{}).SpendLedger() }
-func (h *stubHelpHost) TrustProxy() bool                { return false }
+func (h *stubHelpHost) TrustProxy() bool { return false }
 
 func TestHelpDocs(t *testing.T) {
 	org1Enabled := true

@@ -7,7 +7,6 @@ import { renderWithProviders } from "../test/render";
 vi.mock("./settings/members", () => ({ OrgMembersManager: () => <div data-testid="members-panel" /> }));
 vi.mock("./settings/plugins", () => ({ PluginsSettings: () => <div /> }));
 vi.mock("./settings/general", () => ({ GeneralSettings: () => <div data-testid="general-panel" /> }));
-vi.mock("./settings/gateway", () => ({ GatewaySettings: () => <div /> }));
 vi.mock("./settings/vault/IntegrationsVaultPage", () => ({ IntegrationsVaultPage: () => <div data-testid="integrations-vault-panel" /> }));
 vi.mock("./settings/webhooks", () => ({ WebhooksSettings: () => <div /> }));
 vi.mock("./settings/notifications", () => ({ NotificationChannels: () => <div /> }));

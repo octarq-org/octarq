@@ -17,7 +17,6 @@ type TestHost struct {
 	HostsMock            HostRegistry
 	HarnessSpecFn        func(ctx context.Context, orgID uint) (json.RawMessage, error)
 	LookupCredentialMock func(ctx context.Context, orgID uint, query CredentialQuery) (*Credential, error)
-	SpendLedgerMock      SpendLedger
 }
 
 func (h *TestHost) Session() HostSession {
@@ -78,13 +77,6 @@ func (h *TestHost) LookupCredential(ctx context.Context, orgID uint, query Crede
 
 func (h *TestHost) TrustProxy() bool {
 	return h != nil && h.TrustProxyVal
-}
-
-func (h *TestHost) SpendLedger() SpendLedger {
-	if h != nil && h.SpendLedgerMock != nil {
-		return h.SpendLedgerMock
-	}
-	return unavailableSpendLedger{}
 }
 
 var _ Host = (*TestHost)(nil)

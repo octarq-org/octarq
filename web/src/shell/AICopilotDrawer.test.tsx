@@ -331,6 +331,10 @@ describe("AICopilotDrawer", () => {
   });
 
   it("9. probes /api/ai/assist/status and shows Setup Required CTA to /settings/gateway when unconfigured", async () => {
+    ui.registerUIPlugin({
+      name: "llmgateway",
+      routes: [{ path: "/settings/gateway", Component: () => null }],
+    } as unknown as ui.UIPlugin);
     const mockFetch = vi.fn().mockImplementation(async (url: string) => {
       if (url === "/api/ai/assist/status") {
         return new Response(JSON.stringify({ configured: false, provider: "" }), {
@@ -365,6 +369,41 @@ describe("AICopilotDrawer", () => {
       expect(screen.getByTestId("gateway-route")).not.toBeNull();
     });
     expect(useAICopilotStore.getState().isOpen).toBe(false);
+    ui.resetRegistry();
+  });
+
+  it("9b. shows neutral setup copy without a gateway link when no gateway route is registered", async () => {
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url === "/api/ai/assist/status") {
+        return new Response(JSON.stringify({ configured: false, provider: "" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    });
+    global.fetch = mockFetch as unknown as typeof fetch;
+
+    useAICopilotStore.getState().openDrawer();
+
+    render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={["/links"]}>
+          <Routes>
+            <Route path="/links" element={<AICopilotDrawer />} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("copilot-setup-banner")).not.toBeNull();
+    });
+    expect(
+      screen.getByText("AI is not configured. Install an LLM gateway plugin to use AI Copilot."),
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /Open Model Gateway/ })).toBeNull();
+    ui.resetRegistry();
   });
 
   it("10. does not abort in-flight stream on drawer close, only on Stop or unmount", async () => {

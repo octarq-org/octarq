@@ -1,12 +1,11 @@
 import { lazy, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
-import { Bell, Blocks, Brain, KeyRound, Palette, Puzzle, Settings, Shield, User, Users, Webhook } from "lucide-react";
+import { Bell, Blocks, KeyRound, Palette, Puzzle, Settings, Shield, User, Users, Webhook } from "lucide-react";
 import { InstanceExitRedirect } from "../instance/redirect";
 
 const PluginsSettings = lazy(() => import("./plugins").then((m) => ({ default: m.PluginsSettings })));
 const GeneralSettings = lazy(() => import("./general").then((m) => ({ default: m.GeneralSettings })));
-const GatewaySettings = lazy(() => import("./gateway").then((m) => ({ default: m.GatewaySettings })));
 const IntegrationsVaultPage = lazy(() => import("./vault/IntegrationsVaultPage").then((m) => ({ default: m.IntegrationsVaultPage })));
 const WebhooksSettings = lazy(() => import("./webhooks").then((m) => ({ default: m.WebhooksSettings })));
 const NotificationChannels = lazy(() => import("./notifications").then((m) => ({ default: m.NotificationChannels })));
@@ -36,7 +35,6 @@ export interface SettingsRouteEntry {
 export const SETTINGS_ROUTES: SettingsRouteEntry[] = [
   { path: "/", element: <Navigate to="/settings/general" replace /> },
   { path: "/general", element: <GeneralSettings />, nav: { id: "general", label: "General", Icon: Settings, group: "Workspace" } },
-  { path: "/gateway", element: <GatewaySettings />, nav: { id: "gateway", label: "Model Gateway", Icon: Brain, group: "Workspace" } },
   { path: "/plugins", element: <PluginsSettings />, nav: { id: "plugins", label: "Features", Icon: Puzzle, group: "Workspace" } },
   { path: "/integrations", element: <IntegrationsVaultPage />, nav: { id: "integrations", label: "Integrations Hub", Icon: Blocks, group: "Integrations" } },
   { path: "/webhooks", element: <WebhooksSettings />, nav: { id: "webhooks", label: "Webhooks & Relays", Icon: Webhook, group: "Integrations" } },

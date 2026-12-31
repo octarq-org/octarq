@@ -1,12 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { registerUIPlugin, resetRegistry, type UIPlugin } from "@octarq/plugin-sdk";
 import type { TFunc } from "../i18n";
 import { agentFailureText, resolveAgentFailure } from "./agentFailureText";
 
 const identityT: TFunc = (_key, fallbackOrVars) =>
   typeof fallbackOrVars === "string" ? fallbackOrVars : _key;
 
+function registerGatewayRoute() {
+  registerUIPlugin({
+    name: "llmgateway",
+    routes: [{ path: "/settings/gateway", Component: () => null }],
+  } as unknown as UIPlugin);
+}
+
+afterEach(() => resetRegistry());
+
 describe("agentFailureText", () => {
   it("maps spend error codes to spend or gateway navigation actions", () => {
+    registerGatewayRoute();
+
     expect(resolveAgentFailure(identityT, { status: 409, code: "spend_account_paused" }, "err")).toEqual({
       message: "This account is paused. Resume it in Spend.",
       actions: [{ kind: "navigate", to: "/spend", label: "Open Spend" }],
@@ -33,9 +45,13 @@ describe("agentFailureText", () => {
     });
   });
 
-  it("maps unconfigured LLM errors to Model Gateway action", () => {
+  it("maps unconfigured LLM errors to Model Gateway action only when route is registered", () => {
+    const withoutRoute = resolveAgentFailure(identityT, { status: 400, code: "llm_not_configured" }, "");
+    expect(withoutRoute.actions).toEqual([]);
+
+    registerGatewayRoute();
+
     const byCode = resolveAgentFailure(identityT, { status: 400, code: "llm_not_configured" }, "");
-    expect(byCode.message).toBe("AI is not configured. Add an LLM provider in Model Gateway.");
     expect(byCode.actions).toEqual([{ kind: "navigate", to: "/settings/gateway", label: "Model Gateway" }]);
 
     const byMessage = resolveAgentFailure(
@@ -62,6 +78,7 @@ describe("agentFailureText", () => {
   });
 
   it("resolves action and fallback labels through t() rather than hardcoded English", () => {
+    registerGatewayRoute();
     const keyT: TFunc = (key) => `[${key}]`;
 
     expect(resolveAgentFailure(keyT, { status: 409, code: "spend_account_paused" }, "err")).toEqual({

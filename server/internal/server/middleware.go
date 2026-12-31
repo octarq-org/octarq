@@ -61,6 +61,7 @@ type RuntimeSettings struct {
 	RateLimits     func() (authRPM, apiRPM int)
 	CORSOrigins    func() []string
 	PublicGET      func(path string) bool
+	APIPrefixes    []string
 }
 
 type middleware struct {
@@ -174,7 +175,7 @@ func (mw *middleware) handle(w http.ResponseWriter, r *http.Request, next http.H
 		return
 	}
 
-	t := tierFor(r)
+	t := tierFor(r, mw.settings.APIPrefixes)
 	ok, retry := mw.limiter.allow(t, ip, start)
 	mw.setRateLimitHeaders(w, t, ip, start)
 	if !ok {

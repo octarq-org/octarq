@@ -29,33 +29,7 @@ func (noopHost) LookupCredential(context.Context, uint, CredentialQuery) (*Crede
 	return nil, ErrCredentialResolverUnavailable
 }
 
-func (noopHost) SpendLedger() SpendLedger { return unavailableSpendLedger{} }
-
 func (noopHost) TrustProxy() bool { return false }
-
-type unavailableSpendLedger struct{}
-
-func (unavailableSpendLedger) AuthorizeTurn(context.Context, uint, string, string) error {
-	return ErrSpendUnavailable
-}
-
-func (unavailableSpendLedger) TurnCost(context.Context, uint, string) (func(input, output, cacheRead, cacheWrite int) float64, error) {
-	return nil, ErrSpendUnavailable
-}
-
-func (unavailableSpendLedger) RecordSpend(context.Context, uint, TurnSpend) (*SpendRecord, error) {
-	return nil, ErrSpendUnavailable
-}
-
-func (unavailableSpendLedger) IsVirtualKey(string) bool { return false }
-
-func (unavailableSpendLedger) ResolveVirtualKey(context.Context, string) (*SpendAccountAuth, error) {
-	return nil, ErrSpendUnavailable
-}
-
-func (unavailableSpendLedger) DefaultAccount(context.Context, uint) (string, error) {
-	return "", ErrSpendUnavailable
-}
 
 type noopSession struct{}
 

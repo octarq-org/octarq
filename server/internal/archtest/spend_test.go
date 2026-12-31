@@ -59,7 +59,6 @@ func coreGoFiles(t *testing.T, server string) []string {
 func TestSpendTablesStayOutOfCore(t *testing.T) {
 	server := findServerDir(t)
 	fset := token.NewFileSet()
-	sawSPI := false
 
 	for _, path := range coreGoFiles(t, server) {
 		rel, err := filepath.Rel(server, path)
@@ -67,12 +66,8 @@ func TestSpendTablesStayOutOfCore(t *testing.T) {
 			rel = path
 		}
 		slashRel := filepath.ToSlash(rel)
-		if slashRel == "plugin/workforce.go" {
-			t.Errorf("plugin/workforce.go still exists: workforce contract was replaced by plugin/spend.go")
-			continue
-		}
-		if slashRel == "plugin/spend.go" {
-			sawSPI = true
+		if slashRel == "plugin/workforce.go" || slashRel == "plugin/spend.go" || slashRel == "plugin/pricing.go" {
+			t.Errorf("%s still exists: spend and pricing contracts belong to octarq-plugins/contracts", slashRel)
 			continue
 		}
 		file, err := parser.ParseFile(fset, path, nil, 0)
@@ -95,7 +90,7 @@ func TestSpendTablesStayOutOfCore(t *testing.T) {
 					return true
 				}
 				if strings.HasPrefix(name, "workforce_") || strings.HasPrefix(name, "spend_") {
-					t.Errorf("%s: TableName() returns %q — spend tables belong to the Pro module, core keeps only the contract", rel, name)
+					t.Errorf("%s: TableName() returns %q — spend tables belong to the Pro module", rel, name)
 				}
 				return true
 			})
@@ -116,10 +111,6 @@ func TestSpendTablesStayOutOfCore(t *testing.T) {
 			}
 			return true
 		})
-	}
-
-	if !sawSPI {
-		t.Fatalf("plugin/spend.go is missing: core must keep the spend contract even though it ships no implementation")
 	}
 }
 

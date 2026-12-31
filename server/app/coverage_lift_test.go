@@ -77,7 +77,6 @@ func TestCoverageLift_PluginContext_Branches(t *testing.T) {
 	pctx.RegisterNotificationChannel(nil)
 	pctx.RegisterNotifier("typ", nil)
 
-	pctx.SetLLMResolverForOrg(nil)
 	if err := pctx.Enqueue(ctx, "t", nil); err == nil {
 		t.Fatal("expected error from Enqueue when queue is nil")
 	}

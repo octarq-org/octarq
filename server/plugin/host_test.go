@@ -116,8 +116,7 @@ func (m *mockHost) HarnessSpec(context.Context, uint) (json.RawMessage, error) {
 func (m *mockHost) LookupCredential(context.Context, uint, plugin.CredentialQuery) (*plugin.Credential, error) {
 	return nil, plugin.ErrCredentialNotFound
 }
-func (m *mockHost) SpendLedger() plugin.SpendLedger { return (&plugin.TestHost{}).SpendLedger() }
-func (m *mockHost) TrustProxy() bool                { return false }
+func (m *mockHost) TrustProxy() bool { return false }
 
 var _ plugin.Host = (*mockHost)(nil)
 

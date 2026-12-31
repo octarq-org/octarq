@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/octarq-org/octarq-plugins/contracts"
 	"github.com/octarq-org/octarq/server/agent/harness"
 	"github.com/octarq-org/octarq/server/config"
 	"github.com/octarq-org/octarq/server/internal/apierror"
@@ -17,7 +18,6 @@ import (
 	"github.com/octarq-org/octarq/server/internal/crypto"
 	"github.com/octarq-org/octarq/server/internal/geo"
 	"github.com/octarq-org/octarq/server/internal/queue"
-	"github.com/octarq-org/octarq/server/llmprovider"
 	"github.com/octarq-org/octarq/server/origin"
 	"github.com/octarq-org/octarq/server/plugin"
 	"gorm.io/gorm"
@@ -42,9 +42,6 @@ type Handler struct {
 	lookupTXT           func(name string) ([]string, error)
 	lookupCNAME         func(name string) (string, error)
 	queue               queue.Queue
-
-	llmMu       sync.RWMutex
-	llmResolver func(orgID uint) (llmprovider.Provider, error)
 
 	lookupService  func(name string) (any, bool)
 	endpointSource harness.EndpointSource
@@ -84,11 +81,13 @@ func (h *Handler) SetHost(host plugin.Host) {
 	h.host = host
 }
 
-func (h *Handler) spend() plugin.SpendLedger {
-	if h.host == nil {
-		return plugin.EnsureHost(nil).SpendLedger()
+func (h *Handler) spend() contracts.SpendLedger {
+	if h != nil && h.lookupService != nil {
+		if ledger, ok := plugin.LookupServiceAs[contracts.SpendLedger](h.lookupService, contracts.ServiceSpendLedger); ok && ledger != nil {
+			return ledger
+		}
 	}
-	return h.host.SpendLedger()
+	return unavailableSpendLedger{}
 }
 
 func (h *Handler) Storage() *plugin.LocalStorageService {

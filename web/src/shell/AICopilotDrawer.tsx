@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Button, StatusBadge, cn, confirmDialog } from "@octarq/plugin-sdk";
+import { Button, StatusBadge, cn, confirmDialog, uiRoutes } from "@octarq/plugin-sdk";
 import { api } from "../api";
 import { useTranslation } from "../i18n";
 import { ThinkingCollapsible } from "./command/ThinkingCollapsible";
@@ -844,15 +844,17 @@ export function AICopilotDrawer() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-foreground">{t("copilot.setupRequired", "Setup Required")}</span>
               </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">{t("copilot.setupDesc", "Add an LLM provider in Model Gateway to use AI Copilot.")}</p>
-              <Button
-                variant="primary"
-                className="text-xs py-1 px-2.5"
-                onClick={() => navigateTo("/settings/gateway")}
-              >
-                <span>{t("copilot.openGateway", "Open Model Gateway")}</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
+              <p className="text-xs leading-relaxed text-muted-foreground">{uiRoutes().some((r) => r.path === "/settings/gateway") ? t("copilot.setupDesc", "Add an LLM provider in Model Gateway to use AI Copilot.") : t("copilot.llmUnconfigured", "AI is not configured. Install an LLM gateway plugin to use AI Copilot.")}</p>
+              {uiRoutes().some((r) => r.path === "/settings/gateway") && (
+                <Button
+                  variant="primary"
+                  className="text-xs py-1 px-2.5"
+                  onClick={() => navigateTo("/settings/gateway")}
+                >
+                  <span>{t("copilot.openGateway", "Open Model Gateway")}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              )}
             </div>
           )}
 

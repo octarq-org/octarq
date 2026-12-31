@@ -10,7 +10,6 @@ import { notifications } from "./notifications";
 import { proTable } from "./proTable";
 import { copilot } from "./copilot";
 import { data } from "./data";
-import { gateway } from "./gateway";
 import { jobs } from "./jobs";
 
 const NS = {
@@ -26,7 +25,6 @@ const NS = {
   proTable,
   copilot,
   data,
-  gateway,
   jobs,
 };
 

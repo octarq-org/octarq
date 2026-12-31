@@ -12,6 +12,7 @@ import (
 	"github.com/octarq-org/octarq/server/internal/crypto"
 	"github.com/octarq-org/octarq/server/internal/geo"
 	"github.com/octarq-org/octarq/server/llmprovider"
+	"github.com/octarq-org/octarq/server/plugin"
 )
 
 func newAITestHandler(t *testing.T) http.Handler {
@@ -56,11 +57,19 @@ func (n namedLLM) Complete(_ context.Context, _ llmprovider.Request) (llmprovide
 	return llmprovider.Response{}, nil
 }
 
+type llmGatewayFunc func(orgID uint) (llmprovider.Provider, error)
+
+func (f llmGatewayFunc) Provider(_ context.Context, orgID uint) (llmprovider.Provider, error) {
+	return f(orgID)
+}
+
 func TestAIStatusConfigured(t *testing.T) {
 	h := &Handler{}
-	h.SetLLMResolverForOrg(func(_ uint) (llmprovider.Provider, error) {
+	reg := plugin.NewRegistry()
+	reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) {
 		return namedLLM{name: "provider-org-1"}, nil
-	})
+	}))
+	h.SetServiceLookup(reg.Lookup)
 	out, err := h.aiStatus(context.Background(), &AIStatusInput{Ctx: nil})
 	if err != nil {
 		t.Fatalf("aiStatus: %v", err)
@@ -72,9 +81,11 @@ func TestAIStatusConfigured(t *testing.T) {
 
 func TestAIStatusRejectsNilProvider(t *testing.T) {
 	h := &Handler{}
-	h.SetLLMResolverForOrg(func(_ uint) (llmprovider.Provider, error) {
+	reg := plugin.NewRegistry()
+	reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(_ uint) (llmprovider.Provider, error) {
 		return nil, nil
-	})
+	}))
+	h.SetServiceLookup(reg.Lookup)
 	out, err := h.aiStatus(context.Background(), &AIStatusInput{Ctx: nil})
 	if err != nil {
 		t.Fatalf("aiStatus: %v", err)
@@ -84,9 +95,10 @@ func TestAIStatusRejectsNilProvider(t *testing.T) {
 	}
 }
 
-func TestSetLLMResolverForOrgPerTenant(t *testing.T) {
+func TestLLMForPerTenant(t *testing.T) {
 	h := &Handler{}
-	h.SetLLMResolverForOrg(func(orgID uint) (llmprovider.Provider, error) {
+	reg := plugin.NewRegistry()
+	reg.Provide(plugin.ServiceLLMProvider, llmGatewayFunc(func(orgID uint) (llmprovider.Provider, error) {
 		if orgID == 7 {
 			return namedLLM{name: "provider-org-7"}, nil
 		}
@@ -94,7 +106,8 @@ func TestSetLLMResolverForOrgPerTenant(t *testing.T) {
 			return namedLLM{name: "provider-org-42"}, nil
 		}
 		return nil, errLLMNotConfigured
-	})
+	}))
+	h.SetServiceLookup(reg.Lookup)
 
 	p7, err7 := h.llmFor(7)
 	if err7 != nil || p7 == nil || p7.Name() != "provider-org-7" {
