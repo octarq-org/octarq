@@ -1,5 +1,16 @@
 # @octarq-org/plugin-sdk
 
+## 0.30.0
+
+### Minor Changes
+
+- c9c9e4e: Add `useRealtimeEvent` and `parseRealtimeEnvelope` for tenant-scoped server-sent events published through the plugin realtime channel.
+- 7fd3a43: Add `useWorkspaceBrand`, `brandAccentStyle`, `EMPTY_WORKSPACE_BRAND`, and workspace brand types for public portals and workspace-themed pages.
+
+### Patch Changes
+
+- 2a097da: Add `ResourcePage` plus `resourceApi` and resource hooks for schema-driven list, filter, sort, search, pagination, editing, deletion, and bulk actions.
+
 ## 0.29.0
 
 ### Minor Changes
