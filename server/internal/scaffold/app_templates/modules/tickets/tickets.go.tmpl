@@ -1,0 +1,61 @@
+package tickets
+
+import (
+	"context"
+
+	"github.com/octarq-org/octarq/server/plugin"
+)
+
+type Plugin struct{}
+
+type ListInput struct{}
+
+type Ticket struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
+type ListOutput struct {
+	Items []Ticket `json:"items"`
+}
+
+func (Plugin) Name() string { return "tickets" }
+
+func (Plugin) Describe() plugin.Info {
+	return plugin.Info{Title: "Tickets", EnabledByDefault: true}
+}
+
+func (Plugin) Models() []any { return nil }
+
+func (Plugin) Mount(_ plugin.Mux, ctx *plugin.Context) {
+	_ = plugin.RegisterEndpoint(ctx, plugin.EndpointSpec[ListInput, ListOutput]{
+		Name:        "tickets_list",
+		Summary:     "List sample tickets",
+		Description: "Returns deterministic sample tickets for the workspace.",
+		Method:      "GET",
+		Path:        "/api/tickets/list",
+		RequireAuth: true,
+		ExposeMCP:   true,
+		Handler: func(_ context.Context, _ ListInput) (*ListOutput, error) {
+			return &ListOutput{
+				Items: []Ticket{
+					{ID: "t-1001", Title: "Welcome to {{.Title}}", Status: "open"},
+					{ID: "t-1002", Title: "Connect your first module", Status: "in_progress"},
+				},
+			}, nil
+		},
+	})
+}
+
+func (Plugin) Menus() []plugin.MenuItem {
+	return []plugin.MenuItem{
+		{ID: "tickets", Label: "Tickets", Path: "/tickets", Icon: "🎫", Category: "Workspace", Area: "operations"},
+	}
+}
+
+var (
+	_ plugin.Plugin       = Plugin{}
+	_ plugin.MenuProvider = Plugin{}
+	_ plugin.Describer    = Plugin{}
+)

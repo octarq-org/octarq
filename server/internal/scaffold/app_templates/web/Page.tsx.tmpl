@@ -1,0 +1,65 @@
+import { useEffect, useState } from "react";
+
+interface Ticket {
+  id: string;
+  title: string;
+  status: string;
+}
+
+interface TicketListResponse {
+  items: Ticket[];
+}
+
+export default function TicketsPage() {
+  const [items, setItems] = useState<Ticket[] | null>(null);
+  const [status, setStatus] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetch("/api/tickets/list")
+      .then((res) => {
+        if (!res.ok) {
+          setStatus(res.status);
+          return null;
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (data) {
+          setItems((data as TicketListResponse).items ?? []);
+        }
+      })
+      .catch(() => setStatus(0));
+  }, []);
+
+  if (status === 401) {
+    return <p>Sign in to view tickets.</p>;
+  }
+  if (status === 402) {
+    return <p>This feature is not licensed in this installation.</p>;
+  }
+  if (status === 404) {
+    return <p>The tickets module is not built into this installation.</p>;
+  }
+  if (status !== null) {
+    return <p>Could not load tickets.</p>;
+  }
+
+  return (
+    <section>
+      <h1>Tickets</h1>
+      {items === null ? (
+        <p>Loading…</p>
+      ) : items.length === 0 ? (
+        <p>No tickets found.</p>
+      ) : (
+        <ul>
+          {items.map((item) => (
+            <li key={item.id}>
+              <strong>{item.title}</strong> ({item.status})
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -17,6 +17,7 @@ type Deps struct {
 	Backup           func(args []string) int
 	Restore          func(args []string) int
 	Plugin           func(args []string) int
+	New              func(args []string) int
 	ApplyServerFlags func(port, host, configPath string) error
 	ServiceName      string
 	ServiceDisplay   string
@@ -60,6 +61,7 @@ func NewRootCmd(d Deps) *cobra.Command {
 		newBackupCommand(d),
 		newRestoreCommand(d),
 		newPluginCommand(d),
+		newAppCommand(d),
 		newStatusCommand(),
 		newReloadCommand(),
 		newTopCommand(),

@@ -35,3 +35,18 @@ func TestCustomPluginsAndRestoreUsage(t *testing.T) {
 		t.Errorf("runRestoreCommand(nil) expected 1, got %d", code)
 	}
 }
+
+func TestRunNewCommand(t *testing.T) {
+	t.Parallel()
+
+	if code := runNewCommand(nil); code != 2 {
+		t.Errorf("runNewCommand(nil) expected 2, got %d", code)
+	}
+	if code := runNewCommand([]string{"BadName"}); code != 1 {
+		t.Errorf("runNewCommand(BadName) expected 1, got %d", code)
+	}
+	targetDir := filepath.Join(t.TempDir(), "my-app")
+	if code := runNewCommand([]string{"my-app", "--dir", targetDir, "--octarq-version", "v0.9.0"}); code != 0 {
+		t.Fatalf("runNewCommand(my-app) expected 0, got %d", code)
+	}
+}

@@ -1,0 +1,20 @@
+package main
+
+import (
+	"context"
+	"os"
+
+	"github.com/octarq-org/octarq/server/boot"
+	"github.com/octarq-org/octarq/server/plugin"
+
+	"{{.Module}}/modules/tickets"
+)
+
+func main() {
+	os.Exit(boot.Run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, boot.Options{
+		Name: "{{.Name}}",
+		Plugins: []plugin.Plugin{
+			tickets.Plugin{},
+		},
+	}))
+}

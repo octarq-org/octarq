@@ -151,6 +151,24 @@ func newPluginCommand(d Deps) *cobra.Command {
 	return cmd
 }
 
+func newAppCommand(d Deps) *cobra.Command {
+	return &cobra.Command{
+		Use:                "new",
+		Short:              "Scaffold a standalone octarq app repository",
+		DisableFlagParsing: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if d.New == nil {
+				return fmt.Errorf("new is not supported by %s", cmd.Root().Name())
+			}
+			if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+				fmt.Fprintf(cmd.OutOrStdout(), "usage: %s new <app> [flags]\n", cmd.Root().Name())
+				return nil
+			}
+			return codeErr(d.New(args))
+		},
+	}
+}
+
 func newStatusCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",

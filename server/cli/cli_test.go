@@ -24,6 +24,7 @@ func testDeps() Deps {
 		Backup:       func(args []string) int { return 0 },
 		Restore:      func(args []string) int { return 0 },
 		Plugin:       func(args []string) int { return 0 },
+		New:          func(args []string) int { return 0 },
 	}
 }
 
@@ -58,7 +59,7 @@ func TestExecuteHelpListsSubcommands(t *testing.T) {
 	if code := Execute(context.Background(), []string{"--help"}, &out, &errb, testDeps()); code != 0 {
 		t.Fatalf("help exit = %d, want 0", code)
 	}
-	for _, want := range []string{"server", "mcp", "openapi", "backup", "restore", "plugin", "service", "completion", "version", "status", "reload", "top", "setup"} {
+	for _, want := range []string{"server", "mcp", "openapi", "backup", "restore", "plugin", "new", "service", "completion", "version", "status", "reload", "top", "setup"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help output missing %q", want)
 		}
@@ -362,6 +363,29 @@ func TestExecutePluginHelp(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "plugin new") {
 		t.Errorf("plugin help = %q", out.String())
+	}
+}
+
+func TestExecuteNewDelegatesRawArgs(t *testing.T) {
+	var got []string
+	d := testDeps()
+	d.New = func(args []string) int { got = args; return 2 }
+	var out, errb bytes.Buffer
+	if code := Execute(context.Background(), []string{"new", "my-app", "--octarq-version", "v0.9.0"}, &out, &errb, d); code != 2 {
+		t.Fatalf("new exit = %d, want 2", code)
+	}
+	if len(got) != 3 || got[0] != "my-app" || got[1] != "--octarq-version" || got[2] != "v0.9.0" {
+		t.Errorf("new args = %v, want [my-app --octarq-version v0.9.0]", got)
+	}
+}
+
+func TestExecuteNewHelp(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := Execute(context.Background(), []string{"new", "--help"}, &out, &errb, testDeps()); code != 0 {
+		t.Fatalf("new help exit = %d, want 0", code)
+	}
+	if !strings.Contains(out.String(), "new <app>") {
+		t.Errorf("new help = %q", out.String())
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 //go:embed templates
 var templatesFS embed.FS
 
-const DefaultOctarqVersion = "v0.3.0"
+const DefaultOctarqVersion = "v0.9.0"
 
 var nameRE = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 

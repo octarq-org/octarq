@@ -1,0 +1,21 @@
+# {{.Title}}
+
+Standalone Octarq application scaffolded with `octarq new {{.Name}}`.
+
+## Structure
+
+- `cmd/server/main.go`: composition root calling `github.com/octarq-org/octarq/server/boot`
+- `modules/tickets/`: sample backend module exposing `GET /api/tickets/list` over HTTP and MCP
+- `web/`: React UI extension package implementing `UIPlugin` against `@octarq/plugin-sdk`
+- `octarq.yaml`: application metadata
+- `Dockerfile`: multi-stage Go build producing a single binary
+
+## Commands
+
+```sh
+go mod tidy
+go build ./cmd/server
+go run ./cmd/server
+go run ./cmd/server openapi
+go run ./cmd/server mcp
+```
