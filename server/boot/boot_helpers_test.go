@@ -542,3 +542,36 @@ func TestStartIPCDaemon(t *testing.T) {
 		}
 	})
 }
+
+func TestRunDBMigrateStatusAndDryRun(t *testing.T) {
+	restoreDefaultLogger(t)
+	chdirTemp(t)
+	t.Setenv("OCTARQ_DB_DRIVER", "sqlite")
+	t.Setenv("OCTARQ_DB_DSN", "boot-db-status.db")
+	t.Setenv("OCTARQ_STORAGE_DIR", "storage")
+	t.Setenv("OCTARQ_SECRET_KEY", "boot-run-edge-secret-key-32-bytes!!")
+	t.Setenv("OCTARQ_ADMIN_PASSWORD", "boot-run-edge-admin-password-123")
+
+	var out, errb bytes.Buffer
+	code := Run(context.Background(), []string{"db", "migrate", "status"}, &out, &errb, Options{Name: "mycli"})
+	if code != 0 {
+		t.Fatalf("db migrate status exit = %d, stderr=%q", code, errb.String())
+	}
+	for _, want := range []string{"schema version: 0 -> 2 (upgrade pending)", "plugin migrations: none"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("status output missing %q:\n%s", want, out.String())
+		}
+	}
+
+	out.Reset()
+	errb.Reset()
+	code = Run(context.Background(), []string{"db", "migrate", "up", "--dry-run"}, &out, &errb, Options{Name: "mycli"})
+	if code != 0 {
+		t.Fatalf("db migrate up --dry-run exit = %d, stderr=%q", code, errb.String())
+	}
+	for _, want := range []string{"dry run: no changes applied", "would apply schema upgrade: 0 -> 2"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("dry-run output missing %q:\n%s", want, out.String())
+		}
+	}
+}

@@ -153,6 +153,21 @@ Flags:
 	return cmd
 }
 
+func newDBCommand(d Deps) *cobra.Command {
+	return &cobra.Command{
+		Use:                "db",
+		Short:              "Inspect or apply database migrations",
+		Long:               "Inspect or apply database migrations.\n\nCommands:\n  migrate status   Show the schema version and plugin migration state\n  migrate up       Apply pending core and plugin migrations\n\nFlags for migrate up:\n  --dry-run              Show the pending plan without writing\n  --allow-irreversible   Permit migrations marked irreversible",
+		DisableFlagParsing: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if d.DB == nil {
+				return fmt.Errorf("db is not supported by %s", cmd.Root().Name())
+			}
+			return codeErr(d.DB(args))
+		},
+	}
+}
+
 func newBackupCommand(d Deps) *cobra.Command {
 	var out string
 	var remote bool

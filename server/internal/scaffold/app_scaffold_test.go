@@ -251,6 +251,8 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 		"octarq dev",
 		"octarq codegen",
 		"octarq new",
+		"go run ./cmd/server db migrate status",
+		"go run ./cmd/server db migrate up",
 		"/app/",
 		"/admin/",
 	} {

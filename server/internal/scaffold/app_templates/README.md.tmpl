@@ -19,6 +19,8 @@ go build ./cmd/server
 octarq dev
 octarq codegen
 octarq new
+go run ./cmd/server db migrate status
+go run ./cmd/server db migrate up
 ```
 
 `octarq dev` runs the Go backend with Air, the Vite dev server, and the OpenAPI codegen watcher together.

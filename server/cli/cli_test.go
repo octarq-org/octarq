@@ -23,6 +23,7 @@ func testDeps() Deps {
 		OpenAPI:      func(w io.Writer) int { _, _ = w.Write([]byte(`{"openapi":"x"}`)); return 0 },
 		Codegen:      func(args []string) int { return 0 },
 		Dev:          func(args []string) int { return 0 },
+		DB:           func(args []string) int { return 0 },
 		Backup:       func(args []string) int { return 0 },
 		Restore:      func(args []string) int { return 0 },
 		Plugin:       func(args []string) int { return 0 },
@@ -61,7 +62,7 @@ func TestExecuteHelpListsSubcommands(t *testing.T) {
 	if code := Execute(context.Background(), []string{"--help"}, &out, &errb, testDeps()); code != 0 {
 		t.Fatalf("help exit = %d, want 0", code)
 	}
-	for _, want := range []string{"server", "mcp", "openapi", "codegen", "dev", "backup", "restore", "plugin", "new", "service", "completion", "version", "status", "reload", "top", "setup"} {
+	for _, want := range []string{"server", "mcp", "openapi", "codegen", "dev", "db", "backup", "restore", "plugin", "new", "service", "completion", "version", "status", "reload", "top", "setup"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help output missing %q", want)
 		}
@@ -84,6 +85,31 @@ func TestExecuteUnknownCommandFails(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := Execute(context.Background(), []string{"frobnicate"}, &out, &errb, testDeps()); code == 0 {
 		t.Error("unknown command must exit non-zero")
+	}
+}
+
+func TestExecuteDBForwardsArgsToRunner(t *testing.T) {
+	var got []string
+	d := testDeps()
+	d.DB = func(args []string) int { got = args; return 0 }
+	var out, errb bytes.Buffer
+	if code := Execute(context.Background(), []string{"db", "migrate", "up", "--dry-run"}, &out, &errb, d); code != 0 {
+		t.Fatalf("db exit = %d, want 0 (stderr=%q)", code, errb.String())
+	}
+	if strings.Join(got, " ") != "migrate up --dry-run" {
+		t.Errorf("db args = %v, want [migrate up --dry-run]", got)
+	}
+}
+
+func TestExecuteDBWithoutRunnerReportsUnsupported(t *testing.T) {
+	d := testDeps()
+	d.DB = nil
+	var out, errb bytes.Buffer
+	if code := Execute(context.Background(), []string{"db", "migrate", "status"}, &out, &errb, d); code == 0 {
+		t.Fatal("db without runner must fail")
+	}
+	if !strings.Contains(errb.String(), "db is not supported") {
+		t.Errorf("stderr = %q, want unsupported message", errb.String())
 	}
 }
 

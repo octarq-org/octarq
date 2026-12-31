@@ -75,15 +75,31 @@ func TestStartupRejectsDuplicatePluginMigrationIDs(t *testing.T) {
 	}
 }
 
-func TestStartupRejectsThirdPartyMigrator(t *testing.T) {
+func TestStartupAppliesThirdPartyMigrator(t *testing.T) {
 	a := bootApp(t)
+	var runs int
 	a.plugins = []plugin.Plugin{
-		&appMigratorPlugin{name: "thirdparty", core: false, migrations: []plugin.Migration{appNoopMigration("thirdparty/x")}},
+		&appMigratorPlugin{name: "thirdparty", core: false, migrations: []plugin.Migration{{
+			ID: "thirdparty/add-note",
+			Up: func(context.Context, *gorm.DB) error {
+				runs++
+				return nil
+			},
+		}}},
 	}
 
-	err := a.prepareMigrationAndCipher()
-	if err == nil || !strings.Contains(err.Error(), "only core plugins") {
-		t.Fatalf("want a core-only error, got %v", err)
+	if err := a.prepareMigrationAndCipher(); err != nil {
+		t.Fatalf("prepareMigrationAndCipher: %v", err)
+	}
+	if runs != 1 {
+		t.Fatalf("third-party migration ran %d times, want 1", runs)
+	}
+	var rows int64
+	if err := a.gdb.Model(&models.PluginMigration{}).Where("id = ?", "thirdparty/add-note").Count(&rows).Error; err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	if rows != 1 {
+		t.Fatalf("recorded rows = %d, want 1", rows)
 	}
 }
 
@@ -182,5 +198,31 @@ func TestBackupBeforeMigrationFailsWhenTheDriverIsUnknown(t *testing.T) {
 	a := &App{cfg: &config.Config{StorageDir: filepath.Join(t.TempDir(), "data"), DBDriver: "unknown"}}
 	if _, err := a.backupBeforeMigration(); err == nil {
 		t.Fatal("backupBeforeMigration must fail for an unsupported driver")
+	}
+}
+
+func TestStartupRefusesIrreversiblePluginMigrationBeforeSchemaWrites(t *testing.T) {
+	a := bootApp(t)
+	var runs int
+	a.plugins = []plugin.Plugin{
+		&appMigratorPlugin{name: "thirdparty", core: false, migrations: []plugin.Migration{{
+			ID:           "thirdparty/drop-legacy",
+			Irreversible: true,
+			Up: func(context.Context, *gorm.DB) error {
+				runs++
+				return nil
+			},
+		}}},
+	}
+
+	err := a.prepareMigrationAndCipher()
+	if err == nil || !strings.Contains(err.Error(), "thirdparty/drop-legacy") || !strings.Contains(err.Error(), "--allow-irreversible") {
+		t.Fatalf("want irreversible startup refusal, got %v", err)
+	}
+	if runs != 0 {
+		t.Fatalf("irreversible migration ran %d times during startup, want 0", runs)
+	}
+	if a.gdb.Migrator().HasTable(&models.User{}) || a.gdb.Migrator().HasTable(&models.PluginMigration{}) {
+		t.Fatal("refused startup mutated the database schema")
 	}
 }

@@ -7,8 +7,9 @@ import (
 )
 
 type Migration struct {
-	ID string
-	Up func(context.Context, *gorm.DB) error
+	ID           string
+	Up           func(context.Context, *gorm.DB) error
+	Irreversible bool
 }
 
 type Migrator interface {

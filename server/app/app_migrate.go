@@ -3,13 +3,11 @@ package app
 import (
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"time"
 
 	"github.com/octarq-org/octarq/server/idempotency"
 	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/db"
+	"github.com/octarq-org/octarq/server/internal/dbmigrate"
 	"github.com/octarq-org/octarq/server/internal/eventbus"
 	"github.com/octarq-org/octarq/server/internal/models"
 )
@@ -18,6 +16,11 @@ func (a *App) prepareMigrationAndCipher() error {
 	pendingPlugin, err := db.PendingPluginMigrations(a.gdb, a.plugins)
 	if err != nil {
 		return err
+	}
+	for _, pending := range pendingPlugin {
+		if pending.Migration.Irreversible {
+			return fmt.Errorf("refusing to apply irreversible plugin migration %q during startup; run db migrate up --allow-irreversible with this application's binary", pending.Migration.ID)
+		}
 	}
 	if err := preflightNameCollisions(a.plugins); err != nil {
 		return err
@@ -87,17 +90,9 @@ func logMigrationBackup(upgrade bool, pendingPluginCount int, backupPath string)
 }
 
 func (a *App) backupBeforeMigration() (string, error) {
-	dir := filepath.Join(filepath.Dir(a.cfg.StorageDir), "backups")
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return "", fmt.Errorf("create the backup directory %q: %w", dir, err)
-	}
-	name := "octarq-premigrate-" + time.Now().UTC().Format("20060102-150405") + ".db"
-	if a.cfg.DBDriver == "postgres" || a.cfg.DBDriver == "mysql" {
-		name = name[:len(name)-3] + ".sql"
-	}
-	path := filepath.Join(dir, name)
-	if err := db.Backup(a.cfg, path); err != nil {
-		return "", fmt.Errorf("back up the database before the schema upgrade: %w", err)
+	path, err := dbmigrate.BackupBeforeMigration(a.cfg)
+	if err != nil {
+		return "", err
 	}
 	slog.Info("pre-migration backup written", "path", path, "driver", a.cfg.DBDriver)
 	return path, nil

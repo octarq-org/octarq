@@ -12,6 +12,7 @@ import (
 
 	"github.com/octarq-org/octarq/server/app"
 	"github.com/octarq-org/octarq/server/config"
+	"github.com/octarq-org/octarq/server/internal/dbmigrate"
 	"github.com/octarq-org/octarq/server/internal/ipc"
 	"github.com/octarq-org/octarq/server/internal/mcp"
 	"github.com/octarq-org/octarq/server/internal/monitor"
@@ -60,6 +61,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, opts Opti
 				return 1
 			}
 			return RunMCP(ctx, ComposePlugins(opts.Plugins))
+		case "db":
+			return dbmigrate.Run(args[1:], ComposePlugins(opts.Plugins), stdout, stderr)
 		case "server":
 			fs := flag.NewFlagSet(name+" server", flag.ContinueOnError)
 			fs.SetOutput(stderr)
@@ -84,7 +87,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, opts Opti
 			}
 			return BootServer(ctx, ComposePlugins(opts.Plugins))
 		default:
-			fmt.Fprintf(stderr, "%s: unknown command %q (try: server, mcp, openapi, version, help)\n", name, args[0])
+			fmt.Fprintf(stderr, "%s: unknown command %q (try: server, mcp, db, openapi, version, help)\n", name, args[0])
 			return 2
 		}
 	}
@@ -101,6 +104,7 @@ func printUsage(w io.Writer, name string) {
 	fmt.Fprintln(w, "Commands:")
 	fmt.Fprintln(w, "  server    Start the HTTP service (default)")
 	fmt.Fprintln(w, "  mcp       Run the Model Context Protocol server over stdio")
+	fmt.Fprintln(w, "  db        Inspect or apply database migrations (db migrate status|up)")
 	fmt.Fprintln(w, "  openapi   Print the published OpenAPI specification")
 	fmt.Fprintln(w, "  version   Print build metadata")
 	fmt.Fprintln(w, "  help      Show this help message")

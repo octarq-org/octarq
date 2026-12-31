@@ -42,14 +42,17 @@ stateDiagram-v2
    ```
 5. **Encrypted Data Reporting**: A plugin that stores ciphertext only the envelope DEK can read implements `EncryptedDataReporter`. The app asks `HasEncryptedData()` after Mount when the boot had to generate a fresh DEK, and stops the boot if the answer is `true`: the key that sealed those values is gone, and serving would fail on every later read. Table names, columns, and queries stay inside the plugin.
 
-### 2.2 Core Migration Contract
+### 2.2 Plugin Migration Contract
 
-A core plugin that needs a one-time data change returns an ordered `[]plugin.Migration` from `Migrations()`. Each entry has an `ID` of the form `<plugin.Name()>/<lowercase-slug>` and an `Up(ctx, tx)` function. The app runs pending entries in plugin registration order, inside one transaction per entry, and records the full ID in `plugin_migrations`.
+A plugin that needs a one-time data change returns an ordered `[]plugin.Migration` from `Migrations()`. Core plugins, application modules, and third-party plugins all use the same contract. Each entry has an `ID` of the form `<plugin.Name()>/<lowercase-slug>`, an `Up(ctx, tx)` function, and an optional `Irreversible` marker. The app runs pending entries in plugin registration order, inside one transaction per entry, and records the full ID in `plugin_migrations`.
 
-- Only core plugins (`plugin.Info.Core`) may implement `plugin.Migrator`. A third-party plugin that implements it fails startup.
-- A migration ID must carry the plugin name as its prefix. Invalid or duplicate IDs fail startup.
+- A migration ID must carry the plugin name as its prefix. Invalid, duplicate, or empty IDs fail startup before any migration runs.
 - A recorded ID that the current build no longer declares fails startup when that plugin is present. Rows for plugins absent from this build are ignored, so their data and history stay.
-- Migrations run after core schema migration and after the pre-migration backup.
+- Migrations run after core schema migration, after the pre-migration backup (`backups/octarq-premigrate-*.db` or `.sql` when the database already has user tables), and before plugins mount. A failing migration rolls back its transaction and stops startup.
+- Migrations marked `Irreversible: true` refuse to run unless the operator passes `--allow-irreversible` to `db migrate up`. Startup never passes that flag, so irreversible migrations stay in the operator's hands.
+- Schema is never migrated from HTTP handlers, cron jobs, or background goroutines. Use `octarq db migrate status` to inspect the pending plan and `octarq db migrate up` to apply it. Standalone applications expose the same commands through their own server binary (`./<app> db migrate status|up`).
+- `db migrate status` lists applied and pending migrations with `[irreversible]` markers and fails closed when the database is newer than the binary.
+- `db migrate up --dry-run` prints the schema upgrade and pending migrations without writing to the database or creating a backup.
 
 ---
 

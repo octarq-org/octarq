@@ -9,6 +9,7 @@ import (
 	"github.com/octarq-org/octarq/server/boot"
 	"github.com/octarq-org/octarq/server/cli"
 	"github.com/octarq-org/octarq/server/config"
+	"github.com/octarq-org/octarq/server/internal/dbmigrate"
 	"github.com/octarq-org/octarq/server/internal/ipc"
 	"github.com/octarq-org/octarq/server/internal/monitor"
 	"github.com/octarq-org/octarq/server/plugin"
@@ -34,6 +35,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		OpenAPI: runOpenAPI,
 		Codegen: runCodegenCommand,
 		Dev:     runDevCommand,
+		DB:      runDBCommand,
 		Backup:  runBackupCommand,
 		Restore: runRestoreCommand,
 		Plugin:  runPluginCommand,
@@ -77,6 +79,10 @@ func runCodegenCommand(args []string) int {
 
 func runDevCommand(args []string) int {
 	return cli.RunDev(args, os.Stdout, os.Stderr)
+}
+
+func runDBCommand(args []string) int {
+	return dbmigrate.Run(args, composePluginsForCLI(), os.Stdout, os.Stderr)
 }
 
 func bootServer(ctx context.Context) int {

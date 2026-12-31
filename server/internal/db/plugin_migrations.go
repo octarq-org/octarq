@@ -18,6 +18,18 @@ type PendingPluginMigration struct {
 	Migration plugin.Migration
 }
 
+type PluginMigrationStatus struct {
+	Plugin       string
+	ID           string
+	Irreversible bool
+	Applied      bool
+	AppliedAt    time.Time
+}
+
+type ApplyPluginMigrationOptions struct {
+	AllowIrreversible bool
+}
+
 var (
 	pluginMigrationNamePattern = regexp.MustCompile(`^[a-z0-9_]+$`)
 	pluginMigrationSlugPattern = regexp.MustCompile(`^[a-z0-9-]+$`)
@@ -47,9 +59,6 @@ func collectPluginMigrations(plugins []plugin.Plugin) ([]PendingPluginMigration,
 			continue
 		}
 		name := p.Name()
-		if !plugin.Describe(p).Core {
-			return nil, fmt.Errorf("plugin %q implements migrations, but only core plugins may migrate the schema", name)
-		}
 		declared := make(map[string]bool)
 		for _, migration := range migrator.Migrations() {
 			if err := validatePluginMigrationID(name, migration.ID); err != nil {
@@ -72,55 +81,103 @@ func collectPluginMigrations(plugins []plugin.Plugin) ([]PendingPluginMigration,
 	return plan, nil
 }
 
-func PendingPluginMigrations(gdb *gorm.DB, plugins []plugin.Plugin) ([]PendingPluginMigration, error) {
-	plan, err := collectPluginMigrations(plugins)
+func PluginMigrationPlan(gdb *gorm.DB, plugins []plugin.Plugin) ([]PluginMigrationStatus, error) {
+	declaredPlan, err := collectPluginMigrations(plugins)
 	if err != nil {
 		return nil, err
 	}
-	if gdb == nil || !gdb.Migrator().HasTable(&models.PluginMigration{}) {
-		return plan, nil
+	appliedAt := make(map[string]time.Time)
+	if gdb != nil && gdb.Migrator().HasTable(&models.PluginMigration{}) {
+		var rows []models.PluginMigration
+		if err := gdb.Find(&rows).Error; err != nil {
+			return nil, fmt.Errorf("read the applied plugin migrations: %w", err)
+		}
+		present := make(map[string]bool, len(plugins))
+		for _, p := range plugins {
+			present[p.Name()] = true
+		}
+		declared := make(map[string]bool, len(declaredPlan))
+		for _, declaredMigration := range declaredPlan {
+			declared[declaredMigration.Migration.ID] = true
+		}
+		for _, row := range rows {
+			if !present[row.Scope] {
+				continue
+			}
+			if !declared[row.ID] {
+				return nil, fmt.Errorf(
+					"plugin %q: the database has a migration this build does not declare (%q); restore the plugin that declared it or restore the backup taken before the upgrade",
+					row.Scope, row.ID,
+				)
+			}
+			appliedAt[row.ID] = row.AppliedAt
+		}
 	}
+	statuses := make([]PluginMigrationStatus, 0, len(declaredPlan))
+	for _, candidate := range declaredPlan {
+		at, applied := appliedAt[candidate.Migration.ID]
+		statuses = append(statuses, PluginMigrationStatus{
+			Plugin:       candidate.Plugin,
+			ID:           candidate.Migration.ID,
+			Irreversible: candidate.Migration.Irreversible,
+			Applied:      applied,
+			AppliedAt:    at,
+		})
+	}
+	return statuses, nil
+}
 
-	var rows []models.PluginMigration
-	if err := gdb.Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("read the applied plugin migrations: %w", err)
+func PendingPluginMigrations(gdb *gorm.DB, plugins []plugin.Plugin) ([]PendingPluginMigration, error) {
+	statuses, err := PluginMigrationPlan(gdb, plugins)
+	if err != nil {
+		return nil, err
 	}
-
-	present := make(map[string]bool, len(plugins))
-	for _, p := range plugins {
-		present[p.Name()] = true
+	byID := make(map[string]PendingPluginMigration, len(statuses))
+	declaredPlan, err := collectPluginMigrations(plugins)
+	if err != nil {
+		return nil, err
 	}
-	declared := make(map[string]bool, len(plan))
-	for _, pending := range plan {
-		declared[pending.Migration.ID] = true
+	for _, candidate := range declaredPlan {
+		byID[candidate.Migration.ID] = candidate
 	}
-	applied := make(map[string]bool, len(rows))
-	for _, row := range rows {
-		if !present[row.Scope] {
+	var pending []PendingPluginMigration
+	for _, status := range statuses {
+		if status.Applied {
 			continue
 		}
-		if !declared[row.ID] {
-			return nil, fmt.Errorf(
-				"plugin %q: the database has a migration this build does not declare (%q); restore the plugin that declared it or restore the backup taken before the upgrade",
-				row.Scope, row.ID,
-			)
-		}
-		applied[row.ID] = true
-	}
-
-	var pending []PendingPluginMigration
-	for _, candidate := range plan {
-		if !applied[candidate.Migration.ID] {
-			pending = append(pending, candidate)
-		}
+		pending = append(pending, byID[status.ID])
 	}
 	return pending, nil
 }
 
-func ApplyPluginMigrations(gdb *gorm.DB, plugins []plugin.Plugin) ([]string, error) {
-	pending, err := PendingPluginMigrations(gdb, plugins)
+func ApplyPluginMigrationsWithOptions(gdb *gorm.DB, plugins []plugin.Plugin, opts ApplyPluginMigrationOptions) ([]string, error) {
+	statuses, err := PluginMigrationPlan(gdb, plugins)
 	if err != nil {
 		return nil, err
+	}
+	declaredPlan, err := collectPluginMigrations(plugins)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]PendingPluginMigration, len(declaredPlan))
+	for _, candidate := range declaredPlan {
+		byID[candidate.Migration.ID] = candidate
+	}
+	var pending []PendingPluginMigration
+	var blocked []string
+	for _, status := range statuses {
+		if status.Applied {
+			continue
+		}
+		candidate := byID[status.ID]
+		if status.Irreversible && !opts.AllowIrreversible {
+			blocked = append(blocked, status.ID)
+			continue
+		}
+		pending = append(pending, candidate)
+	}
+	if len(blocked) > 0 {
+		return nil, fmt.Errorf("refusing to apply irreversible plugin migrations without --allow-irreversible: %s", strings.Join(blocked, ", "))
 	}
 	var applied []string
 	for _, candidate := range pending {
@@ -152,4 +209,8 @@ func ApplyPluginMigrations(gdb *gorm.DB, plugins []plugin.Plugin) ([]string, err
 		}
 	}
 	return applied, nil
+}
+
+func ApplyPluginMigrations(gdb *gorm.DB, plugins []plugin.Plugin) ([]string, error) {
+	return ApplyPluginMigrationsWithOptions(gdb, plugins, ApplyPluginMigrationOptions{})
 }

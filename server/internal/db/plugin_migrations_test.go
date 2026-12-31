@@ -161,11 +161,98 @@ func TestPluginMigrationRejectsDuplicateIDs(t *testing.T) {
 	})
 }
 
-func TestPluginMigrationRequiresCorePlugin(t *testing.T) {
+func TestPluginMigrationAcceptsThirdPartyPlugin(t *testing.T) {
 	gdb := openVersionTestDB(t)
-	p := fakeMigratorPlugin{name: "thirdparty", core: false, migrations: []plugin.Migration{noopMigration("thirdparty/x")}}
-	if _, err := PendingPluginMigrations(gdb, []plugin.Plugin{p}); err == nil || !strings.Contains(err.Error(), "only core plugins") {
-		t.Fatalf("want a core-only error, got %v", err)
+	var runs int
+	p := fakeMigratorPlugin{name: "thirdparty", core: false, migrations: []plugin.Migration{
+		migration("thirdparty/create", func(context.Context, *gorm.DB) error {
+			runs++
+			return nil
+		}),
+	}}
+	applied, err := ApplyPluginMigrations(gdb, []plugin.Plugin{p})
+	if err != nil {
+		t.Fatalf("ApplyPluginMigrations: %v", err)
+	}
+	if len(applied) != 1 || applied[0] != "thirdparty/create" || runs != 1 {
+		t.Fatalf("applied %v runs %d, want thirdparty/create once", applied, runs)
+	}
+	again, err := ApplyPluginMigrations(gdb, []plugin.Plugin{p})
+	if err != nil || len(again) != 0 || runs != 1 {
+		t.Fatalf("second run applied %v runs %d err %v, want no-op", again, runs, err)
+	}
+	var rows int64
+	if err := gdb.Model(&models.PluginMigration{}).Where("scope = ? AND id = ?", "thirdparty", "thirdparty/create").Count(&rows).Error; err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	if rows != 1 {
+		t.Fatalf("recorded rows = %d, want 1", rows)
+	}
+}
+
+func TestPluginMigrationIrreversibleRequiresExplicitAllow(t *testing.T) {
+	gdb := openVersionTestDB(t)
+	var runs int
+	irreversible := plugin.Migration{
+		ID:           "alpha/drop-obsolete",
+		Irreversible: true,
+		Up: func(context.Context, *gorm.DB) error {
+			runs++
+			return nil
+		},
+	}
+	p := fakeMigratorPlugin{name: "alpha", core: false, migrations: []plugin.Migration{noopMigration("alpha/create"), irreversible}}
+	refused, err := ApplyPluginMigrations(gdb, []plugin.Plugin{p})
+	if err == nil || !strings.Contains(err.Error(), "alpha/drop-obsolete") || !strings.Contains(err.Error(), "--allow-irreversible") {
+		t.Fatalf("want irreversible refusal naming migration and flag, got applied %v err %v", refused, err)
+	}
+	if runs != 0 {
+		t.Fatalf("irreversible migration ran %d times without permission", runs)
+	}
+	var rows int64
+	if err := gdb.Model(&models.PluginMigration{}).Count(&rows).Error; err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	if rows != 0 {
+		t.Fatalf("recorded rows = %d after refusal, want 0", rows)
+	}
+	applied, err := ApplyPluginMigrationsWithOptions(gdb, []plugin.Plugin{p}, ApplyPluginMigrationOptions{AllowIrreversible: true})
+	if err != nil {
+		t.Fatalf("ApplyPluginMigrationsWithOptions: %v", err)
+	}
+	if runs != 1 {
+		t.Fatalf("irreversible migration ran %d times, want 1", runs)
+	}
+	if strings.Join(applied, ",") != "alpha/create,alpha/drop-obsolete" {
+		t.Fatalf("applied %v, want both migrations in order", applied)
+	}
+}
+
+func TestPluginMigrationPlanReportsAppliedPendingAndIrreversible(t *testing.T) {
+	gdb := openVersionTestDB(t)
+	appliedAt := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+	p := fakeMigratorPlugin{name: "alpha", core: false, migrations: []plugin.Migration{
+		noopMigration("alpha/create"),
+		{ID: "alpha/drop-old", Irreversible: true, Up: func(context.Context, *gorm.DB) error { return nil }},
+	}}
+	if _, err := ApplyPluginMigrations(gdb, []plugin.Plugin{p}); err == nil {
+		t.Fatal("expected irreversible refusal")
+	}
+	if err := gdb.Create(&models.PluginMigration{Scope: "alpha", ID: "alpha/create", AppliedAt: appliedAt}).Error; err != nil {
+		t.Fatalf("seed applied row: %v", err)
+	}
+	plan, err := PluginMigrationPlan(gdb, []plugin.Plugin{p})
+	if err != nil {
+		t.Fatalf("PluginMigrationPlan: %v", err)
+	}
+	if len(plan) != 2 {
+		t.Fatalf("plan %+v, want two entries", plan)
+	}
+	if !plan[0].Applied || plan[0].AppliedAt.UTC() != appliedAt || plan[0].Irreversible || plan[0].ID != "alpha/create" {
+		t.Fatalf("first entry %+v, want applied alpha/create at %s", plan[0], appliedAt)
+	}
+	if plan[1].Applied || !plan[1].Irreversible || plan[1].ID != "alpha/drop-old" {
+		t.Fatalf("second entry %+v, want pending irreversible alpha/drop-old", plan[1])
 	}
 }
 

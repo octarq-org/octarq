@@ -16,6 +16,7 @@ type Deps struct {
 	OpenAPI          func(w io.Writer) int
 	Codegen          func(args []string) int
 	Dev              func(args []string) int
+	DB               func(args []string) int
 	Backup           func(args []string) int
 	Restore          func(args []string) int
 	Plugin           func(args []string) int
@@ -62,6 +63,7 @@ func NewRootCmd(d Deps) *cobra.Command {
 		newOpenAPICommand(d),
 		newCodegenCommand(d),
 		newDevCommand(d),
+		newDBCommand(d),
 		newBackupCommand(d),
 		newRestoreCommand(d),
 		newPluginCommand(d),
