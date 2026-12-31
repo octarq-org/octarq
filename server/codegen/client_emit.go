@@ -376,14 +376,14 @@ func emitHooksTS(ops []resolvedOp) string {
 			if op.HasInput {
 				keyInput = "input"
 			}
-			b.WriteString(fmt.Sprintf("  const queryKey: readonly unknown[] = [\"octarq\", %s, %s, %s];\n", strconv.Quote(op.Method), strconv.Quote(op.Path), keyInput))
+			fmt.Fprintf(&b, "  const queryKey: readonly unknown[] = [\"octarq\", %s, %s, %s];\n", strconv.Quote(op.Method), strconv.Quote(op.Path), keyInput)
 			b.WriteString("  return useQuery({\n")
 			b.WriteString("    ...queryOptions,\n")
 			b.WriteString("    queryKey,\n")
 			if op.HasInput {
-				b.WriteString(fmt.Sprintf("    queryFn: ({ signal }) => %s(input, { ...request, signal: request?.signal ?? signal }),\n", op.FuncName))
+				fmt.Fprintf(&b, "    queryFn: ({ signal }) => %s(input, { ...request, signal: request?.signal ?? signal }),\n", op.FuncName)
 			} else {
-				b.WriteString(fmt.Sprintf("    queryFn: ({ signal }) => %s({ ...request, signal: request?.signal ?? signal }),\n", op.FuncName))
+				fmt.Fprintf(&b, "    queryFn: ({ signal }) => %s({ ...request, signal: request?.signal ?? signal }),\n", op.FuncName)
 			}
 			b.WriteString("  });\n")
 			b.WriteString("}\n")
