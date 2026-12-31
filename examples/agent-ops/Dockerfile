@@ -1,18 +1,19 @@
 FROM node:22-alpine AS web
 RUN corepack enable && corepack prepare pnpm@11.8.0 --activate
-WORKDIR /src/web
-COPY web/package.json web/pnpm-workspace.yaml ./
-COPY web/ ./
+WORKDIR /src/examples/agent-ops/web
+COPY examples/agent-ops/web/package.json examples/agent-ops/web/pnpm-workspace.yaml ./
+COPY examples/agent-ops/web/ ./
 RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
 RUN pnpm build
 
 FROM golang:1.27.5 AS builder
 WORKDIR /src
-COPY go.mod go.sum* ./
-RUN go mod download
-COPY . .
-COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -o /out/agent-ops ./cmd/server
+COPY server/go.mod server/go.sum ./server/
+COPY server/ ./server/
+COPY examples/agent-ops/go.mod examples/agent-ops/go.sum ./examples/agent-ops/
+COPY examples/agent-ops/ ./examples/agent-ops/
+COPY --from=web /src/examples/agent-ops/web/dist ./examples/agent-ops/web/dist
+RUN cd examples/agent-ops && CGO_ENABLED=0 go build -o /out/agent-ops ./cmd/server
 
 FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app

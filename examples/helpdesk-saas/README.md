@@ -30,12 +30,14 @@ octarq dev
 
 ## Build and deploy
 
+From the repository root:
+
 ```bash
-docker build -t helpdesk-saas:v1.0.0 .
-kubectl apply -f k8s/
+docker build -f examples/helpdesk-saas/Dockerfile -t helpdesk-saas:v1.0.0 .
+kubectl apply -f examples/helpdesk-saas/k8s/
 ```
 
-Create the `helpdesk-saas-env` secret with `secret-key` and `admin-password` keys before applying the manifests. Set `OCTARQ_DB_DSN` in the deployment for your managed PostgreSQL instance; the manifests default to PostgreSQL.
+Create the `helpdesk-saas-env` Secret with `database-dsn`, `secret-key`, and `admin-password` keys before applying the manifests. The deployment defaults to PostgreSQL.
 
 ## Resource model
 
