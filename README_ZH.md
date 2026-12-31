@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>一个 Go 二进制，覆盖后台所需的基础设施。短链、邮件与 DNS 以插件接入。让 AI Agent 通过 MCP 驱动它们。</b>
+  <b>用单个 Go 二进制构建多租户、AI-native 的 B2B SaaS。生成类型安全的 React 客户端，声明带审计的资源，并把每个模块暴露为 MCP 工具。</b>
 </p>
 
 <p align="center">
@@ -34,32 +34,67 @@
 
 ## Octarq 是什么？
 
-Octarq 是**一个由你自行组装的自托管后台**，面向独立开发者、一人公司与 AI-native 小团队。一个 Go 二进制提供后台所需的全部基础层，业务功能按需挂载在上面。
+Octarq 是**面向 B2B SaaS 与 AI-native 后台应用的垂直全栈框架**。它融合 Laravel、Filament 与 PocketBase 的工程约定，内置 Model Context Protocol 服务器，并以无 CGO 的单个 Go 二进制交付。
 
-**核心层提供什么**（其中没有任何业务功能）：
+**框架提供的能力：**
 
 | 层 | 你会拿到 |
 | --- | --- |
-| 身份 | 登录、API Token、工作区、角色，以及按租户隔离的数据库层 |
-| 运维 | 审计日志、通知、后台任务队列、Webhooks、备份 |
-| Agent | MCP 服务器、按工具的风险等级、租户视图上的只读 SQL、分级门禁 |
-| 平台 | Go 与 React 的插件 SDK、嵌入式后台、OpenAPI 导出、租户 SQL 视图 |
+| 应用开发 | `octarq new <app>`、`octarq codegen` 生成 TypeScript 客户端、Zod Schema 与 TanStack Query Hooks、`octarq dev` 集成 Air、Vite 与实时类型刷新 |
+| 身份与租户 | 登录、Passkey 与 TOTP、API Token、工作区、角色、权限、签名会话与租户隔离数据访问 |
+| 数据 | `server/resource` 声明式 CRUD（同时提供 HTTP 与 MCP 端点）、筛选、排序、搜索、批量操作、审计日志、版本化插件迁移与事务式 Seeder |
+| 业务契约 | 配额与用量校验、破坏性操作审批、共享计费与定价契约、工作区品牌、公网门户，以及基于 SSE 或 Redis Pub/Sub 的租户隔离实时事件 |
+| Agent | MCP 服务器、按工具的风险等级、审批门禁、只读租户 SQL 与分级门禁 |
+| 平台 | Go Host SPI、`@octarq/plugin-sdk` React UI 与测试工具、嵌入式后台、OpenAPI 生成，以及 `octarq doctor` 生产体检 |
 
-业务功能在 [octarq-plugins](https://github.com/octarq-org/octarq-plugins)：短链、邮件、DNS 与 2FA 保险库。按需在构建时加入。其余部分同样扩展：**一个轻量的 Go 接口 + 一个 React 页面 = 一个全新的后台工具**。Octarq 内置 **MCP**，因此你编写的每一个插件都能被 AI Agent（如 Claude Code、Cursor、Claude Desktop）直接驱动。
+从脚手架开始，再按需引入官方插件或参考应用：
 
-三种用法：
+1. **创建应用** —— 安装 CLI，运行 `octarq new my-saas`，再启动 `octarq dev`。
+2. **研究参考应用** —— [examples/helpdesk-saas](examples/helpdesk-saas) 与 [examples/agent-ops](examples/agent-ops) 展示多租户资源、审批队列、用量账本、MCP 工具与 Kubernetes 打包。
+3. **加入官方插件** —— 短链、邮件、DNS、Passkey、模型网关等模块位于 [octarq-plugins](https://github.com/octarq-org/octarq-plugins)。
 
-1. **先看演示** —— `docker compose -f docker-compose.demo.yml up -d --build`，写入演示数据后登录。短链、邮件与 DNS 已组合在内。
-2. **组装构建** —— `OCTARQ_PLUGINS='[...]' make plugin-build`，不改代码就能挑选插件。
-3. **编写插件** —— 三个 Go 方法加一个 React 页面，数据库、鉴权、审计、MCP 与后台外壳全都现成。
-
-> 单二进制。无 CGO。默认 SQLite 存储。嵌入式 React 管理后台 (`go:embed`)。无需 Fork 自由扩展。
+SemVer 契约见 [docs/API-STABILITY.md](docs/API-STABILITY.md)，SaaS 业务构件见 [docs/B2B-SAAS.md](docs/B2B-SAAS.md)，升级与回滚流程见 [docs/UPGRADING.md](docs/UPGRADING.md)。
 
 ---
 
 ## 快速开始
 
-最快看到产品的方式：本地演示，含官方短链、邮件与 DNS 插件、演示数据和公开的演示密码。
+### 创建独立应用
+
+```bash
+go install github.com/octarq-org/octarq/server@latest
+octarq new my-saas
+cd my-saas
+octarq dev
+```
+
+打开 `http://localhost:8680/admin/`、`http://localhost:8680/app/`，以及 Vite HMR 地址 `http://localhost:5173/app/`。生成的应用包含 Go 组合根、带 HTTP 端点与 MCP 工具的示例模块、嵌入二进制的 React SPA、`octarq.yaml` 与 Dockerfile。
+
+端点变化后生成类型安全的 API 客户端：
+
+```bash
+octarq codegen
+```
+
+构建并运行单二进制：
+
+```bash
+cd web && pnpm install && pnpm build
+cd .. && go build ./cmd/server
+OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./server
+```
+
+数据库迁移与 Seeder 同样内置于应用二进制：
+
+```bash
+./server db migrate status
+./server db migrate up
+./server db seed
+```
+
+### 评估平台演示
+
+本地演示包含官方短链、邮件与 DNS 插件、演示数据和公开密码：
 
 ```bash
 git clone https://github.com/octarq-org/octarq && cd octarq
@@ -67,11 +102,9 @@ docker compose -f docker-compose.demo.yml up -d --build
 deploy/demo/seed.sh
 ```
 
-打开 `http://localhost:18080/admin/`，用 `admin` / `octarq-demo-admin` 登录。
+打开 `http://localhost:18080/admin/`，用 `admin` / `octarq-demo-admin` 登录。演示仅供评估：无 TLS、无备份、不对外发信。详见 [deploy/demo/README.md](deploy/demo/README.md)。
 
-演示仅供评估：无 TLS、无备份、不对外发信。详见 [deploy/demo/README.md](deploy/demo/README.md)。
-
-### 构建你自己的版本
+### 自托管平台构建
 
 Octarq 不发布容器镜像：有用的构建要带上你选的插件，所以由你自己构建。只含基础设施的构建：
 
@@ -86,16 +119,14 @@ docker compose cp octarq:/data/octarq-admin-password.txt .
 cat octarq-admin-password.txt
 ```
 
-打开 `http://localhost:8080` 登录。
-
-不用 Docker 时直接构建二进制：
+打开 `http://localhost:8080` 登录。不用 Docker 时直接构建二进制：
 
 ```bash
-make release                                                # 构建 ./octarq，管理后台已嵌入
-OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq        # 监听 :8080
+make release
+OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq
 ```
 
-默认构建只含基础设施。需要的业务插件从 [octarq-plugins](https://github.com/octarq-org/octarq-plugins) 加入后重新构建，见[插件扩展开发](#插件扩展开发编写一个插件)。只想打包现成二进制的最小镜像见 [`deploy/Dockerfile.binary`](deploy/Dockerfile.binary)。
+默认构建只含基础设施。用 `OCTARQ_PLUGINS='[...]' make plugin-build` 加入 [octarq-plugins](https://github.com/octarq-org/octarq-plugins) 中的业务插件，或用 `octarq plugin new` 编写自己的模块。只想打包现成二进制的最小镜像见 [`deploy/Dockerfile.binary`](deploy/Dockerfile.binary)。
 
 ---
 
@@ -103,7 +134,7 @@ OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq        # 监听 :8080
 
 - **一个二进制，一个下午。** 构建、运行与扩展。无需安装运行时，无需拼接服务，构建也不含 CGO。
 - **核心是基础设施。** 鉴权、工作区、审计日志、通知、Webhooks、任务队列、MCP —— 每个后台都要用的部分，没有多余功能。
-- **业务功能是插件。** 短链、邮件、DNS 与 2FA 放在 [octarq-plugins](https://github.com/octarq-org/octarq-plugins)，构建时挂载。它们用的是和你一样的公开接口。
+- **业务功能由模块与资源承载。** 声明一次资源即可获得 HTTP CRUD、MCP 工具、审计记录与 React 后台页面；也可在构建时加入 [octarq-plugins](https://github.com/octarq-org/octarq-plugins) 中的官方插件。
 - **原生面向 Agent。** 每个插件的能力无需额外胶水即可通过 MCP 交给你的 AI Agent 驱动。
 - **完全属于你。** 你的服务器、你的数据库、你的域名，MIT 协议。
 

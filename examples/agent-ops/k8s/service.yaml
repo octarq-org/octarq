@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-ops
+spec:
+  selector:
+    app: agent-ops
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-ops
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: agent-ops
+  template:
+    metadata:
+      labels:
+        app: agent-ops
+    spec:
+      containers:
+        - name: agent-ops
+          image: agent-ops:v1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: OCTARQ_DB_DRIVER
+              value: postgres
+            - name: OCTARQ_DB_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: agent-ops-env
+                  key: database-dsn
+            - name: OCTARQ_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-ops-env
+                  key: secret-key
+            - name: OCTARQ_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-ops-env
+                  key: admin-password
+            - name: OCTARQ_TRUST_PROXY
+              value: "true"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http

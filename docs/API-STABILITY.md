@@ -10,16 +10,16 @@ From v1.0.0, Octarq follows SemVer for three public contracts.
 - Adding an exported identifier or an optional interface method on a sealed plugin contract is a minor change.
 - `server/internal/...` packages are implementation details and can change in any release.
 
-A committed snapshot of the `server/plugin` exported API lives in `server/internal/archtest/testdata/plugin-api-baseline.json`. The test `TestPluginPublicAPIBaseline` fails when the surface changes, including additions, so every change is reviewed explicitly. Regenerate it after approval:
+A committed snapshot of the exported API of all four supported Go packages lives in `server/internal/archtest/testdata/public-api-baseline.json`. The test `TestPublicAPIBaseline` fails when the surface changes, including additions, so every change is reviewed explicitly. Regenerate it after approval:
 
 ```
 cd server
-UPDATE_API_BASELINE=1 go test ./internal/archtest -run TestPluginPublicAPIBaseline -count=1
+UPDATE_API_BASELINE=1 go test ./internal/archtest -run TestPublicAPIBaseline -count=1
 ```
 
 ## TypeScript SDK
 
-`@octarq/plugin-sdk` follows the same rules for its root exports, UI primitives, SDK hooks, resource page components, and `@octarq/plugin-sdk/testing` helpers.
+`@octarq/plugin-sdk` follows the same rules for its root exports, UI primitives, SDK hooks, resource page components, and `@octarq/plugin-sdk/testing` helpers. A committed baseline in `packages/plugin-sdk/testdata/sdk-api-baseline.json` is checked by `src/apiSurface.test.ts`; regenerate it with `UPDATE_SDK_API_BASELINE=1 pnpm test -- src/apiSurface.test.ts` from `packages/plugin-sdk` after review.
 
 ## Database upgrade protocol
 

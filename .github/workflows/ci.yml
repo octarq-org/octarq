@@ -33,6 +33,7 @@ jobs:
           filters: |
             go:
               - 'server/**'
+              - 'examples/**'
               - '!server/**/*.md'
               - '!server/**/*.mdx'
               - 'Makefile'
@@ -151,6 +152,14 @@ jobs:
             echo "Coverage ${total}% is below required threshold ${THRESHOLD}%!"
             exit 1
           fi
+
+      - name: Reference apps
+        working-directory: .
+        run: |
+          for app in helpdesk-saas agent-ops; do
+            echo "== examples/$app =="
+            (cd "examples/$app" && go test ./... -race -count=1 && go build -o /dev/null ./cmd/server)
+          done
 
   replica:
     name: Multi-replica integration
