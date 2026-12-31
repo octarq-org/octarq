@@ -11,7 +11,6 @@ import (
 
 type Plugin struct {
 	owner    string
-	title    string
 	schemas  []Schema
 	compiled []*compiled
 	err      error
