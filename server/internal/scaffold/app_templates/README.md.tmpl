@@ -21,6 +21,7 @@ octarq codegen
 octarq new
 go run ./cmd/server db migrate status
 go run ./cmd/server db migrate up
+go run ./cmd/server db seed
 ```
 
 `octarq dev` runs the Go backend with Air, the Vite dev server, and the OpenAPI codegen watcher together.

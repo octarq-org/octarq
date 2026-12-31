@@ -156,8 +156,8 @@ Flags:
 func newDBCommand(d Deps) *cobra.Command {
 	return &cobra.Command{
 		Use:                "db",
-		Short:              "Inspect or apply database migrations",
-		Long:               "Inspect or apply database migrations.\n\nCommands:\n  migrate status   Show the schema version and plugin migration state\n  migrate up       Apply pending core and plugin migrations\n\nFlags for migrate up:\n  --dry-run              Show the pending plan without writing\n  --allow-irreversible   Permit migrations marked irreversible",
+		Short:              "Inspect or apply database migrations and seed data",
+		Long:               "Inspect or apply database migrations.\n\nCommands:\n  migrate status   Show the schema version and plugin migration state\n  migrate up       Apply pending core and plugin migrations\n  seed             Run plugin.Seeder implementations against a current schema\n\nFlags for migrate up:\n  --dry-run              Show the pending plan without writing\n  --allow-irreversible   Permit migrations marked irreversible",
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if d.DB == nil {

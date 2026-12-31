@@ -104,7 +104,7 @@ func printUsage(w io.Writer, name string) {
 	fmt.Fprintln(w, "Commands:")
 	fmt.Fprintln(w, "  server    Start the HTTP service (default)")
 	fmt.Fprintln(w, "  mcp       Run the Model Context Protocol server over stdio")
-	fmt.Fprintln(w, "  db        Inspect or apply database migrations (db migrate status|up)")
+	fmt.Fprintln(w, "  db        Inspect or apply database migrations or seed data (db migrate status|up, db seed)")
 	fmt.Fprintln(w, "  openapi   Print the published OpenAPI specification")
 	fmt.Fprintln(w, "  version   Print build metadata")
 	fmt.Fprintln(w, "  help      Show this help message")

@@ -41,14 +41,16 @@ func Run(args []string, plugins []plugin.Plugin, stdout, stderr io.Writer) int {
 		return 0
 	case "migrate":
 		return runMigrate(args[1:], plugins, stdout, stderr)
+	case "seed":
+		return runSeedCommand(args[1:], plugins, stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "db: unknown command %q (try: migrate status, migrate up)\n", args[0])
+		fmt.Fprintf(stderr, "db: unknown command %q (try: migrate status, migrate up, seed)\n", args[0])
 		return 2
 	}
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "usage: db migrate <status|up> [flags]")
+	fmt.Fprintln(w, "usage: db migrate <status|up> [flags] | db seed")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Commands:")
 	fmt.Fprintln(w, "  migrate status   Show the schema version and plugin migration state")
@@ -57,6 +59,9 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Flags for migrate up:")
 	fmt.Fprintln(w, "  --dry-run              Show the pending plan without writing to the database or backups")
 	fmt.Fprintln(w, "  --allow-irreversible   Permit migrations marked irreversible")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Seed:")
+	fmt.Fprintln(w, "  seed             Run plugin.Seeder implementations against a current schema")
 }
 
 func printUpUsage(w io.Writer) {

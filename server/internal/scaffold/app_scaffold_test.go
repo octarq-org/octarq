@@ -253,6 +253,7 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 		"octarq new",
 		"go run ./cmd/server db migrate status",
 		"go run ./cmd/server db migrate up",
+		"go run ./cmd/server db seed",
 		"/app/",
 		"/admin/",
 	} {

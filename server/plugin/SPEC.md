@@ -53,6 +53,7 @@ A plugin that needs a one-time data change returns an ordered `[]plugin.Migratio
 - Schema is never migrated from HTTP handlers, cron jobs, or background goroutines. Use `octarq db migrate status` to inspect the pending plan and `octarq db migrate up` to apply it. Standalone applications expose the same commands through their own server binary (`./<app> db migrate status|up`).
 - `db migrate status` lists applied and pending migrations with `[irreversible]` markers and fails closed when the database is newer than the binary.
 - `db migrate up --dry-run` prints the schema upgrade and pending migrations without writing to the database or creating a backup.
+- A plugin that provides demo or end-to-end data implements `plugin.Seeder` (`Seed(ctx, tx) error`). `octarq db seed` refuses to run until the schema and plugin migrations are current, runs every seeder in plugin registration order inside one transaction, rolls back when any seeder fails, and prints one `seeded <plugin>` line per plugin. Seeders must be idempotent because the command may run repeatedly.
 
 ---
 
