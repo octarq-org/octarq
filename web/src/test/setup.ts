@@ -1,4 +1,7 @@
 
+import { afterEach } from "vitest";
+import { cleanup } from "@testing-library/react";
+
 const BLOCK = true;
 
 const realFetch = globalThis.fetch;
@@ -26,3 +29,5 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   if (BLOCK) return blocked(method, url);
   return realFetch(input, init);
 }) as typeof fetch;
+
+afterEach(() => cleanup());
