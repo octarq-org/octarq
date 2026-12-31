@@ -508,3 +508,202 @@ func TestLoadDotEnvMapMissingAndDirectory(t *testing.T) {
 		t.Fatalf("expected env_file fail for directory, got %+v", c)
 	}
 }
+
+func TestDoctorProductionGuides(t *testing.T) {
+	base := map[string]string{
+		"OCTARQ_SECRET_KEY": "0123456789abcdef0123456789abcdef",
+		"OCTARQ_DB_DSN":     ":memory:",
+	}
+	report := runDoctorChecks("", func(k string) string { return base[k] })
+	if c := findCheck(t, report.Checks, "backup"); c.Status != "warn" {
+		t.Fatalf("backup without S3 should warn, got %+v", c)
+	}
+	if c := findCheck(t, report.Checks, "cors_origins"); c.Status != "ok" {
+		t.Fatalf("empty CORS should be ok, got %+v", c)
+	}
+
+	partial := runDoctorChecks("", func(k string) string {
+		if k == "OCTARQ_BACKUP_S3_BUCKET" {
+			return "octarq-backups"
+		}
+		return base[k]
+	})
+	if partial.OK || findCheck(t, partial.Checks, "backup").Status != "fail" {
+		t.Fatalf("partial backup configuration must fail: %+v", partial)
+	}
+
+	badBackup := runDoctorChecks("", func(k string) string {
+		switch k {
+		case "OCTARQ_BACKUP_S3_BUCKET":
+			return "octarq-backups"
+		case "OCTARQ_BACKUP_S3_ACCESS_KEY":
+			return "key"
+		case "OCTARQ_BACKUP_S3_SECRET_KEY":
+			return "secret"
+		case "OCTARQ_BACKUP_S3_ENDPOINT":
+			return "http://insecure.example.com"
+		case "OCTARQ_BACKUP_RETENTION_DAYS":
+			return "0"
+		case "OCTARQ_BACKUP_CRON":
+			return "* * *"
+		}
+		return base[k]
+	})
+	detail := findCheck(t, badBackup.Checks, "backup").Detail
+	for _, want := range []string{"https", "RETENTION", "CRON"} {
+		if !strings.Contains(detail, want) {
+			t.Fatalf("backup detail %q missing %q", detail, want)
+		}
+	}
+
+	goodBackup := runDoctorChecks("", func(k string) string {
+		switch k {
+		case "OCTARQ_BACKUP_S3_BUCKET":
+			return "octarq-backups"
+		case "OCTARQ_BACKUP_S3_ACCESS_KEY":
+			return "key"
+		case "OCTARQ_BACKUP_S3_SECRET_KEY":
+			return "secret"
+		case "OCTARQ_BACKUP_S3_ENDPOINT":
+			return "https://backup.example.com"
+		case "OCTARQ_BACKUP_RETENTION_DAYS":
+			return "14"
+		case "OCTARQ_BACKUP_CRON":
+			return "0 3 * * *"
+		}
+		return base[k]
+	})
+	if c := findCheck(t, goodBackup.Checks, "backup"); c.Status != "ok" || !strings.Contains(c.Detail, "octarq-backups") {
+		t.Fatalf("complete backup config should be ok, got %+v", c)
+	}
+
+	badCORS := runDoctorChecks("", func(k string) string {
+		if k == "OCTARQ_CORS_ORIGINS" {
+			return "http://app.example.com,not-a-url"
+		}
+		return base[k]
+	})
+	if badCORS.OK || findCheck(t, badCORS.Checks, "cors_origins").Status != "fail" {
+		t.Fatalf("insecure CORS origin must fail: %+v", badCORS)
+	}
+	goodCORS := runDoctorChecks("", func(k string) string {
+		switch k {
+		case "OCTARQ_CORS_ORIGINS":
+			return "https://app.example.com,http://localhost:5173"
+		case "OCTARQ_DB_DRIVER":
+			return "postgres"
+		case "OCTARQ_DB_DSN":
+			return "postgres://user:pass@127.0.0.1:5432/octarq"
+		case "OCTARQ_TRUST_PROXY":
+			return "true"
+		}
+		return base[k]
+	})
+	if c := findCheck(t, goodCORS.Checks, "cors_origins"); c.Status != "ok" {
+		t.Fatalf("https and localhost CORS origins should pass, got %+v", c)
+	}
+	if c := findCheck(t, goodCORS.Checks, "tls_proxy"); c.Status != "ok" {
+		t.Fatalf("trust proxy should pass, got %+v", c)
+	}
+	noProxy := runDoctorChecks("", func(k string) string {
+		if k == "OCTARQ_DB_DRIVER" {
+			return "postgres"
+		}
+		if k == "OCTARQ_DB_DSN" {
+			return "postgres://user:pass@127.0.0.1:5432/octarq"
+		}
+		return base[k]
+	})
+	if c := findCheck(t, noProxy.Checks, "tls_proxy"); c.Status != "warn" {
+		t.Fatalf("provisioned deployment without trust proxy should warn, got %+v", c)
+	}
+}
+
+func TestDoctorLiveChecksSQLiteAndRedisFailure(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "octarq.db")
+	if err := os.WriteFile(dbPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base := map[string]string{
+		"OCTARQ_SECRET_KEY": "0123456789abcdef0123456789abcdef",
+		"OCTARQ_DB_DRIVER":  "sqlite",
+		"OCTARQ_DB_DSN":     dbPath,
+	}
+	report := runDoctorChecks("", func(k string) string { return base[k] })
+	report = appendLiveDoctorChecks(report, func(k string) string { return base[k] })
+	if !report.OK {
+		t.Fatalf("live sqlite doctor should be healthy: %+v", report.Checks)
+	}
+	if c := findCheck(t, report.Checks, "database_live"); c.Status != "ok" {
+		t.Fatalf("database_live = %+v", c)
+	}
+	if c := findCheck(t, report.Checks, "database_pool"); c.Status != "ok" {
+		t.Fatalf("database_pool = %+v", c)
+	}
+	if c := findCheck(t, report.Checks, "redis_live"); c.Status != "ok" {
+		t.Fatalf("redis_live without URL = %+v", c)
+	}
+
+	missing := appendLiveDoctorChecks(DoctorReport{OK: true}, func(k string) string {
+		switch k {
+		case "OCTARQ_DB_DRIVER":
+			return "sqlite"
+		case "OCTARQ_DB_DSN":
+			return filepath.Join(dir, "missing.db")
+		}
+		return ""
+	})
+	if missing.OK || findCheck(t, missing.Checks, "database_live").Status != "fail" {
+		t.Fatalf("missing sqlite file must fail live check: %+v", missing)
+	}
+
+	unsupported := appendLiveDoctorChecks(DoctorReport{OK: true}, func(k string) string {
+		if k == "OCTARQ_DB_DRIVER" {
+			return "cockroach"
+		}
+		return ""
+	})
+	if unsupported.OK || findCheck(t, unsupported.Checks, "database_live").Status != "fail" {
+		t.Fatalf("unsupported driver must fail live check: %+v", unsupported)
+	}
+
+	badRedis := appendLiveDoctorChecks(DoctorReport{OK: true}, func(k string) string {
+		switch k {
+		case "OCTARQ_DB_DSN":
+			return filepath.Join(dir, "octarq.db")
+		case "OCTARQ_REDIS_URL":
+			return "http://not-redis.example.com"
+		}
+		return ""
+	})
+	if badRedis.OK || findCheck(t, badRedis.Checks, "redis_live").Status != "fail" {
+		t.Fatalf("invalid redis URL must fail live check: %+v", badRedis)
+	}
+
+	unreachable := appendLiveDoctorChecks(DoctorReport{OK: true}, func(k string) string {
+		switch k {
+		case "OCTARQ_DB_DSN":
+			return filepath.Join(dir, "octarq.db")
+		case "OCTARQ_REDIS_URL":
+			return "redis://127.0.0.1:1/0"
+		}
+		return ""
+	})
+	if unreachable.OK || findCheck(t, unreachable.Checks, "redis_live").Status != "fail" {
+		t.Fatalf("unreachable redis must fail live check: %+v", unreachable)
+	}
+
+	badPostgres := appendLiveDoctorChecks(DoctorReport{OK: true}, func(k string) string {
+		switch k {
+		case "OCTARQ_DB_DRIVER":
+			return "postgres"
+		case "OCTARQ_DB_DSN":
+			return "postgres://%zz"
+		}
+		return ""
+	})
+	if badPostgres.OK || findCheck(t, badPostgres.Checks, "database_live").Status != "fail" {
+		t.Fatalf("invalid postgres DSN must fail live check: %+v", badPostgres)
+	}
+}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,8 +12,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/octarq-org/octarq/server/config"
+	dbpkg "github.com/octarq-org/octarq/server/internal/db"
+	"github.com/redis/go-redis/v9"
 	"github.com/spf13/cobra"
 )
 
@@ -30,6 +34,7 @@ type DoctorReport struct {
 func newDoctorCommand() *cobra.Command {
 	var asJSON bool
 	var envPath string
+	var live bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check local configuration, database path, and runtime prerequisites",
@@ -47,6 +52,9 @@ func newDoctorCommand() *cobra.Command {
 				}
 			}
 			report := runDoctorChecks(envPath, getenv)
+			if live {
+				report = appendLiveDoctorChecks(report, getenv)
+			}
 			if err := writeDoctorReport(cmd.OutOrStdout(), report, asJSON); err != nil {
 				return err
 			}
@@ -58,6 +66,7 @@ func newDoctorCommand() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output check results as JSON")
 	cmd.Flags().StringVar(&envPath, "env-path", ".env", "dotenv file path to inspect")
+	cmd.Flags().BoolVar(&live, "live", false, "connect to the database and Redis to verify live health")
 	return cmd
 }
 
@@ -346,7 +355,201 @@ func runDoctorChecks(envPath string, getenv func(string) string) DoctorReport {
 		}
 	}
 
+	for _, check := range backupDoctorChecks(getenv) {
+		if check.Status == "fail" {
+			ok = false
+		}
+		checks = append(checks, check)
+	}
+	corsCheck := corsDoctorCheck(getenv)
+	if corsCheck.Status == "fail" {
+		ok = false
+	}
+	checks = append(checks, corsCheck)
+	if provisioned {
+		if strings.EqualFold(strings.TrimSpace(getenv("OCTARQ_TRUST_PROXY")), "true") {
+			checks = append(checks, DoctorCheck{
+				Name:   "tls_proxy",
+				Status: "ok",
+				Detail: "OCTARQ_TRUST_PROXY is enabled; secure cookies follow X-Forwarded-Proto",
+			})
+		} else {
+			checks = append(checks, DoctorCheck{
+				Name:   "tls_proxy",
+				Status: "warn",
+				Detail: "OCTARQ_TRUST_PROXY is not enabled; behind a TLS-terminating proxy, set OCTARQ_TRUST_PROXY=true so cookies are marked Secure",
+			})
+		}
+	}
+
 	return DoctorReport{OK: ok, Checks: checks}
+}
+
+func backupDoctorChecks(getenv func(string) string) []DoctorCheck {
+	bucket := strings.TrimSpace(getenv("OCTARQ_BACKUP_S3_BUCKET"))
+	accessKey := strings.TrimSpace(getenv("OCTARQ_BACKUP_S3_ACCESS_KEY"))
+	secretKey := strings.TrimSpace(getenv("OCTARQ_BACKUP_S3_SECRET_KEY"))
+	endpoint := strings.TrimSpace(getenv("OCTARQ_BACKUP_S3_ENDPOINT"))
+	configured := bucket != "" || accessKey != "" || secretKey != "" || endpoint != ""
+	if !configured {
+		return []DoctorCheck{{
+			Name:   "backup",
+			Status: "warn",
+			Detail: "no S3 backup target configured; configure OCTARQ_BACKUP_S3_BUCKET, OCTARQ_BACKUP_S3_ACCESS_KEY, and OCTARQ_BACKUP_S3_SECRET_KEY for offsite backups",
+		}}
+	}
+	if bucket == "" || accessKey == "" || secretKey == "" {
+		return []DoctorCheck{{
+			Name:   "backup",
+			Status: "fail",
+			Detail: "S3 backups are partially configured; set OCTARQ_BACKUP_S3_BUCKET, OCTARQ_BACKUP_S3_ACCESS_KEY, and OCTARQ_BACKUP_S3_SECRET_KEY together",
+		}}
+	}
+	var problems []string
+	if endpoint != "" {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			problems = append(problems, "OCTARQ_BACKUP_S3_ENDPOINT is not a valid URL")
+		} else if u.Scheme != "https" {
+			problems = append(problems, "OCTARQ_BACKUP_S3_ENDPOINT should use https")
+		}
+	}
+	retention := strings.TrimSpace(getenv("OCTARQ_BACKUP_RETENTION_DAYS"))
+	if retention != "" {
+		days, err := strconv.Atoi(retention)
+		if err != nil || days < 1 {
+			problems = append(problems, "OCTARQ_BACKUP_RETENTION_DAYS must be a positive integer")
+		}
+	}
+	if cronExpr := strings.TrimSpace(getenv("OCTARQ_BACKUP_CRON")); cronExpr != "" {
+		if fields := strings.Fields(cronExpr); len(fields) != 5 && len(fields) != 6 {
+			problems = append(problems, "OCTARQ_BACKUP_CRON must have five or six fields")
+		}
+	}
+	if len(problems) > 0 {
+		return []DoctorCheck{{
+			Name:   "backup",
+			Status: "fail",
+			Detail: strings.Join(problems, "; "),
+		}}
+	}
+	return []DoctorCheck{{
+		Name:   "backup",
+		Status: "ok",
+		Detail: fmt.Sprintf("S3 backups configured for bucket %s", bucket),
+	}}
+}
+
+func corsDoctorCheck(getenv func(string) string) DoctorCheck {
+	raw := strings.TrimSpace(getenv("OCTARQ_CORS_ORIGINS"))
+	if raw == "" {
+		return DoctorCheck{Name: "cors_origins", Status: "ok", Detail: "no explicit CORS origins"}
+	}
+	for _, origin := range strings.Split(raw, ",") {
+		origin = strings.TrimSpace(origin)
+		if origin == "" {
+			continue
+		}
+		u, err := url.Parse(origin)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			return DoctorCheck{Name: "cors_origins", Status: "fail", Detail: fmt.Sprintf("invalid CORS origin %q", origin)}
+		}
+		host := strings.ToLower(u.Hostname())
+		loopback := host == "localhost" || host == "127.0.0.1" || host == "::1"
+		if u.Scheme == "http" && !loopback {
+			return DoctorCheck{Name: "cors_origins", Status: "fail", Detail: fmt.Sprintf("CORS origin %q must use https", origin)}
+		}
+	}
+	return DoctorCheck{Name: "cors_origins", Status: "ok", Detail: "explicit CORS origins use secure transport"}
+}
+
+func appendLiveDoctorChecks(report DoctorReport, getenv func(string) string) DoctorReport {
+	driver := strings.ToLower(strings.TrimSpace(getenv("OCTARQ_DB_DRIVER")))
+	if driver == "" || driver == "sqlite3" {
+		driver = "sqlite"
+	}
+	dsn := strings.TrimSpace(getenv("OCTARQ_DB_DSN"))
+	if dsn == "" && driver == "sqlite" {
+		dsn = "octarq.db"
+	}
+	if driver == "sqlite" && dsn != ":memory:" && !strings.HasPrefix(dsn, "file::memory:") {
+		filePath := strings.TrimPrefix(dsn, "file:")
+		if idx := strings.IndexByte(filePath, '?'); idx >= 0 {
+			filePath = filePath[:idx]
+		}
+		if _, err := os.Stat(filePath); err != nil {
+			report.OK = false
+			report.Checks = append(report.Checks, DoctorCheck{Name: "database_live", Status: "fail", Detail: fmt.Sprintf("sqlite file %q is not reachable: %v", filePath, err)})
+			report.Checks = append(report.Checks, DoctorCheck{Name: "database_pool", Status: "fail", Detail: "database pool unavailable because the database is unreachable"})
+		} else {
+			report = appendDatabaseLiveChecks(report, driver, dsn)
+		}
+	} else if driver == "sqlite" || driver == "postgres" || driver == "mysql" {
+		report = appendDatabaseLiveChecks(report, driver, dsn)
+	} else {
+		report.OK = false
+		report.Checks = append(report.Checks, DoctorCheck{Name: "database_live", Status: "fail", Detail: fmt.Sprintf("unsupported OCTARQ_DB_DRIVER %q", driver)})
+		report.Checks = append(report.Checks, DoctorCheck{Name: "database_pool", Status: "fail", Detail: "database pool unavailable because the driver is unsupported"})
+	}
+
+	redisURL := strings.TrimSpace(getenv("OCTARQ_REDIS_URL"))
+	if redisURL == "" {
+		report.Checks = append(report.Checks, DoctorCheck{Name: "redis_live", Status: "ok", Detail: "not configured"})
+		return report
+	}
+	opts, err := redis.ParseURL(redisURL)
+	if err != nil {
+		report.OK = false
+		report.Checks = append(report.Checks, DoctorCheck{Name: "redis_live", Status: "fail", Detail: fmt.Sprintf("invalid OCTARQ_REDIS_URL: %v", err)})
+		return report
+	}
+	client := redis.NewClient(opts)
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := client.Ping(ctx).Err(); err != nil {
+		report.OK = false
+		report.Checks = append(report.Checks, DoctorCheck{Name: "redis_live", Status: "fail", Detail: fmt.Sprintf("Redis PING failed: %v", err)})
+		return report
+	}
+	report.Checks = append(report.Checks, DoctorCheck{Name: "redis_live", Status: "ok", Detail: "Redis PING succeeded"})
+	return report
+}
+
+func appendDatabaseLiveChecks(report DoctorReport, driver, dsn string) DoctorReport {
+	gdb, err := dbpkg.Open(&config.Config{DBDriver: driver, DBDSN: dsn})
+	if err != nil {
+		report.OK = false
+		report.Checks = append(report.Checks, DoctorCheck{Name: "database_live", Status: "fail", Detail: fmt.Sprintf("open database: %v", err)})
+		report.Checks = append(report.Checks, DoctorCheck{Name: "database_pool", Status: "fail", Detail: "database pool unavailable because the database did not open"})
+		return report
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		report.OK = false
+		report.Checks = append(report.Checks, DoctorCheck{Name: "database_live", Status: "fail", Detail: fmt.Sprintf("database handle: %v", err)})
+		report.Checks = append(report.Checks, DoctorCheck{Name: "database_pool", Status: "fail", Detail: "database pool unavailable"})
+		return report
+	}
+	defer sqlDB.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := sqlDB.PingContext(ctx); err != nil {
+		report.OK = false
+		report.Checks = append(report.Checks, DoctorCheck{Name: "database_live", Status: "fail", Detail: fmt.Sprintf("database ping failed: %v", err)})
+		report.Checks = append(report.Checks, DoctorCheck{Name: "database_pool", Status: "fail", Detail: "database pool unavailable because the database ping failed"})
+		return report
+	}
+	stats := sqlDB.Stats()
+	report.Checks = append(report.Checks, DoctorCheck{Name: "database_live", Status: "ok", Detail: fmt.Sprintf("%s database reachable", driver)})
+	poolStatus := "ok"
+	poolDetail := fmt.Sprintf("open=%d in_use=%d idle=%d max_open=%d", stats.OpenConnections, stats.InUse, stats.Idle, stats.MaxOpenConnections)
+	if stats.MaxOpenConnections == 0 {
+		poolStatus = "warn"
+		poolDetail += " (max_open is unlimited; set a bounded pool for production)"
+	}
+	report.Checks = append(report.Checks, DoctorCheck{Name: "database_pool", Status: poolStatus, Detail: poolDetail})
+	return report
 }
 
 func writeDoctorReport(w io.Writer, report DoctorReport, asJSON bool) error {
