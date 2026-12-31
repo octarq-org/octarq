@@ -53,7 +53,7 @@ Start with the scaffold, then grow into official plugins or reference applicatio
 2. **Study a reference app** — [examples/helpdesk-saas](examples/helpdesk-saas) and [examples/agent-ops](examples/agent-ops) show multi-tenant resources, an approval queue, a usage ledger, MCP tools, and Kubernetes packaging.
 3. **Add official plugins** — links, mail, DNS, passkey, model gateway, and other modules live in [octarq-plugins](https://github.com/octarq-org/octarq-plugins).
 
-See [docs/API-STABILITY.md](docs/API-STABILITY.md) for the SemVer contract, [docs/B2B-SAAS.md](docs/B2B-SAAS.md) for SaaS building blocks, and [docs/UPGRADING.md](docs/UPGRADING.md) for upgrade and rollback procedures.
+See [docs/APP-DEVELOPERS.md](docs/APP-DEVELOPERS.md) for the application developer guide, [docs/API-STABILITY.md](docs/API-STABILITY.md) for the SemVer contract, [docs/B2B-SAAS.md](docs/B2B-SAAS.md) for SaaS building blocks, and [docs/UPGRADING.md](docs/UPGRADING.md) for upgrade and rollback procedures.
 
 ---
 
