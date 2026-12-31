@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: helpdesk-saas
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: helpdesk-saas
+  template:
+    metadata:
+      labels:
+        app: helpdesk-saas
+    spec:
+      containers:
+        - name: helpdesk-saas
+          image: helpdesk-saas:v1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: OCTARQ_DB_DRIVER
+              value: postgres
+            - name: OCTARQ_DB_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: helpdesk-saas-env
+                  key: database-dsn
+            - name: OCTARQ_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: helpdesk-saas-env
+                  key: secret-key
+            - name: OCTARQ_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: helpdesk-saas-env
+                  key: admin-password
+            - name: OCTARQ_TRUST_PROXY
+              value: "true"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http

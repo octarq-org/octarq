@@ -1,0 +1,9 @@
+name: agent-ops
+module: example.com/agent-ops
+go: "1.27.5"
+web: ./web
+plugins:
+  - console
+codegen:
+  openapi: go run ./cmd/server openapi
+  out: web/src/api/generated

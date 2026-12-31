@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>One Go binary for the back office. Add links, email and DNS as plugins. Drive them from your AI agent over MCP.</b>
+  <b>Build multi-tenant, AI-native B2B SaaS as one Go binary. Generate typed React clients, declare audited resources, and expose every module as an MCP tool.</b>
 </p>
 
 <p align="center">
@@ -34,32 +34,67 @@
 
 ## What is Octarq?
 
-Octarq is **a self-hosted back office you compose**, for indie hackers, one-person companies, and small AI-native teams. One Go binary supplies the layers every back office needs, and you mount the business features you want on top.
+Octarq is a **vertical full-stack framework for B2B SaaS and AI-native back-office applications**. It combines the conventions of Laravel, Filament, and PocketBase with a built-in Model Context Protocol server, and ships as a single Go binary with no CGO.
 
-**What core provides** — no business feature among them:
+**What the framework provides:**
 
 | Layer | What you get |
 | --- | --- |
-| Identity | Sign-in, API tokens, workspaces, roles, and a tenant-scoped database layer |
-| Operations | Audit log, notifications, background job queue, webhooks, backups |
-| Agent | MCP server, per-tool risk levels, read-only SQL over tenant views, tier gating |
-| Platform | Plugin SDK for Go and React, embedded dashboard, OpenAPI export, tenant SQL views |
+| App development | `octarq new <app>`, `octarq codegen` for typed TS clients, Zod schemas, and TanStack Query hooks, and `octarq dev` with Air, Vite, and live type refresh |
+| Identity and tenancy | Sign-in, passkeys and TOTP, API tokens, workspaces, roles, permissions, signed sessions, and tenant-scoped data access |
+| Data | `server/resource` declarative CRUD with HTTP and MCP endpoints, filtering, sorting, search, bulk actions, audit logs, versioned plugin migrations, and transactional seeders |
+| Business contracts | Quota and usage checks, approval-gated destructive actions, shared spend and pricing contracts, workspace branding, public portals, and tenant-scoped realtime events over SSE or Redis Pub/Sub |
+| Agent | MCP server, per-tool risk levels, approval gates, read-only tenant SQL, and tier gating |
+| Platform | Go host SPI, `@octarq/plugin-sdk` for React UI and testing, embedded dashboard, OpenAPI generation, and production diagnostics with `octarq doctor` |
 
-Business features live in [octarq-plugins](https://github.com/octarq-org/octarq-plugins): links, mail, DNS, and a 2FA vault. Add the ones you need at build time. Extend the rest the same way: **a small Go interface + a React page = a new tool in your back office.** Octarq has **MCP** built in, so your AI agent (Claude Code, Cursor, Claude Desktop) can drive each plugin you add.
+Start with the scaffold, then grow into official plugins or reference applications:
 
-Three ways to use it:
+1. **Create an app** — install the CLI, run `octarq new my-saas`, and start `octarq dev`.
+2. **Study a reference app** — [examples/helpdesk-saas](examples/helpdesk-saas) and [examples/agent-ops](examples/agent-ops) show multi-tenant resources, an approval queue, a usage ledger, MCP tools, and Kubernetes packaging.
+3. **Add official plugins** — links, mail, DNS, passkey, model gateway, and other modules live in [octarq-plugins](https://github.com/octarq-org/octarq-plugins).
 
-1. **Try the demo** — `docker compose -f docker-compose.demo.yml up -d --build`, seed it, and sign in. Links, Mail and DNS are already composed in.
-2. **Compose a build** — `OCTARQ_PLUGINS='[...]' make plugin-build` picks plugins without editing code.
-3. **Write a plugin** — three Go methods and a React page, and you get DB, auth, audit, MCP and the dashboard shell for free.
-
-> One binary. No CGO. SQLite by default. `go:embed`'d dashboard. Extend without forking.
+See [docs/API-STABILITY.md](docs/API-STABILITY.md) for the SemVer contract, [docs/B2B-SAAS.md](docs/B2B-SAAS.md) for SaaS building blocks, and [docs/UPGRADING.md](docs/UPGRADING.md) for upgrade and rollback procedures.
 
 ---
 
 ## Quick start
 
-The fastest way to see the product: a local demo with the official Links, Mail and DNS plugins, seed data, and a public demo password.
+### Create a standalone application
+
+```bash
+go install github.com/octarq-org/octarq/server@latest
+octarq new my-saas
+cd my-saas
+octarq dev
+```
+
+Open `http://localhost:8680/admin/`, `http://localhost:8680/app/`, and the Vite HMR server at `http://localhost:5173/app/`. The generated app includes a Go composition root, a sample module with an HTTP endpoint and MCP tool, a React SPA embedded into the binary, `octarq.yaml`, and a Dockerfile.
+
+Generate typed API clients after changing endpoints:
+
+```bash
+octarq codegen
+```
+
+Build and run the single binary:
+
+```bash
+cd web && pnpm install && pnpm build
+cd .. && go build ./cmd/server
+OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./server
+```
+
+Database migrations and seeders are part of the app binary:
+
+```bash
+./server db migrate status
+./server db migrate up
+./server db seed
+```
+
+### Evaluate the platform demo
+
+A local demo with the official Links, Mail, and DNS plugins, seed data, and a public demo password:
 
 ```bash
 git clone https://github.com/octarq-org/octarq && cd octarq
@@ -67,42 +102,31 @@ docker compose -f docker-compose.demo.yml up -d --build
 deploy/demo/seed.sh
 ```
 
-Open `http://localhost:18080/admin/` and sign in as `admin` with `octarq-demo-admin`.
+Open `http://localhost:18080/admin/` and sign in as `admin` with `octarq-demo-admin`. The demo is for evaluation only: no TLS, no backups, no outbound email. See [deploy/demo/README.md](deploy/demo/README.md).
 
-The demo is for evaluation only: no TLS, no backups, no outbound email. See [deploy/demo/README.md](deploy/demo/README.md).
+### Self-host the platform build
 
-### Build your own
-
-Octarq publishes no container image: a useful build carries the plugins you
-pick, so you build one. The infrastructure-only build:
+Octarq publishes no container image: a useful build carries the plugins you pick, so you build one. The infrastructure-only build:
 
 ```bash
 docker compose up -d --build
 ```
 
-Without environment variables, Octarq generates a secret key and an initial
-`admin` password on first boot. Both live in the `/data` volume. Read the
-password out of the container:
+Without environment variables, Octarq generates a secret key and an initial `admin` password on first boot. Both live in the `/data` volume. Read the password out of the container:
 
 ```bash
 docker compose cp octarq:/data/octarq-admin-password.txt .
 cat octarq-admin-password.txt
 ```
 
-Open `http://localhost:8080` and sign in.
-
-Or build the binary without Docker:
+Open `http://localhost:8080` and sign in. Or build the binary without Docker:
 
 ```bash
-make release                                                # builds ./octarq with the dashboard embedded
-OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq        # serves on :8080
+make release
+OCTARQ_SECRET_KEY=… OCTARQ_ADMIN_PASSWORD=… ./octarq
 ```
 
-The default build contains infrastructure only. Add the business plugins you
-want from [octarq-plugins](https://github.com/octarq-org/octarq-plugins), then
-rebuild — see [Extend it](#extend-it-write-a-plugin). A minimal image that
-copies a finished binary lives in
-[`deploy/Dockerfile.binary`](deploy/Dockerfile.binary).
+The default build contains infrastructure only. Add business plugins from [octarq-plugins](https://github.com/octarq-org/octarq-plugins) with `OCTARQ_PLUGINS='[...]' make plugin-build`, or write your own module with `octarq plugin new`. A minimal image that copies a finished binary lives in [`deploy/Dockerfile.binary`](deploy/Dockerfile.binary).
 
 ---
 
@@ -110,7 +134,7 @@ copies a finished binary lives in
 
 - **One binary, one afternoon.** Build it, run it and extend it. You install no runtime and wire no services. The build has no CGO.
 - **Core is infrastructure.** Auth, workspaces, audit log, notifications, webhooks, job queue, MCP — the parts every back office needs, and nothing you would replace.
-- **Business features are plugins.** Links, mail, DNS and 2FA ship in [octarq-plugins](https://github.com/octarq-org/octarq-plugins) and mount at build time. They use the same public interface you get.
+- **Business features are modules and resources.** Declare a resource once to get HTTP CRUD, MCP tools, audit rows, and a React admin page, or add official plugins from [octarq-plugins](https://github.com/octarq-org/octarq-plugins) at build time.
 - **Agent-native by construction.** Every plugin's capabilities reach your AI agent over MCP without extra plumbing.
 - **Yours.** Your server, your database, your domain, MIT-licensed.
 

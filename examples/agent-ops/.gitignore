@@ -1,0 +1,9 @@
+bin/
+*.db
+*.db-shm
+*.db-wal
+.env
+.air/
+.octarq/
+web/node_modules/
+web/dist/assets/
