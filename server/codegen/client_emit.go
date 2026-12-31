@@ -414,12 +414,12 @@ func emitHooksTS(ops []resolvedOp) string {
 			b.WriteString("    ...mutationOptions,\n")
 			if op.HasInput {
 				if op.InputRequired {
-					b.WriteString(fmt.Sprintf("    mutationFn: (input: %s) => %s(input, request),\n", op.InputTypeName, op.FuncName))
+					fmt.Fprintf(&b, "    mutationFn: (input: %s) => %s(input, request),\n", op.InputTypeName, op.FuncName)
 				} else {
-					b.WriteString(fmt.Sprintf("    mutationFn: (input: %s | void) => %s(input === undefined ? {} : input, request),\n", op.InputTypeName, op.FuncName))
+					fmt.Fprintf(&b, "    mutationFn: (input: %s | void) => %s(input === undefined ? {} : input, request),\n", op.InputTypeName, op.FuncName)
 				}
 			} else {
-				b.WriteString(fmt.Sprintf("    mutationFn: () => %s(request),\n", op.FuncName))
+				fmt.Fprintf(&b, "    mutationFn: () => %s(request),\n", op.FuncName)
 			}
 			b.WriteString("  });\n")
 			b.WriteString("}\n")
