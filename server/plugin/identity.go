@@ -26,6 +26,13 @@ var ErrLoginRegistrationDisabled = errors.New("registration disabled")
 
 var ErrAccountLinkRequired = errors.New("account link required")
 
+var (
+	ErrLoginUserNotFound        = errors.New("login: user not found")
+	ErrLoginEmailUnverified     = errors.New("login: email verification required")
+	ErrLoginNoWorkspace         = errors.New("login: account has no workspace")
+	ErrLoginVerifiedUnavailable = errors.New("login: verified login unavailable")
+)
+
 type AuthMethod struct {
 	ID        string      `json:"id"`
 	Label     string      `json:"label"`

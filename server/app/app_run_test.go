@@ -74,7 +74,7 @@ func TestMCPRemountUsesMinimalContext(t *testing.T) {
 	}
 	for _, name := range []string{
 		"Guard", "Notify", "RegisterNotifier",
-		"CacheSet", "CacheGet", "DeleteCache", "LoginByEmail", "LoginByIdentity", "BindIdentity",
+		"CacheSet", "CacheGet", "DeleteCache", "LoginByEmail", "LoginByIdentity", "LoginVerified", "BindIdentity",
 		"RecordUsage", "PluginActive", "FeatureActive", "ActivePlugins",
 		"RegisterAuthMethod", "Audit", "ParseUA",
 	} {

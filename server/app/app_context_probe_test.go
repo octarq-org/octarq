@@ -67,6 +67,7 @@ func (p ctxAssertPlugin) Mount(_ plugin.Mux, ctx *plugin.Context) {
 	p.present("RegisterAuthMethod", ctx.RegisterAuthMethod != nil)
 	p.present("LoginByEmail", ctx.LoginByEmail != nil)
 	p.present("LoginByIdentity", ctx.LoginByIdentity != nil)
+	p.present("LoginVerified", ctx.LoginVerified != nil)
 	p.present("BindIdentity", ctx.BindIdentity != nil)
 	p.present("Provide", ctx.Provide != nil)
 	p.present("Lookup", ctx.Lookup != nil)

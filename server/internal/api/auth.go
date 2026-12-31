@@ -13,6 +13,7 @@ import (
 	"github.com/octarq-org/octarq/server/internal/auth"
 	"github.com/octarq-org/octarq/server/internal/eventbus"
 	"github.com/octarq-org/octarq/server/internal/models"
+	"github.com/octarq-org/octarq/server/plugin"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -101,6 +102,50 @@ func (h *Handler) loginHuma(ctx context.Context, input *LoginInput) (*LoginOutpu
 	out.Body.Email = loginUser
 	out.Body.Username = loginUser
 	return out, nil
+}
+
+func (h *Handler) LoginVerified(w http.ResponseWriter, r *http.Request, uid uint, method string) (bool, error) {
+	if h == nil || h.db == nil || h.auth == nil {
+		return false, plugin.ErrLoginVerifiedUnavailable
+	}
+	if uid == 0 {
+		return false, plugin.ErrLoginUserNotFound
+	}
+	var user models.User
+	if err := h.db.First(&user, uid).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, plugin.ErrLoginUserNotFound
+		}
+		return false, err
+	}
+	if user.IsInstanceAdmin && !user.EmailVerified {
+		h.db.Model(&user).Update("email_verified", true)
+		user.EmailVerified = true
+	}
+	if h.requireEmailVerification() && !user.EmailVerified && !user.IsInstanceAdmin {
+		return false, plugin.ErrLoginEmailUnverified
+	}
+	var member models.OrgMember
+	if err := h.db.Where("user_id = ?", user.ID).Order("org_id").First(&member).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, plugin.ErrLoginNoWorkspace
+		}
+		return false, err
+	}
+	if user.TOTPEnabled {
+		challenge, err := h.auth.NewTwoFAChallenge(user.ID)
+		if err != nil {
+			return false, err
+		}
+		h.auth.SetTwoFAChallengeCookie(w, r, challenge)
+		return true, nil
+	}
+	ip := reporterIP(r)
+	account := accountLoginKey(user.Email)
+	h.resetLoginFailures(ip, account)
+	h.auditAs(r, member.OrgID, user.ID, "user.login", "user", user.ID, map[string]any{"email": user.Email, "method": method})
+	h.auth.SetSessionFromRequest(r, w, user.ID, member.OrgID)
+	return false, nil
 }
 
 func (h *Handler) bootstrapUserID(username string, orgID uint) uint {

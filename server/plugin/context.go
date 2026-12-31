@@ -158,6 +158,7 @@ type Context struct {
 
 	LoginByEmail                func(w http.ResponseWriter, r *http.Request, email string) (userID uint, err error)
 	LoginByIdentity             func(w http.ResponseWriter, r *http.Request, id ExternalIdentity) (userID uint, err error)
+	LoginVerified               func(w http.ResponseWriter, r *http.Request, userID uint, method string) (twoFactorRequired bool, err error)
 	BindIdentity                func(r *http.Request, id ExternalIdentity) error
 	RegisterAuthMethod          func(m AuthMethod)
 	Audit                       func(r *http.Request, action, targetType string, targetID uint, meta map[string]any)

@@ -181,9 +181,11 @@ func (a *App) buildPluginContext(params pluginContextParams) *plugin.Context {
 
 	var apiHuma huma.API
 	var auditFn func(r *http.Request, action, targetType string, targetID uint, meta map[string]any)
+	var loginVerified func(w http.ResponseWriter, r *http.Request, userID uint, method string) (bool, error)
 	if params.apiHandler != nil {
 		apiHuma = params.apiHandler.Huma()
 		auditFn = params.apiHandler.Audit
+		loginVerified = params.apiHandler.LoginVerified
 	}
 
 	var authGuard func(http.Handler) http.Handler
@@ -255,6 +257,7 @@ func (a *App) buildPluginContext(params pluginContextParams) *plugin.Context {
 		},
 		LoginByEmail:        loginByEmail,
 		LoginByIdentity:     loginByIdentity,
+		LoginVerified:       loginVerified,
 		BindIdentity:        bindIdentity,
 		AuthenticateRequest: authenticateRequest,
 		RegisterAuthMethod: func(m plugin.AuthMethod) {
