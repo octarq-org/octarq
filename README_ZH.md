@@ -63,6 +63,7 @@ SemVer 契约见 [docs/API-STABILITY.md](docs/API-STABILITY.md)，SaaS 业务构
 
 ```bash
 go install github.com/octarq-org/octarq/server@latest
+mv "$(go env GOPATH)/bin/server" "$(go env GOPATH)/bin/octarq"
 octarq new my-saas
 cd my-saas
 octarq dev
