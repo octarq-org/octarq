@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.33.0
+
+### Minor Changes
+
+- c6e072d: Add `email`, `url`, `date`, `color`, and `tags` resource field types with validation, controls, table previews, and localized defaults in all five languages.
+
 ## 0.32.0
 
 ### Minor Changes
