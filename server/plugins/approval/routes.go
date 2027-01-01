@@ -53,7 +53,7 @@ type DenyApprovalOutput struct {
 
 func (p *Plugin) registerRoutes(ctx *plugin.Context) {
 	if err := plugin.RegisterEndpoint(ctx, plugin.EndpointSpec[ListApprovalsInput, ListApprovalsOutput]{
-		Name:        "list_approvals",
+		Name:        "list_action_approvals",
 		Method:      http.MethodGet,
 		Path:        "/api/approvals",
 		Summary:     "List Approval Requests",
@@ -64,11 +64,11 @@ func (p *Plugin) registerRoutes(ctx *plugin.Context) {
 		ExposeMCP:   false,
 		Handler:     p.listApprovals,
 	}); err != nil {
-		slog.Error("approval: failed to register list_approvals endpoint", "err", err)
+		slog.Error("approval: failed to register list_action_approvals endpoint", "err", err)
 	}
 
 	if err := plugin.RegisterEndpoint(ctx, plugin.EndpointSpec[ApprovalIDInput, ApproveApprovalOutput]{
-		Name:        "approve_approval",
+		Name:        "approve_action_approval",
 		Method:      http.MethodPost,
 		Path:        "/api/approvals/{id}/approve",
 		Summary:     "Approve Request",
@@ -79,11 +79,11 @@ func (p *Plugin) registerRoutes(ctx *plugin.Context) {
 		ExposeMCP:   false,
 		Handler:     p.approveApproval,
 	}); err != nil {
-		slog.Error("approval: failed to register approve_approval endpoint", "err", err)
+		slog.Error("approval: failed to register approve_action_approval endpoint", "err", err)
 	}
 
 	if err := plugin.RegisterEndpoint(ctx, plugin.EndpointSpec[ApprovalIDInput, DenyApprovalOutput]{
-		Name:        "deny_approval",
+		Name:        "deny_action_approval",
 		Method:      http.MethodPost,
 		Path:        "/api/approvals/{id}/deny",
 		Summary:     "Deny Request",
@@ -94,7 +94,7 @@ func (p *Plugin) registerRoutes(ctx *plugin.Context) {
 		ExposeMCP:   false,
 		Handler:     p.denyApproval,
 	}); err != nil {
-		slog.Error("approval: failed to register deny_approval endpoint", "err", err)
+		slog.Error("approval: failed to register deny_action_approval endpoint", "err", err)
 	}
 }
 
