@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.30.1
+
+### Patch Changes
+
+- 47b6681: Localize ResourcePage labels, validation copy, empty states, and confirmation dialogs in English, Chinese, Spanish, Portuguese, and Japanese, with built-in defaults that plugins and hosts can override.
+
 ## 0.30.0
 
 ### Minor Changes
