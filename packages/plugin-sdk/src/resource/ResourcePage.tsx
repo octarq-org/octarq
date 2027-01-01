@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Alert } from "../ui/primitives/alert";
 import { Button, type ButtonVariant } from "../ui/primitives/button";
 import { Field } from "../ui/primitives/field";
@@ -75,6 +75,7 @@ function buildPayload(
   fields: ResourceField[],
   form: Record<string, string>,
   t: TFunc,
+  initialRecord?: ResourceRecord,
 ): { values: Record<string, unknown>; error?: string } {
   const values: Record<string, unknown> = {};
   for (const field of fields) {
@@ -83,6 +84,12 @@ function buildPayload(
     if (raw.trim() === "") {
       if (field.required) {
         return { values, error: t("resource.validation.required", { field: fieldLabel(field) }) };
+      }
+      if ((field.type === "file" || field.type === "rich-text") && initialRecord) {
+        const prev = initialRecord[field.name];
+        if (prev !== null && prev !== undefined && String(prev).trim() !== "") {
+          values[field.name] = "";
+        }
       }
       continue;
     }
@@ -109,8 +116,40 @@ function buildPayload(
   return { values };
 }
 
-function formatCell(value: unknown, t: TFunc): string {
+function stripHtmlToText(html: string): string {
+  if (html.trim() === "") return "";
+  let text = html;
+  if (typeof DOMParser !== "undefined") {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    text = doc.body.textContent ?? "";
+  } else {
+    text = html.replace(/<[^>]*>/g, " ");
+  }
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (normalized.length <= 80) return normalized;
+  return `${normalized.slice(0, 80)}…`;
+}
+
+function formatCell(field: ResourceField, value: unknown, t: TFunc): ReactNode {
   if (value === null || value === undefined) return "—";
+  if (field.type === "rich-text") {
+    const preview = stripHtmlToText(String(value));
+    return preview === "" ? "—" : preview;
+  }
+  if (field.type === "file") {
+    const id = String(value).trim();
+    if (id === "") return "—";
+    return (
+      <a
+        href={`/api/files/${encodeURIComponent(id)}/download`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline"
+      >
+        #{id}
+      </a>
+    );
+  }
   if (typeof value === "boolean") return value ? t("resource.yes") : t("resource.no");
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
@@ -183,7 +222,19 @@ function RelationFieldControl({
   );
 }
 
-function FieldControl({
+interface UploadFilePayload {
+  file?: {
+    id?: number | string;
+    name?: string;
+    size?: number;
+    contentType?: string;
+  };
+  detail?: string;
+  message?: string;
+  error?: string;
+}
+
+function FileFieldControl({
   field,
   value,
   onChange,
@@ -194,6 +245,169 @@ function FieldControl({
   onChange: (value: string) => void;
   t: TFunc;
 }) {
+  const toast = useToast();
+  const [uploading, setUploading] = useState(false);
+  const [fileName, setFileName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = event.target.files?.[0];
+    if (!picked) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.append("file", picked);
+      const response = await fetch("/api/files/upload", {
+        method: "POST",
+        body,
+        credentials: "include",
+      });
+      let payload: UploadFilePayload | undefined;
+      try {
+        payload = (await response.json()) as UploadFilePayload;
+      } catch {
+        payload = undefined;
+      }
+      if (!response.ok) {
+        const message =
+          (typeof payload?.detail === "string" && payload.detail.trim() !== "" ? payload.detail : undefined) ??
+          (typeof payload?.message === "string" && payload.message.trim() !== "" ? payload.message : undefined) ??
+          (typeof payload?.error === "string" && payload.error.trim() !== "" ? payload.error : undefined) ??
+          t("resource.fileUploadFailed");
+        setError(message);
+        toast.error(message);
+        return;
+      }
+      const uploaded = payload?.file;
+      if (!uploaded || uploaded.id === undefined || uploaded.id === null || String(uploaded.id).trim() === "") {
+        const message = t("resource.fileUploadFailed");
+        setError(message);
+        toast.error(message);
+        return;
+      }
+      onChange(String(uploaded.id));
+      setFileName(typeof uploaded.name === "string" && uploaded.name.trim() !== "" ? uploaded.name : picked.name);
+    } catch (err: unknown) {
+      const message = err instanceof Error && err.message.trim() !== "" ? err.message : t("resource.fileUploadFailed");
+      setError(message);
+      toast.error(message);
+    } finally {
+      setUploading(false);
+      event.target.value = "";
+    }
+  };
+
+  const trimmed = value.trim();
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="file"
+          aria-label={fieldLabel(field)}
+          disabled={uploading}
+          onChange={(event) => {
+            void handleFileChange(event);
+          }}
+          className="block text-[13px]"
+        />
+        {uploading ? <span className="text-[12px] text-muted-foreground">{t("resource.fileUploading")}</span> : null}
+      </div>
+      {trimmed !== "" ? (
+        <div className="flex flex-wrap items-center gap-3 text-[13px]">
+          <span>{fileName !== "" ? fileName : `#${trimmed}`}</span>
+          <a
+            href={`/api/files/${encodeURIComponent(trimmed)}/download`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline"
+          >
+            {t("resource.fileDownload")}
+          </a>
+          <Button
+            type="button"
+            variant="subtle"
+            size="sm"
+            disabled={uploading}
+            onClick={() => {
+              onChange("");
+              setFileName("");
+              setError(null);
+            }}
+          >
+            {t("resource.fileClear")}
+          </Button>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-[12px] text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function RichTextFieldControl({
+  field,
+  value,
+  storedHtml,
+  onChange,
+  t,
+}: {
+  field: ResourceField;
+  value: string;
+  storedHtml?: string;
+  onChange: (value: string) => void;
+  t: TFunc;
+}) {
+  return (
+    <div className="space-y-2">
+      <Textarea
+        aria-label={fieldLabel(field)}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        rows={6}
+      />
+      <div className="rounded-[var(--radius)] border border-border p-3">
+        <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          {t("resource.richTextPreview")}
+        </div>
+        {storedHtml && storedHtml.trim() !== "" ? (
+          <div
+            className="prose prose-sm max-w-none text-[13px]"
+            data-testid={`rich-text-preview-${field.name}`}
+            dangerouslySetInnerHTML={{ __html: storedHtml }}
+          />
+        ) : (
+          <p className="text-[12px] text-muted-foreground">{t("resource.richTextPreviewEmpty")}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FieldControl({
+  field,
+  value,
+  storedValue,
+  onChange,
+  t,
+}: {
+  field: ResourceField;
+  value: string;
+  storedValue?: unknown;
+  onChange: (value: string) => void;
+  t: TFunc;
+}) {
+  if (field.type === "file" || field.widget === "upload") {
+    return <FileFieldControl field={field} value={value} onChange={onChange} t={t} />;
+  }
+  if (field.type === "rich-text" || field.widget === "rich-text") {
+    const storedHtml = typeof storedValue === "string" ? storedValue : undefined;
+    return <RichTextFieldControl field={field} value={value} storedHtml={storedHtml} onChange={onChange} t={t} />;
+  }
   if (field.relation) {
     return (
       <RelationFieldControl
@@ -424,7 +638,7 @@ export function ResourcePage({
   const onSubmitEditor = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editor) return;
-    const parsed = buildPayload(fields, form.form, t);
+    const parsed = buildPayload(fields, form.form, t, editor.mode === "edit" ? editor.record : undefined);
     if (parsed.error) {
       setDialogError(parsed.error);
       return;
@@ -619,7 +833,7 @@ export function ResourcePage({
                           </TD>
                         ) : null}
                         {columns.map((field) => (
-                          <TD key={field.name}>{formatCell(record[field.name], t)}</TD>
+                          <TD key={field.name}>{formatCell(field, record[field.name], t)}</TD>
                         ))}
                         {showActionsColumn ? (
                           <TD>
@@ -686,6 +900,7 @@ export function ResourcePage({
               <FieldControl
                 field={field}
                 value={form.form[field.name] ?? ""}
+                storedValue={editor.mode === "edit" ? editor.record[field.name] : undefined}
                 onChange={(value) => form.setField(field.name, value)}
                 t={t}
               />

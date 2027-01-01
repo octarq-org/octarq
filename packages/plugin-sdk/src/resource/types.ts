@@ -6,7 +6,9 @@ export type ResourceFieldType =
   | "number"
   | "timestamp"
   | "uuid"
-  | "json";
+  | "json"
+  | "file"
+  | "rich-text";
 
 export type ResourceFieldWidget =
   | "text"
@@ -16,6 +18,8 @@ export type ResourceFieldWidget =
   | "select"
   | "date"
   | "json"
+  | "upload"
+  | "rich-text"
   | string;
 
 export interface ResourceRelation {

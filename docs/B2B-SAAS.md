@@ -17,7 +17,7 @@ plugin.EndpointSpec[CreateInvoiceInput, InvoiceOutput]{
 
 `plugin.OrgIDFromContext(ctx)`, `plugin.UserIDFromContext(ctx)`, and `plugin.RoleFromContext(ctx)` carry the verified actor. Scope queries through `plugin.NewTenantDB(db, orgID)` or `tdb.TableScoped(table, "org_id")`. Reject missing tenant context with `401`; never fall back to a bootstrap workspace.
 
-For standard entities, `server/resource` generates the HTTP and MCP endpoints, audit rows, pagination, filters, sorting, search, bulk operations, relation metadata (`Field.Relation`), and declarative per-record actions (`Schema.Actions` at `POST /api/resources/<slug>/actions/<name>`). Set `ReadRoles` and `WriteRoles` per schema (actions inherit `WriteRoles` unless `Action.Roles` is set) and render the same schema with `<ResourcePage resource="invoices" />`.
+For standard entities, `server/resource` generates the HTTP and MCP endpoints, audit rows, pagination, filters, sorting, search, bulk operations, relation metadata (`Field.Relation`), workspace-scoped `file` fields (uploaded via `POST /api/files/upload` and verified against `models.File` by `owner_id = OrgID`), server-sanitized `rich-text` fields (allowlist HTML sanitizer stripping scripts, event handlers, and unsafe links while preserving allowed markup and safe `rel="noopener noreferrer"` anchors), and declarative per-record actions (`Schema.Actions` at `POST /api/resources/<slug>/actions/<name>`). Set `ReadRoles` and `WriteRoles` per schema (actions inherit `WriteRoles` unless `Action.Roles` is set) and render the same schema with `<ResourcePage resource="invoices" />`.
 
 ## Plans, quotas, and usage
 

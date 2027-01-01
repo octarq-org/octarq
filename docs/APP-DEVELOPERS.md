@@ -86,7 +86,7 @@ plugins := []plugin.Plugin{
 }
 ```
 
-Resources include filters, sorting, search, relation dropdowns, custom actions (`POST /api/resources/<slug>/actions/<name>`), role checks (actions default to `WriteRoles` and destructive variants require approval), audit logs (`resource.<slug>.<verb>` and `resource.<slug>.action.<name>`), and MCP tools. On the frontend, render a resource with:
+Resources include filters, sorting, search, relation dropdowns, `file` and `rich-text` fields, custom actions (`POST /api/resources/<slug>/actions/<name>`), role checks (actions default to `WriteRoles` and destructive variants require approval), audit logs (`resource.<slug>.<verb>` and `resource.<slug>.action.<name>`), and MCP tools. `file` fields store workspace-scoped file IDs uploaded via `POST /api/files/upload` (`FormData` field `file`) and verified against `models.File` (`owner_id = OrgID`) on every write path; `rich-text` fields are sanitized server-side with an allowlist HTML sanitizer (stripping scripts, styles, event handlers, and unsafe `href` schemes, adding `rel="noopener noreferrer"` on allowed links, and rejecting empty sanitized values when `Required`). Both field types forbid `Options`, `Relation`, `Default`, `Unique`, `Indexed`, and `SearchFields`, and force `Filterable`/`Sortable` off. On the frontend, render a resource with:
 
 ```tsx
 import { ResourcePage } from "@octarq/plugin-sdk";

@@ -18,6 +18,7 @@ var helpdeskSchemas = []resource.Schema{
 			{Name: "email", Type: "string", Label: "Email", Indexed: true, ListColumn: true},
 			{Name: "plan", Type: "string", Label: "Plan", Options: []string{"starter", "growth", "enterprise"}, Default: strPtr("starter"), ListColumn: true},
 			{Name: "notes", Type: "text", Label: "Notes", Widget: "textarea"},
+			{Name: "logo", Type: "file", Label: "Logo", Widget: "upload"},
 		},
 		SearchFields: []string{"name", "email"},
 	},
@@ -26,6 +27,7 @@ var helpdeskSchemas = []resource.Schema{
 		Fields: []resource.Field{
 			{Name: "subject", Type: "string", Label: "Subject", Required: true, ListColumn: true},
 			{Name: "description", Type: "text", Label: "Description", Widget: "textarea"},
+			{Name: "details", Type: "rich-text", Label: "Details", Widget: "rich-text"},
 			{Name: "status", Type: "string", Label: "Status", Options: []string{"open", "pending", "resolved"}, Default: strPtr("open"), ListColumn: true},
 			{Name: "priority", Type: "string", Label: "Priority", Options: []string{"low", "normal", "high"}, Default: strPtr("normal"), ListColumn: true},
 			{Name: "customer_id", Type: "string", Label: "Customer", Indexed: true, Relation: &resource.Relation{Resource: "customers", LabelField: "name"}},

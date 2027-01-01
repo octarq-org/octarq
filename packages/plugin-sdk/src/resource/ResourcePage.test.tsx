@@ -451,6 +451,96 @@ describe("ResourcePage", () => {
       roApi.restore();
     }
   });
+
+  it("renders file and rich-text fields safely, uploads files, surfaces upload errors, and previews sanitized rich-text", async () => {
+    const errorSpy = vi.spyOn(toast, "error").mockImplementation(() => "err-1");
+    const mediaSchema: ResourceSchema = {
+      slug: "articles",
+      label: "Article",
+      pluralLabel: "Articles",
+      fields: [
+        { name: "title", type: "string", label: "Title", required: true, listColumn: true },
+        { name: "cover", type: "file", label: "Cover", widget: "upload", required: true, listColumn: true },
+        { name: "body", type: "rich-text", label: "Body", widget: "rich-text", required: true, listColumn: true },
+      ],
+    };
+    const articleRecord = {
+      id: "a1",
+      title: "Launch",
+      cover: "42",
+      body: "<p>Hello <strong>world</strong> from Octarq</p>",
+    };
+    const api = mockPluginApi([
+      { path: "/api/resources/articles/schema", body: { resource: mediaSchema } },
+      { path: /^\/api\/resources\/articles(\?.*)?$/, body: { items: [articleRecord], total: 1, page: 1, pageSize: 20 } },
+      { method: "POST", path: "/api/files/upload", body: { file: { id: 99, name: "banner.png", size: 512, contentType: "image/png" } } },
+      { method: "PATCH", path: "/api/resources/articles", body: { item: { ...articleRecord, cover: "99" } } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="articles" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Launch")).toBeTruthy();
+      const fileCellLink = screen.getByRole("link", { name: "#42" }) as HTMLAnchorElement;
+      expect(fileCellLink.getAttribute("href")).toBe("/api/files/42/download");
+      const richCell = screen.getByText("Hello world from Octarq");
+      expect(richCell.querySelector("strong")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const preview = await screen.findByTestId("rich-text-preview-body");
+      expect(preview.querySelector("strong")?.textContent).toBe("world");
+      expect(screen.getAllByText("#42").length).toBeGreaterThanOrEqual(2);
+
+      const fileInput = screen.getByLabelText("Cover") as HTMLInputElement;
+      const sampleFile = new File(["png-bytes"], "banner.png", { type: "image/png" });
+      fireEvent.change(fileInput, { target: { files: [sampleFile] } });
+
+      expect(await screen.findByText("banner.png")).toBeTruthy();
+      const downloadLink = screen.getByRole("link", { name: "Download" }) as HTMLAnchorElement;
+      expect(downloadLink.getAttribute("href")).toBe("/api/files/99/download");
+
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(api.calls.find((call) => call.method === "PATCH" && call.url === "/api/resources/articles")?.body).toMatchObject({
+          id: "a1",
+          cover: "99",
+        }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const clearBtn = await screen.findByRole("button", { name: "Clear" });
+      fireEvent.click(clearBtn);
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Cover is required.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    } finally {
+      api.restore();
+    }
+
+    cleanup();
+    const failApi = mockPluginApi([
+      { path: "/api/resources/articles/schema", body: { resource: mediaSchema } },
+      { path: /^\/api\/resources\/articles(\?.*)?$/, body: { items: [articleRecord], total: 1, page: 1, pageSize: 20 } },
+      { method: "POST", path: "/api/files/upload", status: 413, body: { detail: "File too large" } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="articles" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Launch")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "New Article" }));
+      const fileInput = (await screen.findByLabelText("Cover")) as HTMLInputElement;
+      fireEvent.change(fileInput, { target: { files: [new File(["big"], "huge.bin", { type: "application/octet-stream" })] } });
+      expect(await screen.findByText("File too large")).toBeTruthy();
+      expect(errorSpy).toHaveBeenCalledWith("File too large");
+    } finally {
+      failApi.restore();
+    }
+  });
 });
 
 describe("resourceApi", () => {

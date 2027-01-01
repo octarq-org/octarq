@@ -78,7 +78,7 @@ func newFixture(t *testing.T, schemas ...resource.Schema) *fixture {
 		t.Fatal(err)
 	}
 	ap := approval.New()
-	migrateModels := append([]any{&models.AuditLog{}, &ontology.AppliedSpec{}}, ap.Models()...)
+	migrateModels := append([]any{&models.AuditLog{}, &models.File{}, &ontology.AppliedSpec{}}, ap.Models()...)
 	if err := gdb.AutoMigrate(migrateModels...); err != nil {
 		t.Fatal(err)
 	}

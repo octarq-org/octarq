@@ -36,6 +36,13 @@ export interface ResourceMessages {
   actionConfirm: string;
   actionRunning: string;
   actionDone: string;
+  fileUpload: string;
+  fileUploading: string;
+  fileClear: string;
+  fileDownload: string;
+  fileUploadFailed: string;
+  richTextPreview: string;
+  richTextPreviewEmpty: string;
   validation: {
     required: string;
     integer: string;
@@ -84,6 +91,13 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       actionConfirm: "Run {{label}}?",
       actionRunning: "Running…",
       actionDone: "{{label}} completed",
+      fileUpload: "Upload file",
+      fileUploading: "Uploading…",
+      fileClear: "Clear",
+      fileDownload: "Download",
+      fileUploadFailed: "File upload failed.",
+      richTextPreview: "Preview",
+      richTextPreviewEmpty: "Save to preview sanitized HTML.",
       validation: {
         required: "{{field}} is required.",
         integer: "{{field}} must be a whole number.",
@@ -131,6 +145,13 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       actionConfirm: "确认执行{{label}}？",
       actionRunning: "正在执行…",
       actionDone: "{{label}}已完成",
+      fileUpload: "上传文件",
+      fileUploading: "正在上传…",
+      fileClear: "清除",
+      fileDownload: "下载",
+      fileUploadFailed: "文件上传失败。",
+      richTextPreview: "预览",
+      richTextPreviewEmpty: "保存后可预览净化后的 HTML。",
       validation: {
         required: "{{field}}为必填项。",
         integer: "{{field}}必须是整数。",
@@ -178,6 +199,13 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       actionConfirm: "¿Ejecutar {{label}}?",
       actionRunning: "Ejecutando…",
       actionDone: "{{label}} completado",
+      fileUpload: "Subir archivo",
+      fileUploading: "Subiendo…",
+      fileClear: "Quitar",
+      fileDownload: "Descargar",
+      fileUploadFailed: "Error al subir el archivo.",
+      richTextPreview: "Vista previa",
+      richTextPreviewEmpty: "Guarda para previsualizar el HTML saneado.",
       validation: {
         required: "{{field}} es obligatorio.",
         integer: "{{field}} debe ser un número entero.",
@@ -225,6 +253,13 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       actionConfirm: "Executar {{label}}?",
       actionRunning: "Executando…",
       actionDone: "{{label}} concluído",
+      fileUpload: "Enviar arquivo",
+      fileUploading: "Enviando…",
+      fileClear: "Limpar",
+      fileDownload: "Baixar",
+      fileUploadFailed: "Falha ao enviar o arquivo.",
+      richTextPreview: "Pré-visualização",
+      richTextPreviewEmpty: "Salve para pré-visualizar o HTML higienizado.",
       validation: {
         required: "{{field}} é obrigatório.",
         integer: "{{field}} deve ser um número inteiro.",
@@ -272,6 +307,13 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       actionConfirm: "{{label}}を実行しますか？",
       actionRunning: "実行中…",
       actionDone: "{{label}}が完了しました",
+      fileUpload: "ファイルをアップロード",
+      fileUploading: "アップロード中…",
+      fileClear: "クリア",
+      fileDownload: "ダウンロード",
+      fileUploadFailed: "ファイルのアップロードに失敗しました。",
+      richTextPreview: "プレビュー",
+      richTextPreviewEmpty: "保存するとサニタイズ済み HTML をプレビューできます。",
       validation: {
         required: "{{field}}は必須です。",
         integer: "{{field}}は整数で入力してください。",

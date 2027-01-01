@@ -179,22 +179,46 @@ func compile(schema Schema) (*compiled, error) {
 		if _, dup := fields[f.Name]; dup {
 			return nil, fmt.Errorf("resource: resource %q has duplicate field %q", schema.Slug, f.Name)
 		}
-		if f.Filterable {
-			explicitFilter = true
-		}
-		if f.Sortable {
-			explicitSort = true
+		storageType := ontology.FieldType(f.Type)
+		storageWidget := ontology.Widget(f.Widget)
+		if isAdvancedFieldType(f.Type) {
+			if len(f.Options) > 0 {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare options", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Relation != nil {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare relation", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Default != nil {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare default", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Unique {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot be unique", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Indexed {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot be indexed", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			storageType = ontology.TypeText
+			if (f.Type == fieldTypeFile && f.Widget == widgetUpload) || (f.Type == fieldTypeRichText && f.Widget == widgetRichText) {
+				storageWidget = ""
+			}
+		} else {
+			if f.Filterable {
+				explicitFilter = true
+			}
+			if f.Sortable {
+				explicitSort = true
+			}
 		}
 		fields[f.Name] = f
 		spec.Fields = append(spec.Fields, ontology.Field{
 			Name:       f.Name,
-			Type:       ontology.FieldType(f.Type),
+			Type:       storageType,
 			Required:   f.Required,
 			Unique:     f.Unique,
 			Indexed:    f.Indexed,
 			Default:    f.Default,
 			Label:      f.Label,
-			Widget:     ontology.Widget(f.Widget),
+			Widget:     storageWidget,
 			ListColumn: f.ListColumn,
 		})
 	}
@@ -231,7 +255,7 @@ func compile(schema Schema) (*compiled, error) {
 				return nil, fmt.Errorf("resource: resource %q read-only field %q cannot declare options", schema.Slug, f.Name)
 			}
 			if f.Required && f.Default == nil {
-				return nil, fmt.Errorf("resource: resource %q read-only field %q cannot be required without a default", schema.Slug, f.Name)
+				return nil, fmt.Errorf("%w: resource %q read-only field %q cannot be required without a default", ErrInvalidPayload, schema.Slug, f.Name)
 			}
 		}
 		if len(f.Options) > 0 {
@@ -248,6 +272,9 @@ func compile(schema Schema) (*compiled, error) {
 				}
 				seenOpt[opt] = true
 			}
+		}
+		if isAdvancedFieldType(f.Type) {
+			continue
 		}
 		kind := ontology.FieldType(f.Type)
 		if explicitFilter {
@@ -276,10 +303,10 @@ func compile(schema Schema) (*compiled, error) {
 		for _, name := range schema.SearchFields {
 			f, ok := fields[name]
 			if !ok {
-				return nil, fmt.Errorf("resource: resource %q search field %q is not declared", schema.Slug, name)
+				return nil, fmt.Errorf("%w: resource %q search field %q is not declared", ErrInvalidPayload, schema.Slug, name)
 			}
 			if f.Type != string(ontology.TypeString) && f.Type != string(ontology.TypeText) {
-				return nil, fmt.Errorf("resource: resource %q search field %q must be a string or text field", schema.Slug, name)
+				return nil, fmt.Errorf("%w: resource %q search field %q must be a string or text field", ErrInvalidPayload, schema.Slug, name)
 			}
 			c.searchable = append(c.searchable, name)
 		}

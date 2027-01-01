@@ -167,6 +167,59 @@ func (s *service) get(ctx context.Context, id string) (*RecordOutput, error) {
 	return &RecordOutput{Item: ontology.FromRow(s.c.spec, row)}, nil
 }
 
+func (s *service) prepareAdvancedValues(ctx context.Context, orgID uint, values map[string]any) error {
+	for name, value := range values {
+		f, ok := s.c.fields[name]
+		if !ok || !isAdvancedFieldType(f.Type) {
+			continue
+		}
+		if value == nil {
+			continue
+		}
+		str, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("%w: field %q must be a string", ErrInvalidPayload, name)
+		}
+		switch f.Type {
+		case fieldTypeFile:
+			if strings.TrimSpace(str) == "" {
+				if f.Required {
+					return fmt.Errorf("%w: field %q is required", ErrInvalidPayload, name)
+				}
+				values[name] = ""
+				continue
+			}
+			fileID, err := parsePositiveFileID(str)
+			if err != nil {
+				return fmt.Errorf("%w: field %q %v", ErrInvalidPayload, name, err)
+			}
+			var count int64
+			if err := s.db.WithContext(ctx).Model(&models.File{}).
+				Where("id = ? AND owner_id = ?", fileID, orgID).
+				Count(&count).Error; err != nil {
+				return fmt.Errorf("resource: verify file %q: %w", name, err)
+			}
+			if count == 0 {
+				return fmt.Errorf("%w: field %q references an unknown file", ErrInvalidPayload, name)
+			}
+		case fieldTypeRichText:
+			sanitized, err := sanitizeRichText(str)
+			if err != nil {
+				return fmt.Errorf("%w: field %q: %v", ErrInvalidPayload, name, err)
+			}
+			if strings.TrimSpace(sanitized) == "" {
+				if f.Required {
+					return fmt.Errorf("%w: field %q is required", ErrInvalidPayload, name)
+				}
+				values[name] = ""
+				continue
+			}
+			values[name] = sanitized
+		}
+	}
+	return nil
+}
+
 func (s *service) create(ctx context.Context, raw map[string]any) (*RecordOutput, error) {
 	if raw == nil {
 		return nil, invalid("a JSON object is required")
@@ -188,6 +241,9 @@ func (s *service) create(ctx context.Context, raw map[string]any) (*RecordOutput
 	orgID := plugin.OrgIDFromContext(ctx)
 	if orgID == 0 {
 		return nil, ErrNoTenant
+	}
+	if err := s.prepareAdvancedValues(ctx, orgID, values); err != nil {
+		return nil, err
 	}
 	id := uuid.NewString()
 	now := time.Now().UTC()
@@ -263,6 +319,9 @@ func (s *service) update(ctx context.Context, raw map[string]any) (*RecordOutput
 	orgID := plugin.OrgIDFromContext(ctx)
 	if orgID == 0 {
 		return nil, ErrNoTenant
+	}
+	if err := s.prepareAdvancedValues(ctx, orgID, values); err != nil {
+		return nil, err
 	}
 	var fetched map[string]any
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -345,6 +404,10 @@ func (s *service) bulk(ctx context.Context, in BulkInput) (*BulkOutput, error) {
 	if err != nil {
 		return nil, err
 	}
+	orgID := plugin.OrgIDFromContext(ctx)
+	if orgID == 0 {
+		return nil, ErrNoTenant
+	}
 	var values map[string]any
 	if action == "update" {
 		if len(in.Patch) == 0 {
@@ -364,14 +427,13 @@ func (s *service) bulk(ctx context.Context, in BulkInput) (*BulkOutput, error) {
 		if err := validateOptions(s.c, values); err != nil {
 			return nil, err
 		}
+		if err := s.prepareAdvancedValues(ctx, orgID, values); err != nil {
+			return nil, err
+		}
 		if len(values) == 0 {
 			return nil, fmt.Errorf("%w: update needs at least one field", ErrInvalidBulk)
 		}
 		values[ontology.ColumnUpdatedAt] = time.Now().UTC()
-	}
-	orgID := plugin.OrgIDFromContext(ctx)
-	if orgID == 0 {
-		return nil, ErrNoTenant
 	}
 	var affected int64
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
