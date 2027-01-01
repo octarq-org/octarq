@@ -89,6 +89,10 @@ func isStringBackedFieldType(t string) bool {
 	return t == "string" || t == "text" || isStringSemanticFieldType(t)
 }
 
+func isHexColorDigit(c byte) bool {
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
 func normalizeSemanticString(fieldType string, required bool, raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -149,8 +153,7 @@ func normalizeSemanticString(fieldType string, required bool, raw string) (strin
 			return "", fmt.Errorf("%w: color must use #RGB or #RRGGBB", ErrInvalidPayload)
 		}
 		for i := 1; i < len(trimmed); i++ {
-			c := trimmed[i]
-			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			if !isHexColorDigit(trimmed[i]) {
 				return "", fmt.Errorf("%w: color must use #RGB or #RRGGBB", ErrInvalidPayload)
 			}
 		}
