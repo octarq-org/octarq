@@ -17,6 +17,8 @@ func (a *App) WithWebFS(f fs.FS) *App { a.webFS = f; return a }
 
 func (a *App) WithMCPTierGate(g plugin.TierGate) *App { a.mcpTierGate = g; return a }
 
+func (a *App) WithHTTPTierGate(g plugin.HTTPTierGate) *App { a.httpTierGate = g; return a }
+
 func (a *App) DB() *gorm.DB { return a.gdb }
 
 func (a *App) loginByEmail(w http.ResponseWriter, r *http.Request, email string) (uint, error) {

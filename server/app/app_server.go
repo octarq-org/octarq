@@ -54,6 +54,29 @@ func mountEndpointHTTP(apiHandler *api.Handler, endpointEngine *endpoint.Engine)
 	}
 }
 
+func (a *App) installHTTPTierGate(humaAPI huma.API) {
+	if humaAPI == nil {
+		return
+	}
+	humaAPI.UseMiddleware(func(hctx huma.Context, next func(huma.Context)) {
+		op := hctx.Operation()
+		if op == nil {
+			next(hctx)
+			return
+		}
+		tier, _ := op.Metadata[plugin.MetadataTier].(string)
+		if tier == "" {
+			next(hctx)
+			return
+		}
+		if a.httpTierGate == nil || !a.httpTierGate(hctx.Context(), tier) {
+			huma.WriteErr(humaAPI, hctx, http.StatusPaymentRequired, fmt.Sprintf("plan tier %q is required for this endpoint", tier))
+			return
+		}
+		next(hctx)
+	})
+}
+
 type serverRunParams struct {
 	mux               http.Handler
 	rootHandler       http.Handler

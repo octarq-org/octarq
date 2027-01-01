@@ -29,6 +29,27 @@ func TestTierGateAllows(t *testing.T) {
 	}
 }
 
+func TestHTTPTierGate(t *testing.T) {
+	var gotOrg uint
+	var gotTier string
+	var gate plugin.HTTPTierGate = func(ctx context.Context, requiredTier string) bool {
+		gotOrg = plugin.OrgIDFromContext(ctx)
+		gotTier = requiredTier
+		return gotOrg == 42 && requiredTier == "pro"
+	}
+
+	ctx := plugin.WithOrgID(context.Background(), 42)
+	if !gate(ctx, "pro") {
+		t.Fatal("expected gate to allow org 42 for pro")
+	}
+	if gotOrg != 42 || gotTier != "pro" {
+		t.Fatalf("gate received org=%d tier=%q, want org=42 tier=pro", gotOrg, gotTier)
+	}
+	if gate(ctx, "elite") {
+		t.Fatal("expected gate to deny org 42 for elite")
+	}
+}
+
 func TestEndpointSpecRegisterHTTPTierMetadata(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

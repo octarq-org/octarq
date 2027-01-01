@@ -288,6 +288,7 @@
     "type ExternalIdentity": "struct { Provider string; Issuer string; Subject string; Email string; OrgID uint; AllowJIT bool; JITRole string; MayCreateUser bool }",
     "type HTTPOptions": "struct { RequireAuth func(ctx context.Context) (uint, error); RequireRole func(ctx context.Context, roles []string) error }",
     "type HTTPRegistrar": "interface { RegisterHTTP func(api huma.API, opts HTTPOptions) error }",
+    "type HTTPTierGate": "func(ctx context.Context, requiredTier string) bool",
     "type HandlerFunc": "[In any, Out any] func(ctx context.Context, input In) (*Out, error)",
     "type HarnessSpecProvider": "interface { HarnessSpec func(ctx context.Context, orgID uint) (json.RawMessage, error) }",
     "type HealthMeta": "struct { Category string `json:\"category,omitempty\"`; Unit string `json:\"unit,omitempty\"` }",

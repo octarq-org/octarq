@@ -44,6 +44,7 @@ type App struct {
 	webFS           fs.FS
 	telemetry       *telemetry.Telemetry
 	mcpTierGate     plugin.TierGate
+	httpTierGate    plugin.HTTPTierGate
 }
 
 type bootstrap struct {
@@ -111,6 +112,7 @@ func (a *App) bootstrap(ctx context.Context, mode bootstrapMode) (*bootstrap, er
 	}
 	apiHandler.SetPlugins(a.plugins)
 	b := &bootstrap{apiHandler: apiHandler, mux: apiHandler.Routes()}
+	a.installHTTPTierGate(apiHandler.Huma())
 	services := plugin.NewRegistry()
 	a.services = services
 	b.services = services

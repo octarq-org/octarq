@@ -42,6 +42,8 @@ const MetadataTier = "tier"
 
 type TierGate func(tier string) bool
 
+type HTTPTierGate func(ctx context.Context, requiredTier string) bool
+
 func (g TierGate) Allows(tier string) bool {
 	if tier == "" || g == nil {
 		return true

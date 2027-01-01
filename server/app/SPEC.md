@@ -42,8 +42,14 @@ var _ plugin.EventSpine = (*hostEventSpine)(nil)
       healthCollector atomic.Pointer[monitor.Collector]
       webFS           fs.FS
       telemetry       *telemetry.Telemetry
+      mcpTierGate     plugin.TierGate
+      httpTierGate    plugin.HTTPTierGate
   }
   ```
+
+- **Tier Gates (`WithHTTPTierGate`, `WithMCPTierGate`)**:
+  - `WithHTTPTierGate(g plugin.HTTPTierGate) *App` installs the host callback evaluated by Core's Huma tier middleware after authentication. Callers read the authenticated workspace via `plugin.OrgIDFromContext(ctx)`. Tiered operations (`Metadata[plugin.MetadataTier]` non-empty) fail closed with HTTP `402 Payment Required` when no gate is configured or the gate returns `false`.
+  - `WithMCPTierGate(g plugin.TierGate) *App` filters MCP tool registration by tier.
 
 ---
 

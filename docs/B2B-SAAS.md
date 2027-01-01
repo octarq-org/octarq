@@ -30,7 +30,16 @@ if err := plugin.CheckQuota(p.ctx, ctx, orgID, "customers", 1); err != nil {
 p.ctx.RecordUsage(orgID, "customers", 1)
 ```
 
-Gate plan-only endpoints with `EndpointSpec.Tier` (for example `EndpointSpec{..., Tier: "pro"}`). The host evaluates the tier gate before the handler and returns `402` when the workspace plan does not include it. Feature checks inside handlers use `ctx.FeatureActive(orgID, key)`.
+Gate plan-only endpoints with `EndpointSpec.Tier` (for example `EndpointSpec{..., Tier: "pro"}`). Core HTTP enforces `EndpointSpec.Tier` via a Huma middleware installed after authentication: without a configured gate, any tiered route fails closed with `402 Payment Required`. Wire your plan decision on `*app.App` with `WithHTTPTierGate(plugin.HTTPTierGate)` before startup, reading the verified workspace from `plugin.OrgIDFromContext(ctx)`:
+
+```go
+a.WithHTTPTierGate(func(ctx context.Context, requiredTier string) bool {
+    orgID := plugin.OrgIDFromContext(ctx)
+    return plans.OrgCoversTier(orgID, requiredTier)
+})
+```
+
+In `octarq-pro`, `configureApp` wires `a.WithHTTPTierGate(platform.NewEntitlementGate(lic, orgEnt).Allows)` so both the instance license tier and per-workspace cloud entitlements satisfy the Core HTTP tier gate. Feature checks inside handlers use `ctx.FeatureActive(orgID, key)`.
 
 ## Spend and metered billing
 
