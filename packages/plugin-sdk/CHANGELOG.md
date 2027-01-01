@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.32.0
+
+### Minor Changes
+
+- 1d967dc: Add `file` and `rich-text` resource field types, upload and sanitized preview controls in `ResourcePage`, and localized default labels across all five languages.
+
 ## 0.31.0
 
 ### Minor Changes
