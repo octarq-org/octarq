@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.2] - 2027-01-01
+
+### 🚀 Features
+
+- **resource**: Add relations and custom actions
+
+- **boot**: Expose tier gates on boot options
+
+- **sdk**: Localize resource page copy in five languages
+
+- **app**: Enforce endpoint tiers on HTTP with a host gate
+
+
+### 🐛 Bug Fixes
+
+- **plugin**: Fail closed when quota checks are unavailable
+
+- **web**: Resolve SDK built-in i18n keys in the audit
+
+- **scaffold**: Default new applications to Octarq v1.0.1
+
+
+### ⚙️ CI & Build
+
+- Smoke-build reference apps and scaffolded applications
+
+
+### 🧹 Chores
+
+- **scaffold**: Target the current SDK release for v1.0.2
+
+- **web**: Refresh embedded dashboard build [auto]
+
+- **web**: Refresh embedded dashboard build [auto]
+
+
 ## [1.0.1] - 2027-01-01
 
 ### 🐛 Bug Fixes
