@@ -428,7 +428,7 @@ jobs:
         run: |
           for app in helpdesk-saas agent-ops; do
             echo "== examples/$app/web =="
-            (cd "examples/$app/web" && pnpm install --frozen-lockfile && pnpm build)
+            (cd "examples/$app/web" && pnpm install --frozen-lockfile && pnpm build && pnpm test)
           done
 
       - name: Scaffold and verify standalone app
