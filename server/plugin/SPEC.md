@@ -72,6 +72,8 @@ A plugin that needs a one-time data change returns an ordered `[]plugin.Migratio
 - HTTP tier gating (`EndpointSpec.Tier`, `MetadataTier`, `HTTPTierGate`):
   - Endpoints declaring a non-empty `EndpointSpec.Tier` publish `Metadata[MetadataTier]` on the Huma operation.
   - Core HTTP evaluates `HTTPTierGate` (`func(ctx context.Context, requiredTier string) bool`) after auth middleware populates the request context; gates read the active workspace via `plugin.OrgIDFromContext(ctx)`. Without a configured gate, tiered HTTP routes fail closed with `402`.
+- Quota enforcement (`ServiceQuotaChecker`, `QuotaChecker`, `CheckQuota`):
+  - `plugin.CheckQuota(ctx, rctx, orgID, metric, n)` resolves `plugin.ServiceQuotaChecker` (`quota.checker`) on every call and is **fail-closed**: when `ctx` is nil, the lookup fails, or the resolved checker is nil (including a typed nil), `CheckQuota` returns `plugin.ErrQuotaUnavailable`. Otherwise it returns the checker's error unchanged.
 - MCP Tools contributed by plugins must extract `org_id` dynamically from context via `plugin.OrgIDFromContext(ctx)`. Caching `org_id` during `Mount` is strictly forbidden.
 
 ### 3.3 Spend and Pricing Contracts (`octarq-plugins/contracts`)

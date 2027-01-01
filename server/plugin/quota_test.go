@@ -14,6 +14,14 @@ func (f fakeQuotaChecker) Check(_ context.Context, _ uint, _ string, _ int64) er
 	return f.err
 }
 
+type ptrQuotaChecker struct {
+	err error
+}
+
+func (p *ptrQuotaChecker) Check(_ context.Context, _ uint, _ string, _ int64) error {
+	return p.err
+}
+
 func ctxWithChecker(err error) *Context {
 	return &Context{
 		Lookup: func(name string) (any, bool) {
@@ -27,17 +35,50 @@ func ctxWithChecker(err error) *Context {
 
 func TestCheckQuota(t *testing.T) {
 	t.Parallel()
+	customErr := errors.New("quota backend timeout")
 	for _, tc := range []struct {
 		name   string
 		ctx    *Context
 		metric string
 		want   error
 	}{
-		{"no checker allows", &Context{}, "links", nil},
-		{"nil context allows", nil, "links", nil},
-		{"nil lookup allows", &Context{Lookup: nil}, "links", nil},
+		{"no checker fails closed", &Context{}, "links", ErrQuotaUnavailable},
+		{"nil context fails closed", nil, "links", ErrQuotaUnavailable},
+		{"nil lookup fails closed", &Context{Lookup: nil}, "links", ErrQuotaUnavailable},
+		{
+			"missing service fails closed",
+			&Context{Lookup: func(string) (any, bool) { return nil, false }},
+			"links",
+			ErrQuotaUnavailable,
+		},
+		{
+			"wrong service type fails closed",
+			&Context{Lookup: func(string) (any, bool) { return struct{}{}, true }},
+			"links",
+			ErrQuotaUnavailable,
+		},
+		{
+			"untyped nil service fails closed",
+			&Context{Lookup: func(string) (any, bool) { return nil, true }},
+			"links",
+			ErrQuotaUnavailable,
+		},
+		{
+			"typed nil checker fails closed",
+			&Context{Lookup: func(name string) (any, bool) {
+				if name == ServiceQuotaChecker {
+					var c *ptrQuotaChecker
+					return QuotaChecker(c), true
+				}
+				return nil, false
+			}},
+			"links",
+			ErrQuotaUnavailable,
+		},
+		{"allowed", ctxWithChecker(nil), "links", nil},
 		{"exceeded", ctxWithChecker(ErrQuotaExceeded), "links", ErrQuotaExceeded},
 		{"unavailable", ctxWithChecker(ErrQuotaUnavailable), "mailOutPerMonth", ErrQuotaUnavailable},
+		{"checker error unchanged", ctxWithChecker(customErr), "links", customErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -50,29 +91,42 @@ func TestCheckQuota(t *testing.T) {
 
 func TestCheckQuotaPassesArguments(t *testing.T) {
 	t.Parallel()
+	type ctxKey struct{}
+	wantCtx := context.WithValue(context.Background(), ctxKey{}, "req-1")
+	wantErr := errors.New("limit hit")
+
+	var gotCtx context.Context
 	var gotOrg uint
 	var gotMetric string
 	var gotN int64
 	rec := &Context{
 		Lookup: func(name string) (any, bool) {
-			return QuotaChecker(recordingChecker{onCheck: func(orgID uint, metric string, n int64) {
-				gotOrg, gotMetric, gotN = orgID, metric, n
-			}}), true
+			if name != ServiceQuotaChecker {
+				return nil, false
+			}
+			return QuotaChecker(recordingChecker{
+				onCheck: func(rctx context.Context, orgID uint, metric string, n int64) {
+					gotCtx, gotOrg, gotMetric, gotN = rctx, orgID, metric, n
+				},
+				err: wantErr,
+			}), true
 		},
 	}
-	if err := CheckQuota(rec, context.Background(), 42, "customDomains", 3); err != nil {
-		t.Fatalf("want nil, got %v", err)
+	err := CheckQuota(rec, wantCtx, 42, "customDomains", 3)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("want %v, got %v", wantErr, err)
 	}
-	if gotOrg != 42 || gotMetric != "customDomains" || gotN != 3 {
-		t.Errorf("arguments not passed through: org=%d metric=%q n=%d", gotOrg, gotMetric, gotN)
+	if gotCtx != wantCtx || gotOrg != 42 || gotMetric != "customDomains" || gotN != 3 {
+		t.Errorf("arguments not passed through: ctx=%v org=%d metric=%q n=%d", gotCtx, gotOrg, gotMetric, gotN)
 	}
 }
 
 type recordingChecker struct {
-	onCheck func(orgID uint, metric string, n int64)
+	onCheck func(rctx context.Context, orgID uint, metric string, n int64)
+	err     error
 }
 
-func (r recordingChecker) Check(_ context.Context, orgID uint, metric string, n int64) error {
-	r.onCheck(orgID, metric, n)
-	return nil
+func (r recordingChecker) Check(rctx context.Context, orgID uint, metric string, n int64) error {
+	r.onCheck(rctx, orgID, metric, n)
+	return r.err
 }

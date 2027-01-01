@@ -107,9 +107,9 @@ Frontend tests use `TestHarness` and `mockPluginApi` from `@octarq/plugin-sdk/te
 ## SaaS building blocks
 
 - **Tenancy and permissions**: every request carries an organization context. Use `plugin.TenantDB` or `resource` for scoped data and `EndpointSpec.RequireRole` for role gates.
-- **Quotas, tiers, and usage**: check `plugin.ServiceQuotaChecker` and `CheckQuota` before expensive work, record usage through the usage service, and gate plan-only endpoints with `EndpointSpec.Tier` plus `app.WithHTTPTierGate` (which fails closed with `402` unless a host gate allows the request using `plugin.OrgIDFromContext(ctx)`).
+- **Quotas, tiers, and usage**: check `plugin.ServiceQuotaChecker` (`quota.checker`) via `plugin.CheckQuota` before expensive work (fail-closed with `plugin.ErrQuotaUnavailable` unless a `quota.checker` service is registered), record usage through the usage service, and gate plan-only endpoints with `EndpointSpec.Tier` plus `app.WithHTTPTierGate` (which fails closed with `402` unless a host gate allows the request using `plugin.OrgIDFromContext(ctx)`).
 - **Billing contracts**: spend and model pricing interfaces live in `octarq-plugins/contracts`.
-- **Approvals and audit**: destructive endpoints require `RequireApproval`; resource mutations write `models.AuditLog` rows.
+- **Approvals and audit**: destructive endpoints require `RequireApproval`; the AI agent harness routes approval-gated tools through a registered `plugin.ServiceApprovalProposer` before execution, and resource mutations write `models.AuditLog` rows.
 - **Realtime**: call `ctx.Realtime().Publish(orgID, topic, payload)` and subscribe on the client with `useRealtimeEvent({ topic, onEvent })`. With `OCTARQ_REDIS_URL` configured, events bridge across replicas; without it they stay in-process.
 - **Public pages and portals**: plugins mount independent SPAs with `ctx.HandleStatic("/portal", fs)` and provide a tenant root page with `ctx.HandleRoot(handler)`. Workspace branding is read with `useWorkspaceBrand()` and applied with `brandAccentStyle()`.
 - **Authentication extensions**: register an auth method with `plugin.RegisterAuthMethod` and issue sessions through `ctx.LoginVerified` after verifying your own credential.

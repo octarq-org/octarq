@@ -21,7 +21,7 @@ For standard entities, `server/resource` generates the HTTP and MCP endpoints, a
 
 ## Plans, quotas, and usage
 
-A plan module owns limits and registers `plugin.ServiceQuotaChecker` (`plugin.QuotaChecker`). Its `Check(ctx, orgID, metric, n)` accepts the usage increase or returns `plugin.ErrQuotaExceeded` or `plugin.ErrQuotaUnavailable`.
+A plan module owns limits and registers `plugin.ServiceQuotaChecker` (`quota.checker`, implementing `plugin.QuotaChecker`). Its `Check(ctx, orgID, metric, n)` accepts the usage increase or returns `plugin.ErrQuotaExceeded` or `plugin.ErrQuotaUnavailable`. Quota evaluation is fail-closed: without a registered `quota.checker` service (or if the resolved checker is nil), `plugin.CheckQuota` returns `plugin.ErrQuotaUnavailable`.
 
 ```go
 if err := plugin.CheckQuota(p.ctx, ctx, orgID, "customers", 1); err != nil {
@@ -51,7 +51,7 @@ Register `contracts.SpendLedger` under `contracts.ServiceSpendLedger` and `contr
 
 ## Approvals and audit
 
-Destructive actions must declare `RiskLevel: plugin.RiskLevelDestructive` and `RequireApproval: true`; registration rejects destructive endpoints without approval. The approval flow records the actor and target, and `ctx.Audit(r, action, targetType, targetID, meta)` writes the audit row for sensitive writes. Resource endpoints already audit `resource.<slug>.<verb>` with field and record details.
+Destructive actions must declare `RiskLevel: plugin.RiskLevelDestructive` and `RequireApproval: true`; registration rejects destructive endpoints without approval. The AI agent harness routes approval-gated tools through a registered `plugin.ServiceApprovalProposer` and records the approval actor and target before execution. Direct HTTP and MCP callers are enforced by each endpoint handler's own authorization checks. `ctx.Audit(r, action, targetType, targetID, meta)` writes the audit row for sensitive writes. Resource endpoints already audit `resource.<slug>.<verb>` with field and record details.
 
 ## Schema upgrades and demo data
 
