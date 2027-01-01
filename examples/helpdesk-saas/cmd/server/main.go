@@ -28,16 +28,35 @@ var helpdeskSchemas = []resource.Schema{
 			{Name: "description", Type: "text", Label: "Description", Widget: "textarea"},
 			{Name: "status", Type: "string", Label: "Status", Options: []string{"open", "pending", "resolved"}, Default: strPtr("open"), ListColumn: true},
 			{Name: "priority", Type: "string", Label: "Priority", Options: []string{"low", "normal", "high"}, Default: strPtr("normal"), ListColumn: true},
-			{Name: "customer_id", Type: "string", Label: "Customer", Indexed: true},
+			{Name: "customer_id", Type: "string", Label: "Customer", Indexed: true, Relation: &resource.Relation{Resource: "customers", LabelField: "name"}},
 			{Name: "assignee", Type: "string", Label: "Assignee", ListColumn: true},
 			{Name: "due_at", Type: "timestamp", Label: "Due at"},
+		},
+		Actions: []resource.Action{
+			{
+				Name:        "close",
+				Label:       "Close",
+				Description: "Mark a ticket as resolved.",
+				Variant:     "outline",
+				Confirm:     "Mark this ticket as resolved?",
+				ExposeMCP:   true,
+				Handler: func(_ context.Context, ac resource.ActionContext) (any, error) {
+					if ac.Record["status"] == "resolved" {
+						return nil, plugin.NewAgentError(409, "ALREADY_RESOLVED", "Ticket is already resolved.", "", false)
+					}
+					if _, err := ac.UpdateRecord(map[string]any{"status": "resolved"}); err != nil {
+						return nil, err
+					}
+					return map[string]any{"status": "resolved"}, nil
+				},
+			},
 		},
 		SearchFields: []string{"subject", "description"},
 	},
 	{
 		Slug: "messages", Label: "Message", PluralLabel: "Messages", Icon: "message-square",
 		Fields: []resource.Field{
-			{Name: "ticket_id", Type: "string", Label: "Ticket", Required: true, Indexed: true, ListColumn: true},
+			{Name: "ticket_id", Type: "string", Label: "Ticket", Required: true, Indexed: true, ListColumn: true, Relation: &resource.Relation{Resource: "tickets", LabelField: "subject"}},
 			{Name: "author", Type: "string", Label: "Author", ListColumn: true},
 			{Name: "body", Type: "text", Label: "Body", Required: true, Widget: "textarea"},
 		},

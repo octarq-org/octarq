@@ -1,19 +1,21 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Alert } from "../ui/primitives/alert";
-import { Button } from "../ui/primitives/button";
+import { Button, type ButtonVariant } from "../ui/primitives/button";
 import { Field } from "../ui/primitives/field";
 import { FormDialog } from "../ui/primitives/form-dialog";
 import { Input } from "../ui/primitives/input";
 import { PageEmpty, PageShell } from "../ui/primitives/page-shell";
-import { Select } from "../ui/primitives/select";
+import { Select, type SelectOption } from "../ui/primitives/select";
 import { Skeleton } from "../ui/primitives/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "../ui/primitives/table";
 import { TablePagination } from "../ui/primitives/table-pagination";
 import { Textarea } from "../ui/primitives/textarea";
+import { useToast } from "../ui/toast";
 import { useFormDialog } from "../hooks/useFormDialog";
 import { useI18n, type TFunc } from "../i18n";
 import { ResourceApiError } from "./api";
 import {
+  useResourceAction,
   useResourceBulk,
   useResourceCreate,
   useResourceDelete,
@@ -21,7 +23,7 @@ import {
   useResourceSchema,
   useResourceUpdate,
 } from "./hooks";
-import type { ResourceField, ResourceRecord, ResourceSchema } from "./types";
+import type { ResourceAction, ResourceField, ResourceRecord, ResourceRelation, ResourceSchema } from "./types";
 
 export interface ResourcePageProps {
   resource: string;
@@ -121,6 +123,66 @@ function filterValueFor(field: ResourceField, raw: string): unknown {
   return raw;
 }
 
+function actionButtonVariant(variant?: ResourceAction["variant"]): ButtonVariant {
+  if (variant === "destructive") return "danger";
+  if (variant === "outline") return "outline";
+  return "primary";
+}
+
+function RelationFieldControl({
+  field,
+  relation,
+  value,
+  onChange,
+  t,
+}: {
+  field: ResourceField;
+  relation: ResourceRelation;
+  value: string;
+  onChange: (value: string) => void;
+  t: TFunc;
+}) {
+  const listQuery = useResourceList(relation.resource, { pageSize: 200 });
+  const items = listQuery.data?.items ?? [];
+  const options: SelectOption[] = [];
+  if (!field.required) {
+    options.push({ value: "", label: "—" });
+  }
+  if (listQuery.isPending) {
+    options.push({ value: "__loading__", label: t("resource.relationLoading"), disabled: true });
+  } else if (listQuery.isError) {
+    options.push({ value: "__error__", label: t("resource.relationError"), disabled: true });
+  } else if (items.length === 0) {
+    options.push({ value: "__empty__", label: t("resource.relationEmpty"), disabled: true });
+  } else {
+    for (const item of items) {
+      const id = String(item.id);
+      const rawLabel = item[relation.labelField];
+      const label = rawLabel != null && String(rawLabel).trim() !== "" ? String(rawLabel) : id;
+      options.push({ value: id, label });
+    }
+  }
+  if (value !== "" && !options.some((opt) => opt.value === value)) {
+    options.push({ value, label: value });
+  }
+  const placeholder = listQuery.isPending
+    ? t("resource.relationLoading")
+    : listQuery.isError
+      ? t("resource.relationError")
+      : items.length === 0
+        ? t("resource.relationEmpty")
+        : undefined;
+  return (
+    <Select
+      aria-label={fieldLabel(field)}
+      value={value}
+      onValueChange={onChange}
+      options={options}
+      placeholder={placeholder}
+    />
+  );
+}
+
 function FieldControl({
   field,
   value,
@@ -132,6 +194,17 @@ function FieldControl({
   onChange: (value: string) => void;
   t: TFunc;
 }) {
+  if (field.relation) {
+    return (
+      <RelationFieldControl
+        field={field}
+        relation={field.relation}
+        value={value}
+        onChange={onChange}
+        t={t}
+      />
+    );
+  }
   if (field.options && field.options.length > 0) {
     const options = [
       ...(field.required ? [] : [{ value: "", label: "—" }]),
@@ -222,7 +295,10 @@ function FilterControl({
 }
 
 type EditorState = { mode: "create" } | { mode: "edit"; record: ResourceRecord };
-type ConfirmState = { kind: "delete"; id: string } | { kind: "bulk" };
+type ConfirmState =
+  | { kind: "delete"; id: string }
+  | { kind: "bulk" }
+  | { kind: "action"; id: string; action: ResourceAction };
 
 export function ResourcePage({
   resource,
@@ -233,6 +309,7 @@ export function ResourcePage({
   readOnly = false,
 }: ResourcePageProps) {
   const { t } = useI18n();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
   const [sort, setSort] = useState(initialSort);
@@ -242,6 +319,7 @@ export function ResourcePage({
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const form = useFormDialog<Record<string, string>>({});
 
   const schemaQuery = useResourceSchema(resource);
@@ -273,6 +351,7 @@ export function ResourcePage({
   const updateMutation = useResourceUpdate(resource);
   const deleteMutation = useResourceDelete(resource);
   const bulkMutation = useResourceBulk(resource);
+  const actionMutation = useResourceAction(resource);
 
   const label = schema?.label ?? t("resource.record");
   const plural = schema?.pluralLabel ?? t("resource.records", { label });
@@ -286,6 +365,17 @@ export function ResourcePage({
     return chosen.length > 0 ? chosen : fields;
   }, [fields]);
   const editableFields = fields.filter((field) => !field.readOnly);
+  const rowActions = useMemo(() => {
+    const all = schema?.actions ?? [];
+    if (!readOnly) return all;
+    return all.filter(
+      (action) =>
+        action.variant !== "destructive" &&
+        Array.isArray(action.roles) &&
+        action.roles.includes("member"),
+    );
+  }, [schema, readOnly]);
+  const showActionsColumn = !readOnly || rowActions.length > 0;
 
   const openCreate = () => {
     setDialogError(null);
@@ -353,6 +443,27 @@ export function ResourcePage({
     );
   };
 
+  const runAction = async (id: string, action: ResourceAction) => {
+    setActionError(null);
+    try {
+      await actionMutation.mutateAsync({ name: action.name, id });
+      toast.success(t("resource.actionDone", { label: action.label }));
+    } catch (error: unknown) {
+      const message = localizeResourceError(error, t);
+      toast.error(message);
+      setActionError(message);
+      throw error;
+    }
+  };
+
+  const triggerAction = (id: string, action: ResourceAction) => {
+    if (action.confirm && action.confirm.trim() !== "") {
+      openConfirm({ kind: "action", id, action });
+      return;
+    }
+    void runAction(id, action).catch(() => {});
+  };
+
   const onSubmitConfirm = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!confirm) return;
@@ -361,9 +472,11 @@ export function ResourcePage({
       async () => {
         if (confirm.kind === "delete") {
           await deleteMutation.mutateAsync(confirm.id);
-        } else {
+        } else if (confirm.kind === "bulk") {
           await bulkMutation.mutateAsync({ action: "delete", ids: Array.from(selected) });
           setSelected(new Set());
+        } else {
+          await runAction(confirm.id, confirm.action);
         }
         setConfirm(null);
       },
@@ -425,6 +538,12 @@ export function ResourcePage({
             </div>
           ) : null}
 
+          {actionError ? (
+            <Alert variant="danger" onDismiss={() => setActionError(null)}>
+              {actionError}
+            </Alert>
+          ) : null}
+
           {listQuery.isError ? (
             <Alert variant="danger">{localizeResourceError(listQuery.error, t)}</Alert>
           ) : listQuery.isPending ? (
@@ -481,7 +600,7 @@ export function ResourcePage({
                         </TH>
                       );
                     })}
-                    {!readOnly ? <TH>{t("resource.actions")}</TH> : null}
+                    {showActionsColumn ? <TH>{t("resource.actions")}</TH> : null}
                   </TR>
                 </THead>
                 <TBody>
@@ -502,15 +621,31 @@ export function ResourcePage({
                         {columns.map((field) => (
                           <TD key={field.name}>{formatCell(record[field.name], t)}</TD>
                         ))}
-                        {!readOnly ? (
+                        {showActionsColumn ? (
                           <TD>
                             <div className="flex gap-2">
-                              <Button type="button" variant="subtle" size="sm" onClick={() => openEdit(record)}>
-                                {t("resource.edit")}
-                              </Button>
-                              <Button type="button" variant="danger" size="sm" onClick={() => openConfirm({ kind: "delete", id })}>
-                                {t("resource.delete")}
-                              </Button>
+                              {!readOnly ? (
+                                <>
+                                  <Button type="button" variant="subtle" size="sm" onClick={() => openEdit(record)}>
+                                    {t("resource.edit")}
+                                  </Button>
+                                  <Button type="button" variant="danger" size="sm" onClick={() => openConfirm({ kind: "delete", id })}>
+                                    {t("resource.delete")}
+                                  </Button>
+                                </>
+                              ) : null}
+                              {rowActions.map((action) => (
+                                <Button
+                                  key={action.name}
+                                  type="button"
+                                  variant={actionButtonVariant(action.variant)}
+                                  size="sm"
+                                  disabled={actionMutation.isPending}
+                                  onClick={() => triggerAction(id, action)}
+                                >
+                                  {action.label}
+                                </Button>
+                              ))}
                             </div>
                           </TD>
                         ) : null}
@@ -564,19 +699,25 @@ export function ResourcePage({
           title={
             confirm.kind === "delete"
               ? t("resource.deleteTitle", { label })
-              : t("resource.bulkDeleteTitle", { count: selected.size })
+              : confirm.kind === "bulk"
+                ? t("resource.bulkDeleteTitle", { count: selected.size })
+                : t("resource.actionConfirm", { label: confirm.action.label })
           }
           onClose={() => setConfirm(null)}
           onSubmit={onSubmitConfirm}
-          submitLabel={t("resource.delete")}
-          submittingLabel={t("resource.deleting")}
+          submitLabel={confirm.kind === "action" ? confirm.action.label : t("resource.delete")}
+          submittingLabel={confirm.kind === "action" ? t("resource.actionRunning") : t("resource.deleting")}
           cancelLabel={t("resource.cancel")}
           submitting={form.submitting}
-          submitVariant="danger"
+          submitVariant={confirm.kind === "action" ? actionButtonVariant(confirm.action.variant) : "danger"}
         >
           {dialogError ? <Alert variant="danger">{dialogError}</Alert> : null}
           <p className="text-[13px] text-muted-foreground">
-            {confirm.kind === "delete" ? t("resource.deleteDetail") : t("resource.bulkDeleteDetail")}
+            {confirm.kind === "delete"
+              ? t("resource.deleteDetail")
+              : confirm.kind === "bulk"
+                ? t("resource.bulkDeleteDetail")
+                : confirm.action.confirm || t("resource.actionConfirm", { label: confirm.action.label })}
           </p>
         </FormDialog>
       ) : null}

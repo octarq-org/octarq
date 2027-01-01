@@ -69,6 +69,15 @@ type SchemaOutput struct {
 	Resource Schema `json:"resource"`
 }
 
+type ActionInput struct {
+	ID    string         `json:"id" required:"true"`
+	Input map[string]any `json:"input,omitempty"`
+}
+
+type ActionResult struct {
+	Result any `json:"result"`
+}
+
 type filterClause struct {
 	field string
 	op    string
@@ -401,6 +410,56 @@ func (s *service) bulk(ctx context.Context, in BulkInput) (*BulkOutput, error) {
 		return nil, err
 	}
 	return &BulkOutput{Action: action, Affected: affected}, nil
+}
+
+func (s *service) runAction(ctx context.Context, ca compiledAction, in ActionInput) (*ActionResult, error) {
+	orgID := plugin.OrgIDFromContext(ctx)
+	if orgID == 0 {
+		return nil, ErrNoTenant
+	}
+	id, err := requireID(in.ID)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.readRow(ctx, s.db, id)
+	if err != nil {
+		return nil, err
+	}
+	record := ontology.FromRow(s.c.spec, row)
+	updateRecord := func(values map[string]any) (map[string]any, error) {
+		if values == nil {
+			return nil, invalid("a JSON object is required")
+		}
+		merged := make(map[string]any, len(values)+1)
+		for k, v := range values {
+			merged[k] = v
+		}
+		merged["id"] = id
+		out, err := s.update(ctx, merged)
+		if err != nil {
+			return nil, err
+		}
+		return out.Item, nil
+	}
+	ac := ActionContext{
+		OrgID:        orgID,
+		ActorID:      plugin.UserIDFromContext(ctx),
+		Record:       record,
+		Input:        in.Input,
+		UpdateRecord: updateRecord,
+	}
+	res, err := ca.action.Handler(ctx, ac)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.audit(s.db, ctx, "action."+ca.action.Name, id, map[string]any{
+		"resource": s.c.schema.Slug,
+		"action":   ca.action.Name,
+		"id":       id,
+	}); err != nil {
+		return nil, err
+	}
+	return &ActionResult{Result: res}, nil
 }
 
 func (s *service) readRow(ctx context.Context, gdb *gorm.DB, id string) (map[string]any, error) {
@@ -784,7 +843,44 @@ func (s *service) register(ctx *plugin.Context) error {
 			return &SchemaOutput{Resource: s.schemaOutput()}, nil
 		},
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	for _, ca := range c.actions {
+		act := ca
+		riskLevel := plugin.RiskLevelWrite
+		requireApproval := false
+		if act.action.Variant == "destructive" {
+			riskLevel = plugin.RiskLevelDestructive
+			requireApproval = true
+		}
+		desc := strings.TrimSpace(act.action.Description)
+		if desc == "" {
+			desc = "Run " + act.action.Name + " action on a " + c.schema.Slug + " record."
+		}
+		epName := "resource_" + slug + "_action_" + act.action.Name
+		err = plugin.RegisterEndpoint(ctx, plugin.EndpointSpec[ActionInput, ActionResult]{
+			Name:            epName,
+			MCPToolName:     epName,
+			Summary:         act.action.Label + " " + c.schema.Label,
+			Description:     desc,
+			Method:          http.MethodPost,
+			Path:            "/api/resources/" + slug + "/actions/" + act.action.Name,
+			RequireAuth:     true,
+			RequireRole:     act.roles,
+			RiskLevel:       riskLevel,
+			RequireApproval: requireApproval,
+			ExposeMCP:       act.action.ExposeMCP,
+			Handler: func(ctx context.Context, in ActionInput) (*ActionResult, error) {
+				out, err := s.runAction(ctx, act, in)
+				return out, agentError(err)
+			},
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func agentError(err error) error {

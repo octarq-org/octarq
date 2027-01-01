@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, LANGS, useI18n } from "../i18n";
 import { RESOURCE_DEFAULT_I18N } from "../i18n/resourceDefaults";
 import { TestHarness, mockPluginApi, type MockRoute } from "../testing";
+import { toast } from "../ui/toast";
 import { ResourcePage } from "./ResourcePage";
 import { ResourceApiError, buildListQuery, resourceApi, resourceErrorMessage } from "./api";
 import type { ResourceSchema } from "./types";
@@ -327,6 +328,129 @@ describe("ResourcePage", () => {
       cleanup();
     }
   });
+
+  it("loads relation field options and submits the chosen record id", async () => {
+    const ticketSchema: ResourceSchema = {
+      slug: "tickets",
+      label: "Ticket",
+      pluralLabel: "Tickets",
+      fields: [
+        { name: "subject", type: "string", label: "Subject", required: true, listColumn: true },
+        {
+          name: "customer_id",
+          type: "string",
+          label: "Customer",
+          required: true,
+          listColumn: true,
+          relation: { resource: "customers", labelField: "name" },
+        },
+      ],
+    };
+    const api = mockPluginApi([
+      { path: "/api/resources/tickets/schema", body: { resource: ticketSchema } },
+      { path: /^\/api\/resources\/tickets(\?.*)?$/, body: { items: [{ id: "t1", subject: "Login bug", customer_id: "c-legacy" }], total: 1, page: 1, pageSize: 20 } },
+      { path: /^\/api\/resources\/customers(\?.*)?$/, body: { items: [{ id: "c1", name: "Acme Corp" }, { id: "c2", name: "Beta LLC" }], total: 2, page: 1, pageSize: 200 } },
+      { method: "POST", path: "/api/resources/tickets", body: { item: { id: "t2", subject: "Billing", customer_id: "c2" } } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="tickets" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Login bug")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "New Ticket" }));
+      fireEvent.change(await screen.findByLabelText("Subject"), { target: { value: "Billing" } });
+      await waitFor(() => expect(api.calls.some((call) => call.url.includes("/api/resources/customers?pageSize=200"))).toBe(true));
+      fireEvent.click(screen.getByLabelText("Customer"));
+      const option = await screen.findByRole("option", { name: "Beta LLC" });
+      fireEvent.pointerDown(option);
+      fireEvent.click(option);
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(api.calls.find((call) => call.method === "POST" && call.url === "/api/resources/tickets")?.body).toMatchObject({
+          subject: "Billing",
+          customer_id: "c2",
+        }),
+      );
+    } finally {
+      api.restore();
+    }
+  });
+
+  it("executes custom actions, gates confirm actions, shows errors, and filters readOnly actions", async () => {
+    const successSpy = vi.spyOn(toast, "success").mockImplementation(() => "1");
+    const errorSpy = vi.spyOn(toast, "error").mockImplementation(() => "2");
+    const actionSchema: ResourceSchema = {
+      ...schema,
+      actions: [
+        { name: "close", label: "Close", variant: "outline", roles: ["owner", "admin", "member"] },
+        { name: "purge", label: "Purge", variant: "destructive", confirm: "Permanently purge this record?", roles: ["owner", "admin"] },
+        { name: "sync", label: "Sync", variant: "default" },
+      ],
+    };
+    const api = mockPluginApi([
+      { path: "/api/resources/customers/schema", body: { resource: actionSchema } },
+      { path: /^\/api\/resources\/customers(\?.*)?$/, body: { items: [record], total: 1, page: 1, pageSize: 20 } },
+      { method: "POST", path: "/api/resources/customers/actions/close", body: { result: { status: "resolved" } } },
+      { method: "POST", path: "/api/resources/customers/actions/purge", body: { result: { purged: true } } },
+      { method: "POST", path: "/api/resources/customers/actions/sync", status: 422, body: { message: "Sync blocked" } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Acme")).toBeTruthy();
+      const listCallsBefore = api.calls.filter((call) => call.method === "GET" && call.url.startsWith("/api/resources/customers?")).length;
+      const row = screen.getByText("Acme").closest("tr") as HTMLTableRowElement;
+
+      fireEvent.click(within(row).getByRole("button", { name: "Close" }));
+      await waitFor(() =>
+        expect(api.calls.find((call) => call.url === "/api/resources/customers/actions/close")?.body).toEqual({ id: "c1" }),
+      );
+      await waitFor(() => expect(successSpy).toHaveBeenCalledWith("Close completed"));
+      await waitFor(() =>
+        expect(api.calls.filter((call) => call.method === "GET" && call.url.startsWith("/api/resources/customers?")).length).toBeGreaterThan(listCallsBefore),
+      );
+
+      fireEvent.click(within(row).getByRole("button", { name: "Purge" }));
+      expect(await screen.findByText("Permanently purge this record?")).toBeTruthy();
+      expect(api.calls.some((call) => call.url === "/api/resources/customers/actions/purge")).toBe(false);
+      const forms = Array.from(document.querySelectorAll("form"));
+      fireEvent.click(within(forms[forms.length - 1]).getByRole("button", { name: "Purge" }));
+      await waitFor(() =>
+        expect(api.calls.find((call) => call.url === "/api/resources/customers/actions/purge")?.body).toEqual({ id: "c1" }),
+      );
+
+      fireEvent.click(within(row).getByRole("button", { name: "Sync" }));
+      expect(await screen.findByText("Sync blocked")).toBeTruthy();
+      expect(errorSpy).toHaveBeenCalledWith("Sync blocked");
+    } finally {
+      api.restore();
+    }
+
+    cleanup();
+    const roApi = mockPluginApi([
+      { path: "/api/resources/customers/schema", body: { resource: actionSchema } },
+      { path: /^\/api\/resources\/customers(\?.*)?$/, body: { items: [record], total: 1, page: 1, pageSize: 20 } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" readOnly />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Acme")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Purge" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    } finally {
+      roApi.restore();
+    }
+  });
 });
 
 describe("resourceApi", () => {
@@ -338,11 +462,14 @@ describe("resourceApi", () => {
     const api = mockPluginApi([
       { path: "/api/resources/customers/get?id=c1", body: { item: record } },
       { path: "/api/resources/customers/bulk", method: "POST", body: { action: "delete", affected: 1 } },
+      { path: "/api/resources/customers/actions/close", method: "POST", body: { result: { status: "resolved" } } },
       { path: "/api/resources/customers", method: "PATCH", status: 422, body: { detail: "Bad fields" } },
     ]);
     try {
       expect((await resourceApi.get("customers", "c1")).item.name).toBe("Acme");
       expect(await resourceApi.bulk("customers", { action: "delete", ids: ["c1"] })).toEqual({ action: "delete", affected: 1 });
+      expect(await resourceApi.action("customers", "close", "c1", { reason: "done" })).toEqual({ result: { status: "resolved" } });
+      expect(api.calls.find((call) => call.url === "/api/resources/customers/actions/close")?.body).toEqual({ id: "c1", input: { reason: "done" } });
       await expect(resourceApi.update("customers", "c1", { name: "x" })).rejects.toBeInstanceOf(ResourceApiError);
       await expect(resourceApi.update("customers", "c1", { name: "x" })).rejects.toThrow("Bad fields");
     } finally {

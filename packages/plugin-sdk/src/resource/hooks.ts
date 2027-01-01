@@ -65,4 +65,13 @@ export function useResourceBulk(slug: string) {
   });
 }
 
+export function useResourceAction(slug: string) {
+  const invalidate = useInvalidateResource(slug);
+  return useMutation({
+    mutationFn: ({ name, id, input }: { name: string; id: string; input?: Record<string, unknown> }) =>
+      resourceApi.action(slug, name, id, input),
+    onSuccess: () => invalidate(),
+  });
+}
+
 export type { ResourceRecord };

@@ -34,10 +34,41 @@ Every resource exposes these routes and matching MCP tools:
 | `/api/resources/<slug>/delete?id=` | `DELETE` | Delete one record |
 | `/api/resources/<slug>/bulk` | `POST` | Bulk `delete` or `update` up to 200 IDs |
 | `/api/resources/<slug>/schema` | `GET` | Read the schema the UI renders |
+| `/api/resources/<slug>/actions/<name>` | `POST` | Run a declared custom action on one record by `id` |
 
 `filter` is a JSON object such as `{"status":"active"}` with `eq`, `ne`, `gte`, `lte`, `contains`, and `startsWith` operators. `sort` is a comma list with a `-` prefix for descending order. Every record, query, and audit row is scoped to the workspace in the request; missing workspace scope returns 401, cross-workspace IDs return 404, and denied roles return 403.
 
 Write endpoints require `owner` or `admin` by default. Destructive endpoints are marked `RequireApproval` so the agent approval flow covers them. Create, update, delete, and bulk actions write `resource.<slug>.<verb>` rows to the audit log.
+
+## Relation fields and custom actions
+
+Declare `Relation` on `string` or `uuid` fields to point at another resource (or the same resource) in the same `NewPlugin` call. `LabelField` must name a non-read-only `string` or `text` field on the target resource. The schema endpoint includes the relation metadata and `ResourcePage` renders a dropdown populated from the target resource's list endpoint.
+
+Declare `Actions` on a `Schema` to register tenant-scoped record actions at `POST /api/resources/<slug>/actions/<name>` (`resource_<slug>_action_<name>`):
+
+```go
+{Name: "customer_id", Type: "string", Relation: &resource.Relation{Resource: "customers", LabelField: "name"}}
+```
+
+```go
+Actions: []resource.Action{
+    {
+        Name:      "close",
+        Label:     "Close",
+        Variant:   "outline",
+        Confirm:   "Mark this ticket as resolved?",
+        ExposeMCP: true,
+        Handler: func(ctx context.Context, ac resource.ActionContext) (any, error) {
+            if _, err := ac.UpdateRecord(map[string]any{"status": "resolved"}); err != nil {
+                return nil, err
+            }
+            return map[string]any{"status": "resolved"}, nil
+        },
+    },
+}
+```
+
+Actions default to the resource's `WriteRoles` (`owner`, `admin`) unless `Roles` is set explicitly. Setting `Variant: "destructive"` marks the endpoint as `plugin.RiskLevelDestructive` with `RequireApproval: true`; other variants use `plugin.RiskLevelWrite`. `ac.UpdateRecord` runs through the standard tenant-scoped update validation and audit path, and every successful action writes a `resource.<slug>.action.<name>` audit row. The public schema JSON omits handlers.
 
 ## Render it in React
 
@@ -49,4 +80,4 @@ export function CustomersPage() {
 }
 ```
 
-`ResourcePage` reads the schema, renders a paginated table with search, filters, sorting, row selection, create and edit dialogs, delete confirmation, bulk delete, read-only mode, and loading, empty, and error states. The plugin under `web/` wraps it in a `UIPlugin` route or a standalone SPA mounts it under the host providers.
+`ResourcePage` reads the schema, renders a paginated table with search, filters, sorting, row selection, relation dropdowns, custom action buttons with optional confirmation dialogs, create and edit dialogs, delete confirmation, bulk delete, read-only mode, and loading, empty, and error states. The plugin under `web/` wraps it in a `UIPlugin` route or a standalone SPA mounts it under the host providers.

@@ -94,6 +94,13 @@ export const resourceApi = {
       body: JSON.stringify(payload),
     });
   },
+  action(slug: string, name: string, id: string, input?: Record<string, unknown>): Promise<{ result: unknown }> {
+    return request(`${base(slug)}/actions/${encodeURIComponent(name)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input === undefined ? { id } : { id, input }),
+    });
+  },
 };
 
 export function resourceErrorMessage(error: unknown): string {

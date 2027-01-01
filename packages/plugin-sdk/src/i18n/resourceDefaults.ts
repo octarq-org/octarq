@@ -30,6 +30,12 @@ export interface ResourceMessages {
   deleteDetail: string;
   bulkDeleteDetail: string;
   requestFailed: string;
+  relationLoading: string;
+  relationError: string;
+  relationEmpty: string;
+  actionConfirm: string;
+  actionRunning: string;
+  actionDone: string;
   validation: {
     required: string;
     integer: string;
@@ -72,6 +78,12 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       deleteDetail: "This record is removed permanently.",
       bulkDeleteDetail: "The selected records are removed permanently.",
       requestFailed: "The request failed. Try again.",
+      relationLoading: "Loading options…",
+      relationError: "Failed to load options",
+      relationEmpty: "No options available",
+      actionConfirm: "Run {{label}}?",
+      actionRunning: "Running…",
+      actionDone: "{{label}} completed",
       validation: {
         required: "{{field}} is required.",
         integer: "{{field}} must be a whole number.",
@@ -113,6 +125,12 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       deleteDetail: "此记录将被永久删除。",
       bulkDeleteDetail: "所选记录将被永久删除。",
       requestFailed: "请求失败，请重试。",
+      relationLoading: "正在加载选项…",
+      relationError: "加载选项失败",
+      relationEmpty: "暂无可选项",
+      actionConfirm: "确认执行{{label}}？",
+      actionRunning: "正在执行…",
+      actionDone: "{{label}}已完成",
       validation: {
         required: "{{field}}为必填项。",
         integer: "{{field}}必须是整数。",
@@ -154,6 +172,12 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       deleteDetail: "Este registro se eliminará de forma permanente.",
       bulkDeleteDetail: "Los registros seleccionados se eliminarán de forma permanente.",
       requestFailed: "La solicitud falló. Inténtalo de nuevo.",
+      relationLoading: "Cargando opciones…",
+      relationError: "No se pudieron cargar las opciones",
+      relationEmpty: "No hay opciones disponibles",
+      actionConfirm: "¿Ejecutar {{label}}?",
+      actionRunning: "Ejecutando…",
+      actionDone: "{{label}} completado",
       validation: {
         required: "{{field}} es obligatorio.",
         integer: "{{field}} debe ser un número entero.",
@@ -195,6 +219,12 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       deleteDetail: "Este registro será removido permanentemente.",
       bulkDeleteDetail: "Os registros selecionados serão removidos permanentemente.",
       requestFailed: "A solicitação falhou. Tente novamente.",
+      relationLoading: "Carregando opções…",
+      relationError: "Falha ao carregar opções",
+      relationEmpty: "Nenhuma opção disponível",
+      actionConfirm: "Executar {{label}}?",
+      actionRunning: "Executando…",
+      actionDone: "{{label}} concluído",
       validation: {
         required: "{{field}} é obrigatório.",
         integer: "{{field}} deve ser um número inteiro.",
@@ -236,6 +266,12 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       deleteDetail: "このレコードは完全に削除されます。",
       bulkDeleteDetail: "選択したレコードは完全に削除されます。",
       requestFailed: "リクエストに失敗しました。もう一度お試しください。",
+      relationLoading: "選択肢を読み込み中…",
+      relationError: "選択肢の読み込みに失敗しました",
+      relationEmpty: "選択肢がありません",
+      actionConfirm: "{{label}}を実行しますか？",
+      actionRunning: "実行中…",
+      actionDone: "{{label}}が完了しました",
       validation: {
         required: "{{field}}は必須です。",
         integer: "{{field}}は整数で入力してください。",

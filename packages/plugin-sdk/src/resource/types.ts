@@ -18,6 +18,21 @@ export type ResourceFieldWidget =
   | "json"
   | string;
 
+export interface ResourceRelation {
+  resource: string;
+  labelField: string;
+}
+
+export interface ResourceAction {
+  name: string;
+  label: string;
+  description?: string;
+  variant?: "default" | "destructive" | "outline";
+  confirm?: string;
+  roles?: string[];
+  exposeMCP?: boolean;
+}
+
 export interface ResourceField {
   name: string;
   type: ResourceFieldType;
@@ -32,6 +47,7 @@ export interface ResourceField {
   readOnly?: boolean;
   default?: string;
   options?: string[];
+  relation?: ResourceRelation;
 }
 
 export interface ResourceSchema {
@@ -44,6 +60,7 @@ export interface ResourceSchema {
   searchFields?: string[];
   readRoles?: string[];
   writeRoles?: string[];
+  actions?: ResourceAction[];
 }
 
 export type ResourceRecord = {

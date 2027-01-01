@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -9,20 +10,47 @@ import (
 	"github.com/octarq-org/octarq/server/ontology"
 )
 
+type Relation struct {
+	Resource   string `json:"resource"`
+	LabelField string `json:"labelField"`
+}
+
+type ActionContext struct {
+	OrgID        uint
+	ActorID      uint
+	Record       map[string]any
+	Input        map[string]any
+	UpdateRecord func(values map[string]any) (map[string]any, error)
+}
+
+type ActionHandler func(context.Context, ActionContext) (any, error)
+
+type Action struct {
+	Name        string        `json:"name"`
+	Label       string        `json:"label"`
+	Description string        `json:"description,omitempty"`
+	Variant     string        `json:"variant,omitempty"`
+	Confirm     string        `json:"confirm,omitempty"`
+	Roles       []string      `json:"roles,omitempty"`
+	ExposeMCP   bool          `json:"exposeMCP,omitempty"`
+	Handler     ActionHandler `json:"-"`
+}
+
 type Field struct {
-	Name       string   `json:"name"`
-	Type       string   `json:"type"`
-	Label      string   `json:"label,omitempty"`
-	Widget     string   `json:"widget,omitempty"`
-	Required   bool     `json:"required,omitempty"`
-	Unique     bool     `json:"unique,omitempty"`
-	Indexed    bool     `json:"indexed,omitempty"`
-	ListColumn bool     `json:"listColumn,omitempty"`
-	Filterable bool     `json:"filterable,omitempty"`
-	Sortable   bool     `json:"sortable,omitempty"`
-	ReadOnly   bool     `json:"readOnly,omitempty"`
-	Default    *string  `json:"default,omitempty"`
-	Options    []string `json:"options,omitempty"`
+	Name       string    `json:"name"`
+	Type       string    `json:"type"`
+	Label      string    `json:"label,omitempty"`
+	Widget     string    `json:"widget,omitempty"`
+	Required   bool      `json:"required,omitempty"`
+	Unique     bool      `json:"unique,omitempty"`
+	Indexed    bool      `json:"indexed,omitempty"`
+	ListColumn bool      `json:"listColumn,omitempty"`
+	Filterable bool      `json:"filterable,omitempty"`
+	Sortable   bool      `json:"sortable,omitempty"`
+	ReadOnly   bool      `json:"readOnly,omitempty"`
+	Default    *string   `json:"default,omitempty"`
+	Options    []string  `json:"options,omitempty"`
+	Relation   *Relation `json:"relation,omitempty"`
 }
 
 type Schema struct {
@@ -35,6 +63,12 @@ type Schema struct {
 	SearchFields []string `json:"searchFields,omitempty"`
 	ReadRoles    []string `json:"readRoles,omitempty"`
 	WriteRoles   []string `json:"writeRoles,omitempty"`
+	Actions      []Action `json:"actions,omitempty"`
+}
+
+type compiledAction struct {
+	action Action
+	roles  []string
 }
 
 type compiled struct {
@@ -47,6 +81,7 @@ type compiled struct {
 	searchable []string
 	readRoles  []string
 	writeRoles []string
+	actions    []compiledAction
 }
 
 var (
@@ -71,20 +106,54 @@ func compileAll(schemas []Schema) ([]*compiled, error) {
 	if len(schemas) == 0 {
 		return nil, ErrNoSchemas
 	}
-	seen := map[string]bool{}
+	bySlug := make(map[string]*compiled, len(schemas))
 	out := make([]*compiled, 0, len(schemas))
 	for _, schema := range schemas {
 		c, err := compile(schema)
 		if err != nil {
 			return nil, err
 		}
-		if seen[c.schema.Slug] {
+		if _, dup := bySlug[c.schema.Slug]; dup {
 			return nil, fmt.Errorf("resource: duplicate resource slug %q", c.schema.Slug)
 		}
-		seen[c.schema.Slug] = true
+		bySlug[c.schema.Slug] = c
 		out = append(out, c)
 	}
+	if err := validateRelations(out, bySlug); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+func validateRelations(compiledList []*compiled, bySlug map[string]*compiled) error {
+	for _, c := range compiledList {
+		for _, f := range c.schema.Fields {
+			if f.Relation == nil {
+				continue
+			}
+			if f.Type != string(ontology.TypeString) && f.Type != string(ontology.TypeUUID) {
+				return fmt.Errorf("%w: resource %q field %q relation requires a string or uuid type", ErrInvalidPayload, c.schema.Slug, f.Name)
+			}
+			target, ok := bySlug[f.Relation.Resource]
+			if !ok {
+				return fmt.Errorf("%w: resource %q field %q relation references unknown resource %q", ErrInvalidPayload, c.schema.Slug, f.Name, f.Relation.Resource)
+			}
+			if strings.TrimSpace(f.Relation.LabelField) == "" {
+				return fmt.Errorf("%w: resource %q field %q relation requires a non-empty labelField", ErrInvalidPayload, c.schema.Slug, f.Name)
+			}
+			tf, ok := target.fields[f.Relation.LabelField]
+			if !ok {
+				return fmt.Errorf("%w: resource %q field %q relation labelField %q not found on %q", ErrInvalidPayload, c.schema.Slug, f.Name, f.Relation.LabelField, target.schema.Slug)
+			}
+			if tf.Type != string(ontology.TypeString) && tf.Type != string(ontology.TypeText) {
+				return fmt.Errorf("%w: resource %q field %q relation labelField %q must be a string or text field", ErrInvalidPayload, c.schema.Slug, f.Name, f.Relation.LabelField)
+			}
+			if tf.ReadOnly {
+				return fmt.Errorf("%w: resource %q field %q relation labelField %q cannot be read-only", ErrInvalidPayload, c.schema.Slug, f.Name, f.Relation.LabelField)
+			}
+		}
+	}
+	return nil
 }
 
 func compile(schema Schema) (*compiled, error) {
@@ -215,6 +284,38 @@ func compile(schema Schema) (*compiled, error) {
 			c.searchable = append(c.searchable, name)
 		}
 	}
+	if len(schema.Actions) > 0 {
+		seenActions := make(map[string]bool, len(schema.Actions))
+		c.actions = make([]compiledAction, 0, len(schema.Actions))
+		for _, a := range schema.Actions {
+			if !ownerPattern.MatchString(a.Name) {
+				return nil, fmt.Errorf("%w: resource %q has invalid action name %q", ErrInvalidPayload, schema.Slug, a.Name)
+			}
+			if seenActions[a.Name] {
+				return nil, fmt.Errorf("%w: resource %q has duplicate action %q", ErrInvalidPayload, schema.Slug, a.Name)
+			}
+			seenActions[a.Name] = true
+			if strings.TrimSpace(a.Label) == "" {
+				return nil, fmt.Errorf("%w: resource %q action %q needs a label", ErrInvalidPayload, schema.Slug, a.Name)
+			}
+			if a.Handler == nil {
+				return nil, fmt.Errorf("%w: resource %q action %q needs a handler", ErrInvalidPayload, schema.Slug, a.Name)
+			}
+			if a.Variant != "" && a.Variant != "default" && a.Variant != "destructive" && a.Variant != "outline" {
+				return nil, fmt.Errorf("%w: resource %q action %q has unknown variant %q", ErrInvalidPayload, schema.Slug, a.Name, a.Variant)
+			}
+			roles := append([]string(nil), a.Roles...)
+			if len(roles) == 0 {
+				roles = append([]string(nil), c.writeRoles...)
+			}
+			for _, r := range roles {
+				if r != "owner" && r != "admin" && r != "member" {
+					return nil, fmt.Errorf("%w: resource %q action %q has unknown role %q", ErrInvalidPayload, schema.Slug, a.Name, r)
+				}
+			}
+			c.actions = append(c.actions, compiledAction{action: a, roles: roles})
+		}
+	}
 	return c, nil
 }
 
@@ -261,7 +362,21 @@ func (c *compiled) publicSchema() Schema {
 		f.ListColumn = f.ListColumn || i < 4
 		f.Filterable = c.filterable[f.Name]
 		f.Sortable = c.sortable[f.Name]
+		if f.Relation != nil {
+			rel := *f.Relation
+			f.Relation = &rel
+		}
 		out.Fields[i] = f
+	}
+	if len(c.schema.Actions) > 0 {
+		out.Actions = make([]Action, len(c.schema.Actions))
+		for i, a := range c.schema.Actions {
+			a.Handler = nil
+			if len(a.Roles) > 0 {
+				a.Roles = append([]string(nil), a.Roles...)
+			}
+			out.Actions[i] = a
+		}
 	}
 	return out
 }

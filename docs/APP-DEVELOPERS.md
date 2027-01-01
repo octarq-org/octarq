@@ -56,15 +56,37 @@ Each plugin endpoint registered through `plugin.RegisterEndpoint` gets an `opera
 
 ## Declarative resources
 
-`server/resource` turns one `resource.Schema` into a tenant-scoped table plus list, get, create, update, delete, bulk, and schema endpoints. Register the plugin from the composition root:
+`server/resource` turns one `resource.Schema` into a tenant-scoped table plus list, get, create, update, delete, bulk, schema, and custom action endpoints. Register the plugin from the composition root:
 
 ```go
 plugins := []plugin.Plugin{
-    resource.NewPlugin("crm", resource.Schema{ /* ... */ }),
+    resource.NewPlugin("crm", resource.Schema{
+        Slug:  "tickets",
+        Label: "Ticket",
+        Fields: []resource.Field{
+            {Name: "subject", Type: "string", Required: true},
+            {Name: "status", Type: "string", Options: []string{"open", "resolved"}},
+            {Name: "customer_id", Type: "string", Relation: &resource.Relation{Resource: "customers", LabelField: "name"}},
+        },
+        Actions: []resource.Action{
+            {
+                Name:      "close",
+                Label:     "Close",
+                Variant:   "outline",
+                ExposeMCP: true,
+                Handler: func(ctx context.Context, ac resource.ActionContext) (any, error) {
+                    if _, err := ac.UpdateRecord(map[string]any{"status": "resolved"}); err != nil {
+                        return nil, err
+                    }
+                    return map[string]any{"status": "resolved"}, nil
+                },
+            },
+        },
+    }),
 }
 ```
 
-Resources include filters, sorting, search, role checks, audit logs, and MCP tools. On the frontend, render a resource with:
+Resources include filters, sorting, search, relation dropdowns, custom actions (`POST /api/resources/<slug>/actions/<name>`), role checks (actions default to `WriteRoles` and destructive variants require approval), audit logs (`resource.<slug>.<verb>` and `resource.<slug>.action.<name>`), and MCP tools. On the frontend, render a resource with:
 
 ```tsx
 import { ResourcePage } from "@octarq/plugin-sdk";

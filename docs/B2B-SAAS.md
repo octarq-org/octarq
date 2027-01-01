@@ -17,7 +17,7 @@ plugin.EndpointSpec[CreateInvoiceInput, InvoiceOutput]{
 
 `plugin.OrgIDFromContext(ctx)`, `plugin.UserIDFromContext(ctx)`, and `plugin.RoleFromContext(ctx)` carry the verified actor. Scope queries through `plugin.NewTenantDB(db, orgID)` or `tdb.TableScoped(table, "org_id")`. Reject missing tenant context with `401`; never fall back to a bootstrap workspace.
 
-For standard entities, `server/resource` generates the HTTP and MCP endpoints, audit rows, pagination, filters, sorting, search, and bulk operations. Set `ReadRoles` and `WriteRoles` per schema and render the same schema with `<ResourcePage resource="invoices" />`.
+For standard entities, `server/resource` generates the HTTP and MCP endpoints, audit rows, pagination, filters, sorting, search, bulk operations, relation metadata (`Field.Relation`), and declarative per-record actions (`Schema.Actions` at `POST /api/resources/<slug>/actions/<name>`). Set `ReadRoles` and `WriteRoles` per schema (actions inherit `WriteRoles` unless `Action.Roles` is set) and render the same schema with `<ResourcePage resource="invoices" />`.
 
 ## Plans, quotas, and usage
 
@@ -64,7 +64,7 @@ Register `contracts.SpendLedger` under `contracts.ServiceSpendLedger` and `contr
 
 ## Approvals and audit
 
-Destructive actions must declare `RiskLevel: plugin.RiskLevelDestructive` and `RequireApproval: true`; registration rejects destructive endpoints without approval. The AI agent harness routes approval-gated tools through a registered `plugin.ServiceApprovalProposer` and records the approval actor and target before execution. Direct HTTP and MCP callers are enforced by each endpoint handler's own authorization checks. `ctx.Audit(r, action, targetType, targetID, meta)` writes the audit row for sensitive writes. Resource endpoints already audit `resource.<slug>.<verb>` with field and record details.
+Destructive actions must declare `RiskLevel: plugin.RiskLevelDestructive` and `RequireApproval: true`; registration rejects destructive endpoints without approval. In `server/resource`, custom actions with `Variant: "destructive"` automatically register with `RiskLevelDestructive` and `RequireApproval: true`, while other variants use `RiskLevelWrite`. The AI agent harness routes approval-gated tools through a registered `plugin.ServiceApprovalProposer` and records the approval actor and target before execution. Direct HTTP and MCP callers are enforced by each endpoint handler's own authorization checks. `ctx.Audit(r, action, targetType, targetID, meta)` writes the audit row for sensitive writes. Resource endpoints already audit `resource.<slug>.<verb>` and `resource.<slug>.action.<name>` with actor, workspace, and record details.
 
 ## Schema upgrades and demo data
 
