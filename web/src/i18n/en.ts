@@ -150,6 +150,7 @@ export const en = {
     overview: "Overview",
     inbox: "Inbox",
     general: "General",
+    approvals: "Approvals",
     gateway: "Model Gateway",
     plugins: "Features",
     members: "Members",

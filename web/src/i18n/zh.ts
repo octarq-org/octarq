@@ -152,6 +152,7 @@ export const zh: Resources = {
     overview: "概览",
     inbox: "站内信",
     general: "通用",
+    approvals: "审批",
     gateway: "模型网关",
     plugins: "功能",
     members: "成员",

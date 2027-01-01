@@ -8,7 +8,10 @@ import {
 } from "../pages/notifications/schemas";
 import type {
   Action,
+  ApprovalRequestSummary,
+  ApproveApprovalResult,
   AuditLog,
+  DenyApprovalResult,
   HelpCategory,
   HelpDocContent,
   HelpDocMeta,
@@ -217,6 +220,15 @@ export const api = {
   },
 
   webhooks: () => req<Webhook[]>("GET", "/api/webhooks"),
+  approvals: (status?: string) =>
+    req<{ requests: ApprovalRequestSummary[] }>(
+      "GET",
+      status ? `/api/approvals?status=${encodeURIComponent(status)}` : "/api/approvals",
+    ),
+  approveApproval: (id: number) =>
+    req<ApproveApprovalResult>("POST", `/api/approvals/${id}/approve`),
+  denyApproval: (id: number) =>
+    req<DenyApprovalResult>("POST", `/api/approvals/${id}/deny`),
   webhookEvents: () => req<WebhookEventGroup[]>("GET", "/api/webhooks/events"),
   createWebhook: (d: Partial<Webhook>) => req<Webhook>("POST", "/api/webhooks", d),
   updateWebhook: (id: number, d: Partial<Webhook>) => req<Webhook>("PUT", `/api/webhooks/${id}`, d),

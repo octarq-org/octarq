@@ -150,6 +150,7 @@ export const es = {
     overview: "Visión general",
     inbox: "Bandeja de entrada",
     general: "General",
+    approvals: "Aprobaciones",
     gateway: "Puerta de modelos",
     plugins: "Características",
     members: "Miembros",

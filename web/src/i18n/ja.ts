@@ -150,6 +150,7 @@ export const ja = {
     overview: "概要",
     inbox: "受信トレイ",
     general: "一般",
+    approvals: "承認",
     gateway: "モデルゲートウェイ",
     plugins: "機能",
     members: "メンバー",

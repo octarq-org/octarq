@@ -150,6 +150,7 @@ export const pt = {
     overview: "Visão geral",
     inbox: "Caixa de entrada",
     general: "Geral",
+    approvals: "Aprovações",
     gateway: "Gateway de modelos",
     plugins: "Recursos",
     members: "Membros",

@@ -7,6 +7,7 @@ import { renderWithProviders } from "../test/render";
 vi.mock("./settings/members", () => ({ OrgMembersManager: () => <div data-testid="members-panel" /> }));
 vi.mock("./settings/plugins", () => ({ PluginsSettings: () => <div /> }));
 vi.mock("./settings/general", () => ({ GeneralSettings: () => <div data-testid="general-panel" /> }));
+vi.mock("./settings/approvals", () => ({ ApprovalSettings: () => <div data-testid="approvals-panel" /> }));
 vi.mock("./settings/vault/IntegrationsVaultPage", () => ({ IntegrationsVaultPage: () => <div data-testid="integrations-vault-panel" /> }));
 vi.mock("./settings/webhooks", () => ({ WebhooksSettings: () => <div /> }));
 vi.mock("./settings/notifications", () => ({ NotificationChannels: () => <div /> }));
@@ -38,6 +39,11 @@ describe("core settings paths that plugin packages link to", () => {
   it("/settings/personal/notifications resolves to the personal notifications preferences panel", async () => {
     renderAt("/settings/personal/notifications");
     await waitFor(() => expect(screen.getByTestId("preferences-panel")).toBeTruthy());
+  });
+
+  it("/settings/approvals resolves to the approval queue", async () => {
+    renderAt("/settings/approvals");
+    await waitFor(() => expect(screen.getByTestId("approvals-panel")).toBeTruthy());
   });
 
   it("/settings/integrations resolves to the built-in IntegrationsVaultPage", async () => {

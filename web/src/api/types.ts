@@ -494,3 +494,29 @@ export interface VaultUpdateItemInput {
   payload?: Record<string, unknown>;
   changeNote?: string;
 }
+
+export interface ApprovalRequestSummary {
+  id: number;
+  endpoint: string;
+  method: string;
+  path: string;
+  status: string;
+  requestedBy: number;
+  inputHash: string;
+  input?: unknown;
+  requestedAt: string;
+  expiresAt: string;
+  decidedBy?: number;
+  decidedAt?: string;
+}
+
+export interface ApproveApprovalResult {
+  id: number;
+  token: string;
+  expiresAt: string;
+}
+
+export interface DenyApprovalResult {
+  id: number;
+  status: string;
+}
