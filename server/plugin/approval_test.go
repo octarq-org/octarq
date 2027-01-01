@@ -17,10 +17,11 @@ import (
 )
 
 func TestCheckApproval_Contract(t *testing.T) {
+	var nilCtx context.Context
 	if err := plugin.CheckApproval(context.Background(), "ep", "DELETE", "/api/x", map[string]any{"id": "1"}); !errors.Is(err, plugin.ErrApprovalUnavailable) {
 		t.Fatalf("missing gate = %v, want ErrApprovalUnavailable", err)
 	}
-	if err := plugin.CheckApproval(nil, "ep", "DELETE", "/api/x", nil); !errors.Is(err, plugin.ErrApprovalUnavailable) {
+	if err := plugin.CheckApproval(nilCtx, "ep", "DELETE", "/api/x", nil); !errors.Is(err, plugin.ErrApprovalUnavailable) {
 		t.Fatalf("nil ctx = %v, want ErrApprovalUnavailable", err)
 	}
 	var nilGate plugin.ApprovalGateFunc
@@ -41,7 +42,7 @@ func TestCheckApproval_Contract(t *testing.T) {
 	if got := plugin.ApprovalTokenFromContext(ctx); got != "tok-abc" {
 		t.Fatalf("ApprovalTokenFromContext = %q, want tok-abc", got)
 	}
-	if got := plugin.ApprovalTokenFromContext(nil); got != "" {
+	if got := plugin.ApprovalTokenFromContext(nilCtx); got != "" {
 		t.Fatalf("ApprovalTokenFromContext(nil) = %q, want empty", got)
 	}
 
