@@ -41,6 +41,19 @@ a.WithHTTPTierGate(func(ctx context.Context, requiredTier string) bool {
 
 In `octarq-pro`, `configureApp` wires `a.WithHTTPTierGate(platform.NewEntitlementGate(lic, orgEnt).Allows)` so both the instance license tier and per-workspace cloud entitlements satisfy the Core HTTP tier gate. Feature checks inside handlers use `ctx.FeatureActive(orgID, key)`.
 
+Standalone applications start through `boot.Run` and pass the gates in `boot.Options`:
+
+```go
+boot.Run(ctx, os.Args[1:], os.Stdout, os.Stderr, boot.Options{
+    Name:         "my-saas",
+    Plugins:      plugins,
+    HTTPTierGate: plans.OrgCoversTier,
+    MCPTierGate:  plans.InstanceCoversTier,
+})
+```
+
+`boot.Run` installs `HTTPTierGate` on the HTTP app and passes `MCPTierGate` to the MCP server for both the default and `server` commands, as well as `mcp`. Leaving `HTTPTierGate` nil keeps tiered HTTP routes fail-closed with `402`. `MCPTierGate` filters which tiered MCP tools are registered for the instance.
+
 ## Spend and metered billing
 
 Register `contracts.SpendLedger` under `contracts.ServiceSpendLedger` and `contracts.ModelPricing` under `contracts.ServiceModelPricing` from `github.com/octarq-org/octarq-plugins/contracts`. Plugins resolve the contracts lazily with `plugin.LookupServiceAs`; a binary without a ledger fails closed with `contracts.ErrSpendUnavailable`.

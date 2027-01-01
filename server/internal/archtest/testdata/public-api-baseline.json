@@ -10,7 +10,7 @@
     "func RunOpenAPI": "func(stdout io.Writer, plugins []plugin.Plugin) int",
     "func SplitListen": "func(listen string) (host, port string)",
     "func StartIPCDaemon": "func(ctx context.Context, version string, collector func() *monitor.Collector)",
-    "type Options": "struct { Name string; Plugins []plugin.Plugin; Version func(io.Writer) }"
+    "type Options": "struct { Name string; Plugins []plugin.Plugin; Version func(io.Writer); HTTPTierGate plugin.HTTPTierGate; MCPTierGate plugin.TierGate }"
   },
   "plugin": {
     "const CategoryAI": "\"ai\"",

@@ -23,10 +23,15 @@ import (
 )
 
 type Options struct {
-	Name    string
-	Plugins []plugin.Plugin
-	Version func(io.Writer)
+	Name         string
+	Plugins      []plugin.Plugin
+	Version      func(io.Writer)
+	HTTPTierGate plugin.HTTPTierGate
+	MCPTierGate  plugin.TierGate
 }
+
+var bootServerWithGates = bootServer
+var runMCPWithGates = runMCP
 
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer, opts Options) int {
 	name := opts.Name
@@ -60,7 +65,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, opts Opti
 				fmt.Fprintln(stderr, err)
 				return 1
 			}
-			return RunMCP(ctx, ComposePlugins(opts.Plugins))
+			return runMCPWithGates(ctx, ComposePlugins(opts.Plugins), opts.MCPTierGate)
 		case "db":
 			return dbmigrate.Run(args[1:], ComposePlugins(opts.Plugins), stdout, stderr)
 		case "server":
@@ -85,7 +90,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, opts Opti
 				fmt.Fprintln(stderr, err)
 				return 1
 			}
-			return BootServer(ctx, ComposePlugins(opts.Plugins))
+			return bootServerWithGates(ctx, ComposePlugins(opts.Plugins), opts.HTTPTierGate, opts.MCPTierGate)
 		default:
 			fmt.Fprintf(stderr, "%s: unknown command %q (try: server, mcp, db, openapi, version, help)\n", name, args[0])
 			return 2
@@ -96,7 +101,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, opts Opti
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	return BootServer(ctx, ComposePlugins(opts.Plugins))
+	return bootServerWithGates(ctx, ComposePlugins(opts.Plugins), opts.HTTPTierGate, opts.MCPTierGate)
 }
 
 func printUsage(w io.Writer, name string) {
@@ -164,6 +169,10 @@ func SplitListen(listen string) (host, port string) {
 }
 
 func RunMCP(ctx context.Context, plugins []plugin.Plugin) int {
+	return runMCP(ctx, plugins, nil)
+}
+
+func runMCP(ctx context.Context, plugins []plugin.Plugin, gate plugin.TierGate) int {
 	if _, err := config.Load(); err != nil {
 		slog.Error("mcp failed", "err", err)
 		return 1
@@ -172,7 +181,7 @@ func RunMCP(ctx context.Context, plugins []plugin.Plugin) int {
 		slog.Error("mcp failed", "err", err)
 		return 1
 	}
-	if err := mcp.RunWithPlugins(ctx, plugins, nil); err != nil {
+	if err := mcp.RunWithPlugins(ctx, plugins, gate); err != nil {
 		slog.Error("mcp failed", "err", err)
 		return 1
 	}
@@ -188,14 +197,30 @@ func RunOpenAPI(stdout io.Writer, plugins []plugin.Plugin) int {
 }
 
 func BootServer(ctx context.Context, plugins []plugin.Plugin) int {
+	return bootServer(ctx, plugins, nil, nil)
+}
+
+type bootApplier interface {
+	WithHTTPTierGate(plugin.HTTPTierGate) *app.App
+	WithMCPTierGate(plugin.TierGate) *app.App
+	Use(plugin.Plugin)
+}
+
+func applyBootOptions(a bootApplier, plugins []plugin.Plugin, httpGate plugin.HTTPTierGate, mcpGate plugin.TierGate) {
+	a.WithHTTPTierGate(httpGate)
+	a.WithMCPTierGate(mcpGate)
+	for _, p := range plugins {
+		a.Use(p)
+	}
+}
+
+func bootServer(ctx context.Context, plugins []plugin.Plugin, httpGate plugin.HTTPTierGate, mcpGate plugin.TierGate) int {
 	a, err := app.New()
 	if err != nil {
 		slog.Error("init failed", "err", err)
 		return 1
 	}
-	for _, p := range plugins {
-		a.Use(p)
-	}
+	applyBootOptions(a, plugins, httpGate, mcpGate)
 	StartIPCDaemon(ctx, config.Get().Version, a.HealthCollector)
 	if err := a.Run(ctx); err != nil {
 		slog.Error("run failed", "err", err)
