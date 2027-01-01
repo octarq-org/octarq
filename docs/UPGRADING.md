@@ -65,6 +65,6 @@ scripts/verify-upgrade.sh
 ## Compatibility policy
 
 - Go public packages `server/plugin`, `server/boot`, `server/resource`, and `server/testkit` follow SemVer from v1.0.0.
-- `@octarq/plugin-sdk` is at 0.30.0 on the pre-1.0 line; its public exports are guarded by the committed API baseline and it adopts the same SemVer removal policy when it reaches 1.0.0. Published deprecation notices precede removals by at least one minor release.
+- `@octarq/plugin-sdk` is at 0.31.0 on the pre-1.0 line; its public exports are guarded by the committed API baseline and it adopts the same SemVer removal policy when it reaches 1.0.0. Published deprecation notices precede removals by at least one minor release.
 - Database changes use additive migrations. A destructive migration must be marked `Irreversible` and needs an explicit `--allow-irreversible` run.
 - `server/internal` is not a public API.

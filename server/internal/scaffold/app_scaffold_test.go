@@ -153,7 +153,7 @@ func TestGenerateAppProducesValidSkeleton(t *testing.T) {
 	pkgBytes, _ := os.ReadFile(filepath.Join(dir, "web/package.json"))
 	pkgStr := string(pkgBytes)
 	for _, dep := range []string{
-		`"@octarq/plugin-sdk": "^0.30.0"`,
+		`"@octarq/plugin-sdk": "^0.31.0"`,
 		`"@tanstack/react-query": "^5.102.8"`,
 		`"zod": "^4.5.4"`,
 		`"vite": "^5.4.21"`,
