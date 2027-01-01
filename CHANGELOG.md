@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.1] - 2027-01-01
+
+### 🐛 Bug Fixes
+
+- **scaffold**: Use the current SDK release in generated apps
+
+
 ## [1.0.0] - 2027-01-01
 
 ### 🚀 Features
