@@ -1,6 +1,6 @@
 # API stability and deprecation policy
 
-From v1.0.0, Octarq follows SemVer for three public contracts.
+From v1.0.0, Octarq follows SemVer for its Go Host SPI and database upgrade protocol. `@octarq/plugin-sdk` is currently at 0.30.0 on the pre-1.0 line; its public exports are frozen by the committed API baseline described below, and it adopts the same SemVer rules when it reaches 1.0.0.
 
 ## Go Host SPI
 

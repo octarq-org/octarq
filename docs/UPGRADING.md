@@ -36,6 +36,8 @@ octarq doctor --live
 
 The migration transaction records each applied plugin migration in `plugin_migrations` and the schema version after all core and plugin migrations succeed. If any migration or seeder fails, the transaction rolls back to the pre-migration state.
 
+After a schema upgrade, do not start the previous release on the upgraded database. The schema upgrade prints `schema upgrade applied. Do not start the previous release on this database. Restore the backup to roll back.` An older release such as 0.8.x does not refuse the newer schema and rewrites the database. Restore the pre-migration backup before starting the previous release.
+
 ## Roll back
 
 1. Stop the new binary.
@@ -54,7 +56,7 @@ Irreversible migrations cannot be rolled back by restoring only the database if 
 
 The repository script `scripts/verify-upgrade.sh` rehearses the full path: it checks out the previous Core and Pro releases, upgrades to the current tree, verifies the pre-migration backup exists, confirms the schema version, restores the old release, and re-runs the baseline.
 
-Run it from the repository root after changing migration or upgrade code:
+Run it from the repository root after changing migration or upgrade code. The script requires the sibling repositories `../octarq-pro` and `../octarq-plugins` and network access to fetch tags; set `P07_SKIP_FETCH=1` for an offline rehearsal. It verifies the Core revision pinned by `octarq-pro/go.mod`, not uncommitted edits in the local `octarq` working tree.
 
 ```bash
 scripts/verify-upgrade.sh
@@ -62,7 +64,7 @@ scripts/verify-upgrade.sh
 
 ## Compatibility policy
 
-- Go public packages `server/plugin`, `server/boot`, `server/resource`, and `server/testkit` follow SemVer once v1.0.0 ships.
-- `@octarq/plugin-sdk` follows SemVer and publishes deprecation notices at least one minor release before removal.
+- Go public packages `server/plugin`, `server/boot`, `server/resource`, and `server/testkit` follow SemVer from v1.0.0.
+- `@octarq/plugin-sdk` is at 0.30.0 on the pre-1.0 line; its public exports are guarded by the committed API baseline and it adopts the same SemVer removal policy when it reaches 1.0.0. Published deprecation notices precede removals by at least one minor release.
 - Database changes use additive migrations. A destructive migration must be marked `Irreversible` and needs an explicit `--allow-irreversible` run.
 - `server/internal` is not a public API.
