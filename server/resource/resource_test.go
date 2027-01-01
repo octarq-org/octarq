@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/octarq-org/octarq/server/internal/models"
 	"github.com/octarq-org/octarq/server/ontology"
 	"github.com/octarq-org/octarq/server/plugin"
+	"github.com/octarq-org/octarq/server/plugins/approval"
 	"github.com/octarq-org/octarq/server/resource"
 	"gorm.io/gorm"
 )
@@ -59,13 +61,14 @@ func ticketSchema() resource.Schema {
 }
 
 type fixture struct {
-	db     *gorm.DB
-	ctx    *plugin.Context
-	specs  []plugin.Endpoint
-	mux    *http.ServeMux
-	api    huma.API
-	schema resource.Schema
-	plugin *resource.Plugin
+	db       *gorm.DB
+	ctx      *plugin.Context
+	specs    []plugin.Endpoint
+	mux      *http.ServeMux
+	api      huma.API
+	schema   resource.Schema
+	plugin   *resource.Plugin
+	approval *approval.Plugin
 }
 
 func newFixture(t *testing.T, schemas ...resource.Schema) *fixture {
@@ -74,7 +77,9 @@ func newFixture(t *testing.T, schemas ...resource.Schema) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := gdb.AutoMigrate(&models.AuditLog{}, &ontology.AppliedSpec{}); err != nil {
+	ap := approval.New()
+	migrateModels := append([]any{&models.AuditLog{}, &ontology.AppliedSpec{}}, ap.Models()...)
+	if err := gdb.AutoMigrate(migrateModels...); err != nil {
 		t.Fatal(err)
 	}
 	sqlDB, _ := gdb.DB()
@@ -89,9 +94,13 @@ func newFixture(t *testing.T, schemas ...resource.Schema) *fixture {
 	if len(resource.Models()) != 1 {
 		t.Fatal("missing resource models")
 	}
-	f := &fixture{db: gdb, schema: schemas[0], plugin: rp}
+	reg := plugin.NewRegistry()
+	var approvalSpecs []plugin.Endpoint
+	f := &fixture{db: gdb, schema: schemas[0], plugin: rp, approval: ap}
 	f.ctx = &plugin.Context{
-		DB: gdb,
+		DB:      gdb,
+		Provide: reg.Provide,
+		Lookup:  reg.Lookup,
 		RegisterEndpoint: func(spec any) error {
 			ep, ok := spec.(plugin.Endpoint)
 			if !ok {
@@ -101,28 +110,46 @@ func newFixture(t *testing.T, schemas ...resource.Schema) *fixture {
 			return nil
 		},
 	}
+	apCtx := *f.ctx
+	apCtx.RegisterEndpoint = func(spec any) error {
+		ep, ok := spec.(plugin.Endpoint)
+		if !ok {
+			t.Fatalf("registered approval spec is not an endpoint: %T", spec)
+		}
+		approvalSpecs = append(approvalSpecs, ep)
+		return nil
+	}
+	ap.Mount(nil, &apCtx)
 	rp.Mount(nil, f.ctx)
 	if err := rp.Validate(context.Background(), nil); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	f.mux = http.NewServeMux()
 	f.api = humago.New(f.mux, huma.DefaultConfig("Resource API", "1.0.0"))
-	for _, ep := range f.specs {
-		if err := ep.(plugin.HTTPRegistrar).RegisterHTTP(f.api, plugin.HTTPOptions{
-			RequireAuth: func(ctx context.Context) (uint, error) {
-				if plugin.OrgIDFromContext(ctx) == 0 {
-					return 0, huma.Error401Unauthorized("Authentication required.")
-				}
-				return plugin.OrgIDFromContext(ctx), nil
-			},
-		}); err != nil {
+	f.api.UseMiddleware(func(hctx huma.Context, next func(huma.Context)) {
+		ctx := plugin.WithApprovalGate(hctx.Context(), ap)
+		if tok := hctx.Header(plugin.ApprovalTokenHeader); tok != "" {
+			ctx = plugin.WithApprovalToken(ctx, tok)
+		}
+		next(huma.WithContext(hctx, ctx))
+	})
+	httpOpts := plugin.HTTPOptions{
+		RequireAuth: func(ctx context.Context) (uint, error) {
+			if plugin.OrgIDFromContext(ctx) == 0 {
+				return 0, huma.Error401Unauthorized("Authentication required.")
+			}
+			return plugin.OrgIDFromContext(ctx), nil
+		},
+	}
+	for _, ep := range append(approvalSpecs, f.specs...) {
+		if err := ep.(plugin.HTTPRegistrar).RegisterHTTP(f.api, httpOpts); err != nil {
 			t.Fatalf("register http %s: %v", ep.EndpointName(), err)
 		}
 	}
 	return f
 }
 
-func (f *fixture) request(t *testing.T, method, path, org, user, body string) *httptest.ResponseRecorder {
+func (f *fixture) requestWithToken(t *testing.T, method, path, org, user, body, approvalToken string) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *bytes.Reader
 	if body == "" {
@@ -134,6 +161,9 @@ func (f *fixture) request(t *testing.T, method, path, org, user, body string) *h
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if approvalToken != "" {
+		req.Header.Set(plugin.ApprovalTokenHeader, approvalToken)
+	}
 	ctx := req.Context()
 	if org != "" {
 		var id uint
@@ -142,6 +172,7 @@ func (f *fixture) request(t *testing.T, method, path, org, user, body string) *h
 		}
 		ctx = plugin.WithOrgID(ctx, id)
 		ctx = plugin.WithUserID(ctx, 77)
+		ctx = plugin.WithTokenRole(ctx, "owner")
 	}
 	if user != "" {
 		var id uint
@@ -154,6 +185,37 @@ func (f *fixture) request(t *testing.T, method, path, org, user, body string) *h
 	w := httptest.NewRecorder()
 	f.mux.ServeHTTP(w, req)
 	return w
+}
+
+func (f *fixture) request(t *testing.T, method, path, org, user, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.requestWithToken(t, method, path, org, user, body, "")
+}
+
+func (f *fixture) approvedRequest(t *testing.T, method, path, org, user, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	w1 := f.request(t, method, path, org, user, body)
+	if w1.Code != http.StatusConflict {
+		t.Fatalf("expected 409 approval required for %s %s, got %d body=%s", method, path, w1.Code, w1.Body.String())
+	}
+	wList := f.request(t, http.MethodGet, "/api/approvals?status=pending", org, user, "")
+	if wList.Code != http.StatusOK {
+		t.Fatalf("list approvals = %d body=%s", wList.Code, wList.Body.String())
+	}
+	var listOut approval.ListApprovalsOutput
+	if err := json.Unmarshal(wList.Body.Bytes(), &listOut); err != nil || len(listOut.Requests) == 0 {
+		t.Fatalf("decode approvals err=%v out=%+v", err, listOut)
+	}
+	reqID := listOut.Requests[0].ID
+	wApprove := f.request(t, http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", reqID), org, user, "")
+	if wApprove.Code != http.StatusOK {
+		t.Fatalf("approve %d = %d body=%s", reqID, wApprove.Code, wApprove.Body.String())
+	}
+	var approved approval.ApproveApprovalOutput
+	if err := json.Unmarshal(wApprove.Body.Bytes(), &approved); err != nil || approved.Token == "" {
+		t.Fatalf("decode approve err=%v out=%+v", err, approved)
+	}
+	return f.requestWithToken(t, method, path, org, user, body, approved.Token)
 }
 
 func decodeBody(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
@@ -317,7 +379,7 @@ func TestCRUDListFilterSortSearchAndAudit(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("empty patch = %d %s", w.Code, w.Body.String())
 	}
-	w = f.request(t, http.MethodPost, "/api/resources/customers/bulk", "7", "", `{"action":"update","ids":["`+id+`"],"patch":{"status":"paused"}}`)
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/customers/bulk", "7", "", `{"action":"update","ids":["`+id+`"],"patch":{"status":"paused"}}`)
 	if w.Code != http.StatusOK || decodeBody(t, w)["affected"].(float64) != 1 {
 		t.Fatalf("bulk update = %d %s", w.Code, w.Body.String())
 	}
@@ -329,7 +391,7 @@ func TestCRUDListFilterSortSearchAndAudit(t *testing.T) {
 	if schema["slug"] != "customers" || len(schema["fields"].([]any)) != 9 {
 		t.Fatalf("schema body = %v", schema)
 	}
-	w = f.request(t, http.MethodPost, "/api/resources/customers/bulk", "7", "", `{"action":"delete","ids":["`+id+`","missing"]}`)
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/customers/bulk", "7", "", `{"action":"delete","ids":["`+id+`","missing"]}`)
 	if w.Code != http.StatusOK || decodeBody(t, w)["affected"].(float64) != 1 {
 		t.Fatalf("bulk delete = %d %s", w.Code, w.Body.String())
 	}
@@ -356,11 +418,14 @@ func TestCRUDListFilterSortSearchAndAudit(t *testing.T) {
 			t.Fatalf("missing audit %s in %s", want, joined)
 		}
 	}
-	if w := f.request(t, http.MethodDelete, "/api/resources/customers/delete?id=missing", "7", "", ""); w.Code != http.StatusNotFound {
+	if w := f.approvedRequest(t, http.MethodDelete, "/api/resources/customers/delete?id=missing", "7", "", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("delete missing = %d", w.Code)
 	}
 	b2 := f.create(t, "7", `{"name":"Delete me","code":"D-9"}`)
-	w = f.request(t, http.MethodDelete, "/api/resources/customers/delete?id="+b2["id"].(string), "7", "", "")
+	if w := f.request(t, http.MethodDelete, "/api/resources/customers/delete?id="+b2["id"].(string), "7", "", ""); w.Code != http.StatusConflict {
+		t.Fatalf("unapproved delete = %d, want 409", w.Code)
+	}
+	w = f.approvedRequest(t, http.MethodDelete, "/api/resources/customers/delete?id="+b2["id"].(string), "7", "", "")
 	if w.Code != http.StatusOK || decodeBody(t, w)["ok"] != true {
 		t.Fatalf("delete = %d %s", w.Code, w.Body.String())
 	}
@@ -379,55 +444,61 @@ func TestValidationAndErrorPaths(t *testing.T) {
 		t.Fatalf("GET with body = %d", w.Code)
 	}
 	cases := []struct {
-		method string
-		path   string
-		body   string
-		status int
+		method   string
+		path     string
+		body     string
+		status   int
+		approved bool
 	}{
-		{http.MethodPost, "/api/resources/customers", `{"name":"No code"}`, 422},
-		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","extra":1}`, 422},
-		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","id":"x"}`, 422},
-		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","status":"bad"}`, 422},
-		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","seats":"abc"}`, 422},
-		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","created_by":"x"}`, 422},
-		{http.MethodPost, "/api/resources/customers", `[]`, 422},
-		{http.MethodPost, "/api/resources/customers", ``, 400},
-		{http.MethodPatch, "/api/resources/customers", `{"name":"x"}`, 422},
-		{http.MethodPatch, "/api/resources/customers", `{"id":"missing","name":"x"}`, 404},
-		{http.MethodPatch, "/api/resources/customers", `{"id":"x","status":"bad"}`, 422},
-		{http.MethodPatch, "/api/resources/customers", `{"id":"x","created_by":"y"}`, 422},
-		{http.MethodGet, "/api/resources/customers/get", ``, 422},
-		{http.MethodGet, "/api/resources/customers/get?id=missing", ``, 404},
-		{http.MethodDelete, "/api/resources/customers/delete", ``, 422},
-		{http.MethodDelete, "/api/resources/customers/delete?id=missing", ``, 404},
-		{http.MethodGet, "/api/resources/customers?pageSize=201", ``, 422},
-		{http.MethodGet, "/api/resources/customers?pageSize=0&page=0", ``, 422},
-		{http.MethodGet, "/api/resources/customers?sort=nope", ``, 422},
-		{http.MethodGet, "/api/resources/customers?sort=", ``, 200},
-		{http.MethodGet, "/api/resources/customers?filter=notjson", ``, 422},
-		{http.MethodGet, "/api/resources/customers?filter=[]", ``, 422},
-		{http.MethodGet, "/api/resources/customers?filter=%7B%22nope%22%3A1%7D", ``, 422},
-		{http.MethodGet, "/api/resources/customers?filter=%7B%22metadata%22%3A1%7D", ``, 422},
-		{http.MethodGet, "/api/resources/customers?filter=%7B%22name%22%3A%7B%7D%7D", ``, 422},
-		{http.MethodGet, "/api/resources/customers?filter=%7B%22name%22%3A%7B%22bogus%22%3A1%7D%7D", ``, 422},
-		{http.MethodGet, "/api/resources/customers?filter=%7B%22seats%22%3A%7B%22contains%22%3A1%7D%7D", ``, 422},
-		{http.MethodGet, "/api/resources/customers?filter=%7B%22seats%22%3A%7B%22eq%22%3A%22bad%22%7D%7D", ``, 422},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"nuke","ids":["a"]}`, 422},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"delete","ids":[]}`, 422},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"delete","ids":[" "]}`, 422},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"]}`, 422},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"],"patch":{}}`, 422},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"],"patch":{"created_by":"x"}}`, 422},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"],"patch":{"status":"bad"}}`, 422},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"],"patch":{"name":"x"}}`, 200},
-		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"delete","ids":["a","a","missing"]}`, 200},
+		{http.MethodPost, "/api/resources/customers", `{"name":"No code"}`, 422, false},
+		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","extra":1}`, 422, false},
+		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","id":"x"}`, 422, false},
+		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","status":"bad"}`, 422, false},
+		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","seats":"abc"}`, 422, false},
+		{http.MethodPost, "/api/resources/customers", `{"name":"A","code":"A","created_by":"x"}`, 422, false},
+		{http.MethodPost, "/api/resources/customers", `[]`, 422, false},
+		{http.MethodPost, "/api/resources/customers", ``, 400, false},
+		{http.MethodPatch, "/api/resources/customers", `{"name":"x"}`, 422, false},
+		{http.MethodPatch, "/api/resources/customers", `{"id":"missing","name":"x"}`, 404, false},
+		{http.MethodPatch, "/api/resources/customers", `{"id":"x","status":"bad"}`, 422, false},
+		{http.MethodPatch, "/api/resources/customers", `{"id":"x","created_by":"y"}`, 422, false},
+		{http.MethodGet, "/api/resources/customers/get", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers/get?id=missing", ``, 404, false},
+		{http.MethodDelete, "/api/resources/customers/delete", ``, 422, false},
+		{http.MethodDelete, "/api/resources/customers/delete?id=missing", ``, 404, true},
+		{http.MethodGet, "/api/resources/customers?pageSize=201", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?pageSize=0&page=0", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?sort=nope", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?sort=", ``, 200, false},
+		{http.MethodGet, "/api/resources/customers?filter=notjson", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?filter=[]", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?filter=%7B%22nope%22%3A1%7D", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?filter=%7B%22metadata%22%3A1%7D", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?filter=%7B%22name%22%3A%7B%7D%7D", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?filter=%7B%22name%22%3A%7B%22bogus%22%3A1%7D%7D", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?filter=%7B%22seats%22%3A%7B%22contains%22%3A1%7D%7D", ``, 422, false},
+		{http.MethodGet, "/api/resources/customers?filter=%7B%22seats%22%3A%7B%22eq%22%3A%22bad%22%7D%7D", ``, 422, false},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"nuke","ids":["a"]}`, 422, true},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"delete","ids":[]}`, 422, true},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"delete","ids":[" "]}`, 422, true},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"]}`, 422, true},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"],"patch":{}}`, 422, true},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"],"patch":{"created_by":"x"}}`, 422, true},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"],"patch":{"status":"bad"}}`, 422, true},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"update","ids":["a"],"patch":{"name":"x"}}`, 200, true},
+		{http.MethodPost, "/api/resources/customers/bulk", `{"action":"delete","ids":["a","a","missing"]}`, 200, true},
 	}
 	for _, tc := range cases {
 		body := tc.body
 		if tc.status == 200 && tc.method == http.MethodGet && strings.Contains(tc.path, "filter") {
 			body = ""
 		}
-		w := f.request(t, tc.method, tc.path, "7", "", body)
+		var w *httptest.ResponseRecorder
+		if tc.approved {
+			w = f.approvedRequest(t, tc.method, tc.path, "7", "", body)
+		} else {
+			w = f.request(t, tc.method, tc.path, "7", "", body)
+		}
 		if w.Code != tc.status {
 			t.Fatalf("%s %s body=%q = %d want %d response=%s", tc.method, tc.path, tc.body, w.Code, tc.status, w.Body.String())
 		}
@@ -444,7 +515,7 @@ func TestValidationAndErrorPaths(t *testing.T) {
 		longIDs[i] = "id"
 	}
 	b, _ := json.Marshal(map[string]any{"action": "delete", "ids": longIDs})
-	if w := f.request(t, http.MethodPost, "/api/resources/customers/bulk", "7", "", string(b)); w.Code != http.StatusUnprocessableEntity {
+	if w := f.approvedRequest(t, http.MethodPost, "/api/resources/customers/bulk", "7", "", string(b)); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("bulk max = %d", w.Code)
 	}
 }

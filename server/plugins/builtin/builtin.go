@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"github.com/octarq-org/octarq/server/plugin"
+	"github.com/octarq-org/octarq/server/plugins/approval"
 	"github.com/octarq-org/octarq/server/plugins/help"
 	"github.com/octarq-org/octarq/server/plugins/notify"
 	"github.com/octarq-org/octarq/server/plugins/ontology"
@@ -10,5 +11,5 @@ import (
 )
 
 func Default() []plugin.Plugin {
-	return []plugin.Plugin{vault.New(), help.New(), tenantquery.New(), notify.New(), ontology.New()}
+	return []plugin.Plugin{vault.New(), help.New(), tenantquery.New(), notify.New(), ontology.New(), approval.New()}
 }

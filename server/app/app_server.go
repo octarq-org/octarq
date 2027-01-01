@@ -77,6 +77,24 @@ func (a *App) installHTTPTierGate(humaAPI huma.API) {
 	})
 }
 
+func (a *App) installHTTPApprovalGate(humaAPI huma.API) {
+	if humaAPI == nil {
+		return
+	}
+	humaAPI.UseMiddleware(func(hctx huma.Context, next func(huma.Context)) {
+		ctx := hctx.Context()
+		if a.services != nil {
+			if gate, ok := plugin.LookupServiceAs[plugin.ApprovalGate](a.services.Lookup, plugin.ServiceApprovalGate); ok && gate != nil {
+				ctx = plugin.WithApprovalGate(ctx, gate)
+			}
+		}
+		if tok := hctx.Header(plugin.ApprovalTokenHeader); tok != "" {
+			ctx = plugin.WithApprovalToken(ctx, tok)
+		}
+		next(huma.WithContext(hctx, ctx))
+	})
+}
+
 type serverRunParams struct {
 	mux               http.Handler
 	rootHandler       http.Handler

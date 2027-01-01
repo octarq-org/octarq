@@ -113,6 +113,7 @@ func (a *App) bootstrap(ctx context.Context, mode bootstrapMode) (*bootstrap, er
 	apiHandler.SetPlugins(a.plugins)
 	b := &bootstrap{apiHandler: apiHandler, mux: apiHandler.Routes()}
 	a.installHTTPTierGate(apiHandler.Huma())
+	a.installHTTPApprovalGate(apiHandler.Huma())
 	services := plugin.NewRegistry()
 	a.services = services
 	b.services = services

@@ -378,17 +378,17 @@ func TestCustomActionValidationAndExecution(t *testing.T) {
 		t.Fatalf("record not updated by UpdateRecord: %d %s", w.Code, w.Body.String())
 	}
 
-	w = f.request(t, http.MethodPost, "/api/resources/tickets/actions/purge", "7", "42", `{"id":"`+ticketID+`","input":{"mode":"agent_err"}}`)
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/tickets/actions/purge", "7", "42", `{"id":"`+ticketID+`","input":{"mode":"agent_err"}}`)
 	if w.Code != http.StatusConflict {
 		t.Fatalf("agent error passthrough = %d %s", w.Code, w.Body.String())
 	}
 
-	w = f.request(t, http.MethodPost, "/api/resources/tickets/actions/purge", "7", "42", `{"id":"`+ticketID+`","input":{"mode":"raw_err"}}`)
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/tickets/actions/purge", "7", "42", `{"id":"`+ticketID+`","input":{"mode":"raw_err"}}`)
 	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "secret internal") {
 		t.Fatalf("raw error should be sanitized 500: %d %s", w.Code, w.Body.String())
 	}
 
-	w = f.request(t, http.MethodPost, "/api/resources/tickets/actions/purge", "7", "42", `{"id":"`+ticketID+`","input":{"mode":"bad_update"}}`)
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/tickets/actions/purge", "7", "42", `{"id":"`+ticketID+`","input":{"mode":"bad_update"}}`)
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("readonly UpdateRecord should return 422: %d %s", w.Code, w.Body.String())
 	}

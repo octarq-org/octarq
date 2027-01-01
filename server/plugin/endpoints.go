@@ -199,6 +199,71 @@ type httpBodyOutput[T any] struct {
 	Body T
 }
 
+func hasHTTPPathParam[In any]() bool {
+	t := reflect.TypeOf((*In)(nil)).Elem()
+	if t == nil || t.Kind() != reflect.Struct {
+		return false
+	}
+	for i := 0; i < t.NumField(); i++ {
+		if t.Field(i).Tag.Get("path") != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func mapHTTPApprovalError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var reqErr *ApprovalRequiredError
+	if errors.As(err, &reqErr) {
+		return huma.Error409Conflict(reqErr.Error())
+	}
+	if errors.Is(err, ErrApprovalUnavailable) {
+		return huma.Error503ServiceUnavailable(err.Error())
+	}
+	if errors.Is(err, ErrApprovalTokenInvalid) {
+		return huma.Error403Forbidden(err.Error())
+	}
+	return err
+}
+
+func mapMCPApprovalError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var reqErr *ApprovalRequiredError
+	if errors.As(err, &reqErr) {
+		return NewAgentError(
+			409,
+			"APPROVAL_REQUIRED",
+			reqErr.Error(),
+			"Approve the pending request and retry with _meta[\""+MCPApprovalTokenMetaKey+"\"].",
+			false,
+		)
+	}
+	if errors.Is(err, ErrApprovalUnavailable) {
+		return NewAgentError(
+			503,
+			"APPROVAL_UNAVAILABLE",
+			err.Error(),
+			"The approval service is unavailable; retry once it is configured.",
+			true,
+		)
+	}
+	if errors.Is(err, ErrApprovalTokenInvalid) {
+		return NewAgentError(
+			403,
+			"APPROVAL_INVALID",
+			err.Error(),
+			"The approval token is invalid, expired, or already used; request a new approval.",
+			false,
+		)
+	}
+	return err
+}
+
 func (s EndpointSpec[In, Out]) RegisterHTTP(api huma.API, opts HTTPOptions) error {
 	if api == nil {
 		return nil
@@ -216,7 +281,7 @@ func (s EndpointSpec[In, Out]) RegisterHTTP(api huma.API, opts HTTPOptions) erro
 	if s.Tier != "" {
 		op.Metadata = map[string]any{MetadataTier: s.Tier}
 	}
-	if s.Method == "POST" || s.Method == "PUT" || s.Method == "PATCH" {
+	if (s.Method == "POST" || s.Method == "PUT" || s.Method == "PATCH") && !hasHTTPPathParam[In]() {
 		huma.Register(api, op, func(ctx context.Context, input *httpBodyInput[In]) (*httpBodyOutput[Out], error) {
 			if s.RequireAuth && opts.RequireAuth != nil {
 				if _, err := opts.RequireAuth(ctx); err != nil {
@@ -231,6 +296,11 @@ func (s EndpointSpec[In, Out]) RegisterHTTP(api huma.API, opts HTTPOptions) erro
 			var in In
 			if input != nil {
 				in = input.Body
+			}
+			if s.RequireApproval {
+				if err := mapHTTPApprovalError(CheckApproval(ctx, s.Name, s.EndpointMethod(), s.EndpointPath(), in)); err != nil {
+					return nil, err
+				}
 			}
 			out, err := s.Handler(ctx, in)
 			if err != nil {
@@ -260,6 +330,11 @@ func (s EndpointSpec[In, Out]) RegisterHTTP(api huma.API, opts HTTPOptions) erro
 			var in In
 			if input != nil {
 				in = *input
+			}
+			if s.RequireApproval {
+				if err := mapHTTPApprovalError(CheckApproval(ctx, s.Name, s.EndpointMethod(), s.EndpointPath(), in)); err != nil {
+					return nil, err
+				}
 			}
 			out, err := s.Handler(ctx, in)
 			if err != nil {
@@ -316,6 +391,16 @@ func (s EndpointSpec[In, Out]) RegisterMCP(srv *mcp.Server) error {
 		}
 		if err := requireMCPRole(ctx, s.RequireRole); err != nil {
 			return nil, nil, err
+		}
+		if s.RequireApproval {
+			if req != nil && req.Params != nil && req.Params.Meta != nil {
+				if tok, ok := req.Params.Meta[MCPApprovalTokenMetaKey].(string); ok {
+					ctx = WithApprovalToken(ctx, tok)
+				}
+			}
+			if err := mapMCPApprovalError(CheckApproval(ctx, s.Name, s.EndpointMethod(), s.EndpointPath(), in)); err != nil {
+				return nil, nil, err
+			}
 		}
 		out, err := s.Handler(ctx, in)
 		if err != nil {

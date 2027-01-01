@@ -13,7 +13,7 @@ func TestBuiltinDefaultSet(t *testing.T) {
 	for i, p := range got {
 		names[i] = p.Name()
 	}
-	want := []string{"vault", "help", "tenantquery", "notify", "ontology"}
+	want := []string{"vault", "help", "tenantquery", "notify", "ontology", "approval"}
 	if len(names) != len(want) {
 		t.Fatalf("Default() = %v, want %v", names, want)
 	}

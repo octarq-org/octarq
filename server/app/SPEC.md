@@ -50,6 +50,11 @@ var _ plugin.EventSpine = (*hostEventSpine)(nil)
 - **Tier Gates (`WithHTTPTierGate`, `WithMCPTierGate`)**:
   - `WithHTTPTierGate(g plugin.HTTPTierGate) *App` installs the host callback evaluated by Core's Huma tier middleware after authentication. Callers read the authenticated workspace via `plugin.OrgIDFromContext(ctx)`. Tiered operations (`Metadata[plugin.MetadataTier]` non-empty) fail closed with HTTP `402 Payment Required` when no gate is configured or the gate returns `false`.
   - `WithMCPTierGate(g plugin.TierGate) *App` filters MCP tool registration by tier.
+- **HTTP Approval Gate Middleware (`installHTTPApprovalGate`)**:
+  - Registered on Huma immediately after authentication and tier-gate middleware.
+  - Resolves `plugin.ApprovalGate` from `a.services` via `plugin.ServiceApprovalGate` (`approval.gate`), attaches `plugin.WithApprovalGate` when found, and extracts `X-Octarq-Approval-Token` (`plugin.ApprovalTokenHeader`) via `plugin.WithApprovalToken`.
+  - Non-`RequireApproval` endpoints are unaffected when no approval gate is registered; `RequireApproval` endpoints fail closed with `503 Service Unavailable` without a gate, `409 Conflict` when a pending request is created or reused, and `403 Forbidden` when a token is invalid, expired, mismatched, or already consumed.
+  - `builtin.Default()` includes the Core `approval` plugin (`server/plugins/approval`), which provides `ServiceApprovalGate`, persists `approval_requests` (`pending | approved | denied | consumed`), and exposes `GET /api/approvals`, `POST /api/approvals/{id}/approve`, and `POST /api/approvals/{id}/deny`.
 
 ---
 

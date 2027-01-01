@@ -64,8 +64,9 @@ func NewStdioPluginHost(pctx *plugin.Context, baseHost plugin.Host) plugin.Host 
 func buildServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, lookup func(string) (any, bool), mountPlugins bool, gate plugin.TierGate, baseHost plugin.Host) *mcp.Server {
 	lookupFn := lookup
 	endpointEngine := endpoint.NewEngine()
+	var reg *plugin.Registry
 	if mountPlugins {
-		reg := plugin.NewRegistry()
+		reg = plugin.NewRegistry()
 		cacheBackend := cache.NewMemoryCache(10000)
 		pctx := &plugin.Context{
 			DB:               gdb,
@@ -101,6 +102,24 @@ func buildServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, look
 		UnsubscribeHandler: s.handleUnsubscribe,
 	}
 	srv := mcp.NewServer(impl, opts)
+	var approvalGate plugin.ApprovalGate
+	if lookupFn != nil {
+		if g, ok := plugin.LookupServiceAs[plugin.ApprovalGate](lookupFn, plugin.ServiceApprovalGate); ok && g != nil {
+			approvalGate = g
+		}
+	}
+	if approvalGate == nil && reg != nil {
+		if g, ok := plugin.LookupServiceAs[plugin.ApprovalGate](reg.Lookup, plugin.ServiceApprovalGate); ok && g != nil {
+			approvalGate = g
+		}
+	}
+	if approvalGate != nil {
+		srv.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+			return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+				return next(plugin.WithApprovalGate(ctx, approvalGate), method, req)
+			}
+		})
+	}
 	s.registerTools(srv)
 	if err := endpointEngine.MountMCP(srv, gate); err != nil {
 		slog.Warn("mcp: failed to mount endpoint engine tools", "err", err)

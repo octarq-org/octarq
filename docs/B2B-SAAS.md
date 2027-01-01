@@ -64,7 +64,14 @@ Register `contracts.SpendLedger` under `contracts.ServiceSpendLedger` and `contr
 
 ## Approvals and audit
 
-Destructive actions must declare `RiskLevel: plugin.RiskLevelDestructive` and `RequireApproval: true`; registration rejects destructive endpoints without approval. In `server/resource`, custom actions with `Variant: "destructive"` automatically register with `RiskLevelDestructive` and `RequireApproval: true`, while other variants use `RiskLevelWrite`. The AI agent harness routes approval-gated tools through a registered `plugin.ServiceApprovalProposer` and records the approval actor and target before execution. Direct HTTP and MCP callers are enforced by each endpoint handler's own authorization checks. `ctx.Audit(r, action, targetType, targetID, meta)` writes the audit row for sensitive writes. Resource endpoints already audit `resource.<slug>.<verb>` and `resource.<slug>.action.<name>` with actor, workspace, and record details.
+Destructive actions must declare `RiskLevel: plugin.RiskLevelDestructive` and `RequireApproval: true`; registration rejects destructive endpoints without approval. In `server/resource`, custom actions with `Variant: "destructive"` automatically register with `RiskLevelDestructive` and `RequireApproval: true`, while other variants use `RiskLevelWrite`.
+
+`RequireApproval` is enforced on both direct HTTP calls and MCP tool calls after authentication and role checks:
+- **Fail-closed**: if no `plugin.ServiceApprovalGate` (`approval.gate`) is registered, `RequireApproval` endpoints return `503` (`APPROVAL_UNAVAILABLE` on MCP) while non-approval endpoints continue normally.
+- **Pending & decision workflow**: the builtin `approval` plugin (`server/plugins/approval`) persists requests in `approval_requests` with statuses `pending`, `approved`, `denied`, and `consumed`. Calling without a token creates or reuses a pending request (30-minute TTL) and returns `409` (`approval required: request <id>` / MCP `APPROVAL_REQUIRED`). Workspace `owner` and `admin` users list requests at `GET /api/approvals`, approve at `POST /api/approvals/{id}/approve` (issuing a 5-minute single-use token returned once and stored only as its SHA-256 hash), or deny at `POST /api/approvals/{id}/deny`.
+- **Single-use execution**: callers retry the exact original request with the `X-Octarq-Approval-Token` HTTP header or MCP `_meta["octarq/approvalToken"]`. The gate validates workspace, actor, endpoint, method, path, SHA-256 input hash, and expiry, atomically transitions the row to `consumed`, and rejects invalid, mismatched, expired, or reused tokens with `403` (`APPROVAL_INVALID` on MCP).
+
+The AI agent harness also routes approval-gated tools through `plugin.ServiceApprovalProposer`. `ctx.Audit(r, action, targetType, targetID, meta)` writes audit rows for sensitive writes, and resource endpoints audit `resource.<slug>.<verb>` and `resource.<slug>.action.<name>` alongside the `approval_requests` decision trail (`RequestedAt`, `DecidedBy`, `DecidedAt`, `Status`).
 
 ## Schema upgrades and demo data
 

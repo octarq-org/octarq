@@ -31,6 +31,10 @@ func TestBuiltinProvidersSatisfyPublishedContracts(t *testing.T) {
 			if _, ok := p.(plugin.CredentialResolver); !ok {
 				t.Error("the vault plugin does not implement plugin.CredentialResolver")
 			}
+		case "approval":
+			if _, ok := p.(plugin.ApprovalGate); !ok {
+				t.Error("the approval plugin does not implement plugin.ApprovalGate")
+			}
 		}
 	}
 }
