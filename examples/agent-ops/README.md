@@ -37,7 +37,7 @@ docker build -f examples/agent-ops/Dockerfile -t agent-ops:v1.0.0 .
 kubectl apply -f examples/agent-ops/k8s/
 ```
 
-Create the `agent-ops-env` Secret with `database-dsn`, `secret-key`, and `admin-password` keys before applying the manifests. The deployment defaults to PostgreSQL.
+Create the `agent-ops-env` Secret with `database-dsn`, `secret-key`, `admin-password`, and `redis-url` keys before applying the manifests. Two replicas share sessions and realtime events through Redis, and the deployment defaults to PostgreSQL.
 
 ## Resource model
 

@@ -18,6 +18,9 @@ body = """
     {% for commit in commits %}
         - {% if commit.scope %}**{{ commit.scope }}**: {% endif %}\
           {{ commit.message | upper_first }}\
+    {% if commit.breaking %}
+        - **BREAKING**: {{ commit.breaking_description | replace(from="\n", to=" ") | replace(from="  ", to=" ") }}\
+    {% endif %}
     {% endfor %}
 {% endfor %}\n
 """
@@ -30,7 +33,7 @@ filter_unconventional = true
 split_commits = false
 protect_breaking_commits = true
 filter_commits = false
-tag_pattern = "v[0-9]*"
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
 topo_order = false
 sort_commits = "newest"
 

@@ -38,6 +38,18 @@ spec:
                   key: admin-password
             - name: OCTARQ_TRUST_PROXY
               value: "true"
+            - name: OCTARQ_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: agent-ops-env
+                  key: redis-url
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
           readinessProbe:
             httpGet:
               path: /api/health

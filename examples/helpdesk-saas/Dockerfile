@@ -1,9 +1,12 @@
 FROM node:22-alpine AS web
 RUN corepack enable && corepack prepare pnpm@11.8.0 --activate
+WORKDIR /src
+COPY packages/plugin-sdk/ ./packages/plugin-sdk/
+RUN cd packages/plugin-sdk && pnpm install && pnpm build
 WORKDIR /src/examples/helpdesk-saas/web
-COPY examples/helpdesk-saas/web/package.json examples/helpdesk-saas/web/pnpm-workspace.yaml ./
+COPY examples/helpdesk-saas/web/package.json examples/helpdesk-saas/web/pnpm-workspace.yaml examples/helpdesk-saas/web/pnpm-lock.yaml ./
 COPY examples/helpdesk-saas/web/ ./
-RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+RUN pnpm install --frozen-lockfile
 RUN pnpm build
 
 FROM golang:1.27.5 AS builder

@@ -6,10 +6,15 @@ Octarq is a full-stack framework for multi-tenant B2B SaaS and AI-native back-of
 
 ```bash
 go install github.com/octarq-org/octarq/server@latest
+mv "$(go env GOPATH)/bin/server" "$(go env GOPATH)/bin/octarq"
 octarq new my-saas
 cd my-saas
+go mod tidy
+(cd web && pnpm install)
 octarq dev
 ```
+
+Prebuilt release binaries `octarq-linux-amd64` and `octarq-linux-arm64` are attached to GitHub Releases with `checksums.txt` and `openapi.json`. They are Linux-only; macOS and Windows developers use `go install` and rename the `server` binary to `octarq` as shown above.
 
 `octarq new` generates a standalone repository:
 
@@ -26,7 +31,7 @@ The generated module requires the published `github.com/octarq-org/octarq/server
 octarq dev
 ```
 
-`octarq dev` checks for `air`, `pnpm`, and `octarq.yaml` before starting anything. It runs the Go server through Air, starts Vite for the app UI, proxies the `/app` static mount to Vite through `OCTARQ_DEV_MOUNT_PROXY`, and reruns `octarq codegen` when Go files or `octarq.yaml` change.
+`octarq dev` checks for `air`, `pnpm`, and `octarq.yaml` before starting anything. It runs the Go server through Air, starts Vite for the app UI, proxies the `/app` static mount to Vite through `OCTARQ_DEV_MOUNT_PROXY`, and reruns `octarq codegen` when Go files under `cmd/` or `modules/`, or `octarq.yaml`, change.
 
 - Backend and embedded application: `http://localhost:8680/admin/` and `http://localhost:8680/app/`
 - Vite HMR: `http://localhost:5173/app/`
@@ -54,7 +59,7 @@ Each plugin endpoint registered through `plugin.RegisterEndpoint` gets an `opera
 `server/resource` turns one `resource.Schema` into a tenant-scoped table plus list, get, create, update, delete, bulk, and schema endpoints. Register the plugin from the composition root:
 
 ```go
-plugin.Plugin{
+plugins := []plugin.Plugin{
     resource.NewPlugin("crm", resource.Schema{ /* ... */ }),
 }
 ```

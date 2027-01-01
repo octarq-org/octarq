@@ -66,6 +66,8 @@ go install github.com/octarq-org/octarq/server@latest
 mv "$(go env GOPATH)/bin/server" "$(go env GOPATH)/bin/octarq"
 octarq new my-saas
 cd my-saas
+go mod tidy
+(cd web && pnpm install)
 octarq dev
 ```
 

@@ -41,7 +41,7 @@ jobs:
       - name: Run goreleaser
         uses: goreleaser/goreleaser-action@v6
         with:
-          version: latest
+          version: "~> v2"
           args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -58,13 +58,22 @@ jobs:
       - name: Tag and push Go server module
         run: |
           SERVER_TAG="server/${{ github.ref_name }}"
-          echo "Tagging server module: $SERVER_TAG"
-          git tag -f "$SERVER_TAG"
-          git push origin "$SERVER_TAG" || echo "Tag $SERVER_TAG already exists or push failed"
+          if git rev-parse -q --verify "refs/tags/$SERVER_TAG" >/dev/null; then
+            SERVER_COMMIT="$(git rev-list -n 1 "refs/tags/$SERVER_TAG")"
+            if [ "$(git rev-parse "$SERVER_COMMIT:server")" != "$(git rev-parse "HEAD:server")" ]; then
+              echo "$SERVER_TAG points to $SERVER_COMMIT, whose server tree differs from HEAD."
+              exit 1
+            fi
+            echo "$SERVER_TAG already points to the same server tree; leaving the module tag unchanged."
+            exit 0
+          fi
+          git tag "$SERVER_TAG"
+          git push origin "$SERVER_TAG"
 
   # ── Regenerate CHANGELOG.md and commit it back to main ───────────────────
   changelog:
     name: Commit CHANGELOG.md
+    needs: release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
