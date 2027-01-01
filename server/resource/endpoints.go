@@ -215,6 +215,18 @@ func (s *service) prepareAdvancedValues(ctx context.Context, orgID uint, values 
 				continue
 			}
 			values[name] = sanitized
+		case fieldTypeEmail, fieldTypeURL, fieldTypeDate, fieldTypeColor:
+			normalized, err := normalizeSemanticString(f.Type, f.Required, str)
+			if err != nil {
+				return fmt.Errorf("%w: field %q: %v", ErrInvalidPayload, name, err)
+			}
+			values[name] = normalized
+		case fieldTypeTags:
+			normalized, err := normalizeTags(str, f.Required)
+			if err != nil {
+				return fmt.Errorf("%w: field %q: %v", ErrInvalidPayload, name, err)
+			}
+			values[name] = normalized
 		}
 	}
 	return nil
@@ -605,7 +617,7 @@ func (s *service) parseFilters(raw string) ([]filterClause, error) {
 					}
 					out = append(out, filterClause{field: name, op: op, value: coerced})
 				case "contains", "startsWith":
-					if f.Type != string(ontology.TypeString) && f.Type != string(ontology.TypeText) {
+					if !isStringBackedFieldType(f.Type) {
 						return nil, fmt.Errorf("%w: %s only applies to string fields", ErrInvalidFilter, op)
 					}
 					text, isText := opValue.(string)

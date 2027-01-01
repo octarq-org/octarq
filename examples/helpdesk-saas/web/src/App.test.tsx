@@ -11,7 +11,9 @@ const customersSchema = {
   icon: "users",
   fields: [
     { name: "name", type: "string", label: "Name", required: true, listColumn: true },
-    { name: "email", type: "string", label: "Email", indexed: true, listColumn: true },
+    { name: "email", type: "email", label: "Email", widget: "email", indexed: true, listColumn: true },
+    { name: "website", type: "url", label: "Website", widget: "url" },
+    { name: "brand_color", type: "color", label: "Brand color", widget: "color" },
     { name: "plan", type: "string", label: "Plan", options: ["starter", "growth", "enterprise"], default: "starter", listColumn: true },
     { name: "notes", type: "text", label: "Notes", widget: "textarea" },
     { name: "logo", type: "file", label: "Logo", widget: "upload" },
@@ -33,6 +35,8 @@ const ticketsSchema = {
     { name: "customer_id", type: "string", label: "Customer", indexed: true, relation: { resource: "customers", labelField: "name" } },
     { name: "assignee", type: "string", label: "Assignee", listColumn: true },
     { name: "due_at", type: "timestamp", label: "Due at" },
+    { name: "due_date", type: "date", label: "Due date", widget: "date" },
+    { name: "tags", type: "tags", label: "Tags", widget: "tags" },
   ],
   searchFields: ["subject", "description"],
 };
@@ -94,6 +98,8 @@ function stubHelpdeskApi() {
               priority: "high",
               customer_id: "cust-1",
               assignee: "alex",
+              due_date: "2026-06-30",
+              tags: ["sso", "urgent"],
             },
           ],
           total: 1,
@@ -169,6 +175,8 @@ describe("Helpdesk SaaS App", () => {
     const preview = screen.getByTestId("rich-text-preview-details");
     expect(preview.querySelector("strong")?.textContent).toBe("Chrome 125");
     expect(screen.getByLabelText("Customer")).toBeTruthy();
+    expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("2026-06-30");
+    expect((screen.getByLabelText("Tags") as HTMLInputElement).value).toBe("sso, urgent");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Messages" }));

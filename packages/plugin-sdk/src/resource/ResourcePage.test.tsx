@@ -541,6 +541,128 @@ describe("ResourcePage", () => {
       failApi.restore();
     }
   });
+
+  it("renders email, url, date, color, and tags controls, validates tags, handles optional color/tag clearing, and formats table previews", async () => {
+    const siteUrl = ["https", "/" + "/acme.test/portal"].join(":");
+    const updatedUrl = ["https", "/" + "/beta.test/home"].join(":");
+    const advancedSchema: ResourceSchema = {
+      slug: "profiles",
+      label: "Profile",
+      pluralLabel: "Profiles",
+      fields: [
+        { name: "email", type: "email", label: "Email", widget: "email", required: true, listColumn: true },
+        { name: "website", type: "url", label: "Website", widget: "url", listColumn: true },
+        { name: "due_date", type: "date", label: "Due date", widget: "date", listColumn: true },
+        { name: "accent", type: "color", label: "Accent", widget: "color", listColumn: true },
+        { name: "tags", type: "tags", label: "Tags", widget: "tags", required: true, listColumn: true },
+        { name: "extra_tags", type: "tags", label: "Extra tags", widget: "tags", listColumn: true },
+      ],
+    };
+    const existingRecord = {
+      id: "p1",
+      email: "ops@acme.test",
+      website: siteUrl,
+      due_date: "2026-06-15",
+      accent: "#1a2b3c",
+      tags: ["vip", "enterprise"],
+      extra_tags: ["legacy", "north"],
+    };
+    const api = mockPluginApi([
+      { path: "/api/resources/profiles/schema", body: { resource: advancedSchema } },
+      { path: /^\/api\/resources\/profiles(\?.*)?$/, body: { items: [existingRecord], total: 1, page: 1, pageSize: 20 } },
+      { method: "POST", path: "/api/resources/profiles", body: { item: { ...existingRecord, id: "p2" } } },
+      { method: "PATCH", path: "/api/resources/profiles", body: { item: { ...existingRecord, accent: "", extra_tags: [] } } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="profiles" />
+        </TestHarness>,
+      );
+
+      expect(await screen.findByText("ops@acme.test")).toBeTruthy();
+      const siteLink = screen.getByRole("link", { name: siteUrl }) as HTMLAnchorElement;
+      expect(siteLink.getAttribute("href")).toBe(siteUrl);
+      expect(screen.getByText("2026-06-15")).toBeTruthy();
+      expect(screen.getByText("#1a2b3c")).toBeTruthy();
+      expect(screen.getByText("vip, enterprise")).toBeTruthy();
+      expect(screen.getByText("legacy, north")).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "New Profile" }));
+      const emailInput = (await screen.findByLabelText("Email")) as HTMLInputElement;
+      const urlInput = screen.getByLabelText("Website") as HTMLInputElement;
+      const dateInput = screen.getByLabelText("Due date") as HTMLInputElement;
+      const colorInput = screen.getByLabelText("Accent") as HTMLInputElement;
+      const tagsInput = screen.getByLabelText("Tags") as HTMLInputElement;
+
+      expect(emailInput.type).toBe("email");
+      expect(urlInput.type).toBe("url");
+      expect(dateInput.type).toBe("date");
+      expect(colorInput.type).toBe("color");
+      expect(colorInput.value).toBe("#000000");
+      expect(screen.getByTestId("color-value-accent").textContent).toBe("—");
+
+      fireEvent.change(emailInput, { target: { value: "new@beta.test" } });
+      fireEvent.change(urlInput, { target: { value: updatedUrl } });
+      fireEvent.change(dateInput, { target: { value: "2026-07-20" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Tags is required.")).toBeTruthy();
+
+      fireEvent.change(tagsInput, { target: { value: "bug,  bug " } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Tags cannot contain duplicate tags.")).toBeTruthy();
+
+      const tooMany = Array.from({ length: 33 }, (_, i) => `t${i}`).join(", ");
+      fireEvent.change(tagsInput, { target: { value: tooMany } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Tags can contain at most 32 tags.")).toBeTruthy();
+
+      fireEvent.change(tagsInput, { target: { value: "a".repeat(51) } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Each tag in Tags can contain at most 50 characters.")).toBeTruthy();
+
+      fireEvent.change(tagsInput, { target: { value: "  alpha , , beta , " } });
+      const preview = screen.getByTestId("tags-preview-tags");
+      expect(within(preview).getByText("alpha")).toBeTruthy();
+      expect(within(preview).getByText("beta")).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => {
+        const postCall = api.calls.find((call) => call.method === "POST" && call.url === "/api/resources/profiles");
+        expect(postCall?.body).toEqual({
+          email: "new@beta.test",
+          website: updatedUrl,
+          due_date: "2026-07-20",
+          tags: ["alpha", "beta"],
+        });
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const editTags = (await screen.findByLabelText("Tags")) as HTMLInputElement;
+      const editExtraTags = screen.getByLabelText("Extra tags") as HTMLInputElement;
+      expect(editTags.value).toBe("vip, enterprise");
+      expect(editExtraTags.value).toBe("legacy, north");
+      expect(screen.getByTestId("color-value-accent").textContent).toBe("#1a2b3c");
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+      expect(screen.getByTestId("color-value-accent").textContent).toBe("—");
+      fireEvent.change(editExtraTags, { target: { value: "  ,  " } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => {
+        const patchCall = api.calls.find((call) => call.method === "PATCH" && call.url === "/api/resources/profiles");
+        expect(patchCall?.body).toMatchObject({
+          id: "p1",
+          accent: "",
+          tags: ["vip", "enterprise"],
+          extra_tags: [],
+        });
+      });
+    } finally {
+      api.restore();
+    }
+  });
 });
 
 describe("resourceApi", () => {

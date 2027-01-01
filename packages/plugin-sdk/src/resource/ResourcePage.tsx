@@ -53,6 +53,62 @@ function defaultFormValues(fields: ResourceField[]): Record<string, string> {
   return out;
 }
 
+const MAX_TAGS_COUNT = 32;
+const MAX_TAG_LENGTH = 50;
+const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseTagsInput(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((token) => token.trim())
+    .filter((token) => token !== "");
+}
+
+function normalizePickerColor(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const r = trimmed[1];
+    const g = trimmed[2];
+    const b = trimmed[3];
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return "#000000";
+}
+
+function isSafeHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed === "" || /[\s\u0000-\u001f\u007f]/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    if (!parsed.hostname) return false;
+    if (parsed.username !== "" || parsed.password !== "") return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isValidEmailInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed === "" || trimmed.length > 254 || /[\s<>]/.test(trimmed)) return false;
+  const at = trimmed.lastIndexOf("@");
+  return at > 0 && at < trimmed.length - 1;
+}
+
+function isValidDateInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!DATE_ISO_RE.test(trimmed)) return false;
+  const [yearStr, monthStr, dayStr] = trimmed.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
 function recordToFormValues(record: ResourceRecord | undefined, fields: ResourceField[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const field of fields) {
@@ -60,6 +116,8 @@ function recordToFormValues(record: ResourceRecord | undefined, fields: Resource
     const value = record?.[field.name];
     if (value === undefined || value === null) {
       out[field.name] = field.default ?? "";
+    } else if (field.type === "tags") {
+      out[field.name] = Array.isArray(value) ? value.map((item) => String(item)).join(", ") : String(value);
     } else if (field.type === "json") {
       out[field.name] = JSON.stringify(value);
     } else if (typeof value === "boolean") {
@@ -81,11 +139,51 @@ function buildPayload(
   for (const field of fields) {
     if (field.readOnly) continue;
     const raw = form[field.name] ?? "";
+    if (field.type === "tags") {
+      const tokens = parseTagsInput(raw);
+      if (tokens.length === 0) {
+        if (field.required) {
+          return { values, error: t("resource.validation.required", { field: fieldLabel(field) }) };
+        }
+        if (initialRecord) {
+          const prev = initialRecord[field.name];
+          if (Array.isArray(prev) && prev.length > 0) {
+            values[field.name] = [];
+          }
+        }
+        continue;
+      }
+      if (tokens.length > MAX_TAGS_COUNT) {
+        return { values, error: t("resource.validation.tagsMaxCount", { field: fieldLabel(field) }) };
+      }
+      const seen = new Set<string>();
+      for (const token of tokens) {
+        if (Array.from(token).length > MAX_TAG_LENGTH) {
+          return { values, error: t("resource.validation.tagsMaxLength", { field: fieldLabel(field) }) };
+        }
+        if (seen.has(token)) {
+          return { values, error: t("resource.validation.tagsDuplicate", { field: fieldLabel(field) }) };
+        }
+        seen.add(token);
+      }
+      values[field.name] = tokens;
+      continue;
+    }
     if (raw.trim() === "") {
       if (field.required) {
         return { values, error: t("resource.validation.required", { field: fieldLabel(field) }) };
       }
-      if ((field.type === "file" || field.type === "rich-text") && initialRecord) {
+      if (
+        (
+          field.type === "file" ||
+          field.type === "rich-text" ||
+          field.type === "email" ||
+          field.type === "url" ||
+          field.type === "date" ||
+          field.type === "color"
+        ) &&
+        initialRecord
+      ) {
         const prev = initialRecord[field.name];
         if (prev !== null && prev !== undefined && String(prev).trim() !== "") {
           values[field.name] = "";
@@ -109,6 +207,22 @@ function buildPayload(
       } catch {
         return { values, error: t("resource.validation.json", { field: fieldLabel(field) }) };
       }
+    } else if (field.type === "email") {
+      const trimmed = raw.trim();
+      if (!isValidEmailInput(trimmed)) return { values, error: t("resource.validation.email", { field: fieldLabel(field) }) };
+      values[field.name] = trimmed;
+    } else if (field.type === "url") {
+      const trimmed = raw.trim();
+      if (!isSafeHttpUrl(trimmed)) return { values, error: t("resource.validation.url", { field: fieldLabel(field) }) };
+      values[field.name] = trimmed;
+    } else if (field.type === "date") {
+      const trimmed = raw.trim();
+      if (!isValidDateInput(trimmed)) return { values, error: t("resource.validation.date", { field: fieldLabel(field) }) };
+      values[field.name] = trimmed;
+    } else if (field.type === "color") {
+      const trimmed = raw.trim();
+      if (!HEX_COLOR_RE.test(trimmed)) return { values, error: t("resource.validation.color", { field: fieldLabel(field) }) };
+      values[field.name] = normalizePickerColor(trimmed);
     } else {
       values[field.name] = raw;
     }
@@ -149,6 +263,44 @@ function formatCell(field: ResourceField, value: unknown, t: TFunc): ReactNode {
         #{id}
       </a>
     );
+  }
+  if (field.type === "tags") {
+    if (Array.isArray(value)) {
+      const items = value.map((item) => String(item).trim()).filter((item) => item !== "");
+      return items.length === 0 ? "—" : items.join(", ");
+    }
+    const text = String(value).trim();
+    return text === "" ? "—" : text;
+  }
+  if (field.type === "color") {
+    const hex = String(value).trim();
+    if (hex === "") return "—";
+    return (
+      <span className="inline-flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="inline-block h-3.5 w-3.5 rounded-sm border border-border"
+          style={{ backgroundColor: hex }}
+        />
+        <span className="font-mono text-[13px]">{hex}</span>
+      </span>
+    );
+  }
+  if (field.type === "url") {
+    const rawUrl = String(value).trim();
+    if (rawUrl === "") return "—";
+    if (isSafeHttpUrl(rawUrl)) {
+      return (
+        <a href={rawUrl} target="_blank" rel="noopener noreferrer" className="underline">
+          {rawUrl}
+        </a>
+      );
+    }
+    return rawUrl;
+  }
+  if (field.type === "email" || field.type === "date") {
+    const text = String(value).trim();
+    return text === "" ? "—" : text;
   }
   if (typeof value === "boolean") return value ? t("resource.yes") : t("resource.no");
   if (typeof value === "object") return JSON.stringify(value);
@@ -388,6 +540,77 @@ function RichTextFieldControl({
   );
 }
 
+function ColorFieldControl({
+  field,
+  value,
+  onChange,
+  t,
+}: {
+  field: ResourceField;
+  value: string;
+  onChange: (value: string) => void;
+  t: TFunc;
+}) {
+  const trimmed = value.trim();
+  const pickerValue = normalizePickerColor(trimmed);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <input
+        type="color"
+        aria-label={fieldLabel(field)}
+        value={pickerValue}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-9 w-12 cursor-pointer rounded-[var(--radius)] border border-border bg-transparent p-1"
+      />
+      <span className="font-mono text-[13px] text-muted-foreground" data-testid={`color-value-${field.name}`}>
+        {trimmed !== "" ? trimmed : "—"}
+      </span>
+      {!field.required && trimmed !== "" ? (
+        <Button type="button" variant="subtle" size="sm" onClick={() => onChange("")}>
+          {t("resource.colorClear")}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function TagsFieldControl({
+  field,
+  value,
+  onChange,
+  t,
+}: {
+  field: ResourceField;
+  value: string;
+  onChange: (value: string) => void;
+  t: TFunc;
+}) {
+  const previewTags = parseTagsInput(value);
+  return (
+    <div className="space-y-2">
+      <Input
+        aria-label={fieldLabel(field)}
+        type="text"
+        placeholder={t("resource.tagsPlaceholder")}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {previewTags.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5" data-testid={`tags-preview-${field.name}`}>
+          {previewTags.map((tag, index) => (
+            <span
+              key={`${tag}-${index}`}
+              className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[12px]"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function FieldControl({
   field,
   value,
@@ -407,6 +630,12 @@ function FieldControl({
   if (field.type === "rich-text" || field.widget === "rich-text") {
     const storedHtml = typeof storedValue === "string" ? storedValue : undefined;
     return <RichTextFieldControl field={field} value={value} storedHtml={storedHtml} onChange={onChange} t={t} />;
+  }
+  if (field.type === "color" || field.widget === "color") {
+    return <ColorFieldControl field={field} value={value} onChange={onChange} t={t} />;
+  }
+  if (field.type === "tags" || field.widget === "tags") {
+    return <TagsFieldControl field={field} value={value} onChange={onChange} t={t} />;
   }
   if (field.relation) {
     return (
@@ -447,6 +676,36 @@ function FieldControl({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         rows={field.type === "json" ? 5 : 4}
+      />
+    );
+  }
+  if (field.type === "email" || field.widget === "email") {
+    return (
+      <Input
+        aria-label={fieldLabel(field)}
+        type="email"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
+  if (field.type === "url" || field.widget === "url") {
+    return (
+      <Input
+        aria-label={fieldLabel(field)}
+        type="url"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
+  if (field.type === "date" || field.widget === "date") {
+    return (
+      <Input
+        aria-label={fieldLabel(field)}
+        type="date"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
       />
     );
   }

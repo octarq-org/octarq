@@ -181,7 +181,9 @@ func compile(schema Schema) (*compiled, error) {
 		}
 		storageType := ontology.FieldType(f.Type)
 		storageWidget := ontology.Widget(f.Widget)
-		if isAdvancedFieldType(f.Type) {
+		defaultVal := f.Default
+		switch {
+		case isRestrictedAdvancedFieldType(f.Type):
 			if len(f.Options) > 0 {
 				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare options", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
 			}
@@ -197,11 +199,45 @@ func compile(schema Schema) (*compiled, error) {
 			if f.Indexed {
 				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot be indexed", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
 			}
-			storageType = ontology.TypeText
-			if (f.Type == fieldTypeFile && f.Widget == widgetUpload) || (f.Type == fieldTypeRichText && f.Widget == widgetRichText) {
+			if f.Type == fieldTypeTags {
+				storageType = ontology.TypeJSON
+				if f.Widget == widgetTags {
+					storageWidget = ""
+				}
+			} else {
+				storageType = ontology.TypeText
+				if (f.Type == fieldTypeFile && f.Widget == widgetUpload) || (f.Type == fieldTypeRichText && f.Widget == widgetRichText) {
+					storageWidget = ""
+				}
+			}
+		case isStringSemanticFieldType(f.Type):
+			if len(f.Options) > 0 {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare options", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Relation != nil {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare relation", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Default != nil {
+				canonical, err := normalizeSemanticString(f.Type, f.Required, *f.Default)
+				if err != nil {
+					return nil, fmt.Errorf("%w: resource %q field %q default: %v", ErrInvalidPayload, schema.Slug, f.Name, err)
+				}
+				defaultVal = &canonical
+			}
+			storageType = ontology.TypeString
+			if (f.Type == fieldTypeEmail && f.Widget == widgetEmail) ||
+				(f.Type == fieldTypeURL && f.Widget == widgetURL) ||
+				(f.Type == fieldTypeDate && f.Widget == widgetDate) ||
+				(f.Type == fieldTypeColor && f.Widget == widgetColor) {
 				storageWidget = ""
 			}
-		} else {
+			if f.Filterable {
+				explicitFilter = true
+			}
+			if f.Sortable {
+				explicitSort = true
+			}
+		default:
 			if f.Filterable {
 				explicitFilter = true
 			}
@@ -216,7 +252,7 @@ func compile(schema Schema) (*compiled, error) {
 			Required:   f.Required,
 			Unique:     f.Unique,
 			Indexed:    f.Indexed,
-			Default:    f.Default,
+			Default:    defaultVal,
 			Label:      f.Label,
 			Widget:     storageWidget,
 			ListColumn: f.ListColumn,
@@ -273,10 +309,13 @@ func compile(schema Schema) (*compiled, error) {
 				seenOpt[opt] = true
 			}
 		}
-		if isAdvancedFieldType(f.Type) {
+		if isRestrictedAdvancedFieldType(f.Type) {
 			continue
 		}
 		kind := ontology.FieldType(f.Type)
+		if isStringSemanticFieldType(f.Type) {
+			kind = ontology.TypeString
+		}
 		if explicitFilter {
 			if f.Filterable {
 				c.filterable[f.Name] = true
@@ -305,7 +344,7 @@ func compile(schema Schema) (*compiled, error) {
 			if !ok {
 				return nil, fmt.Errorf("%w: resource %q search field %q is not declared", ErrInvalidPayload, schema.Slug, name)
 			}
-			if f.Type != string(ontology.TypeString) && f.Type != string(ontology.TypeText) {
+			if !isStringBackedFieldType(f.Type) {
 				return nil, fmt.Errorf("%w: resource %q search field %q must be a string or text field", ErrInvalidPayload, schema.Slug, name)
 			}
 			c.searchable = append(c.searchable, name)

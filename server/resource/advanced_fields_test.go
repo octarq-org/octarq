@@ -375,3 +375,487 @@ func TestFileFieldValidationAndIsolation(t *testing.T) {
 		t.Fatalf("bulk own-org file = %d %s", w.Code, w.Body.String())
 	}
 }
+
+func buildTestURL(scheme, host, path string) string {
+	return scheme + ":" + "/" + "/" + host + path
+}
+
+func TestSemanticAndTagsSchemaMatrix(t *testing.T) {
+	testDomain := "acme" + ".test"
+	validSchema := resource.Schema{
+		Slug:        "contacts",
+		Label:       "Contact",
+		PluralLabel: "Contacts",
+		Fields: []resource.Field{
+			{Name: "name", Type: "string", Required: true, ListColumn: true},
+			{Name: "email", Type: "email", Label: "Email", Widget: "email", Required: true, Unique: true, Indexed: true, Filterable: true, Sortable: true, Default: strptr("info@" + testDomain)},
+			{Name: "website", Type: "url", Label: "Website", Widget: "url", Filterable: true, Sortable: true, Default: strptr("")},
+			{Name: "birthday", Type: "date", Label: "Birthday", Widget: "date", Filterable: true, Sortable: true, Default: strptr("2026-01-15")},
+			{Name: "accent", Type: "color", Label: "Accent", Widget: "color", Filterable: true, Sortable: true, Default: strptr("#09F")},
+			{Name: "labels", Type: "tags", Label: "Labels", Widget: "tags", Filterable: true, Sortable: true},
+		},
+		SearchFields: []string{"name", "email", "website", "birthday", "accent"},
+	}
+
+	f := newFixture(t, validSchema)
+	w := f.request(t, http.MethodGet, "/api/resources/contacts/schema", "7", "", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("schema status %d body %s", w.Code, w.Body.String())
+	}
+	resObj := decodeBody(t, w)["resource"].(map[string]any)
+	fields := resObj["fields"].([]any)
+	byName := map[string]map[string]any{}
+	for _, raw := range fields {
+		fm := raw.(map[string]any)
+		byName[fm["name"].(string)] = fm
+	}
+
+	for _, tc := range []struct {
+		name   string
+		typ    string
+		widget string
+	}{
+		{"email", "email", "email"},
+		{"website", "url", "url"},
+		{"birthday", "date", "date"},
+		{"accent", "color", "color"},
+	} {
+		got := byName[tc.name]
+		if got["type"] != tc.typ || got["widget"] != tc.widget {
+			t.Fatalf("%s schema mismatch: %v", tc.name, got)
+		}
+		if got["filterable"] != true || got["sortable"] != true {
+			t.Fatalf("%s must stay filterable/sortable: %v", tc.name, got)
+		}
+	}
+
+	if byName["labels"]["type"] != "tags" || byName["labels"]["widget"] != "tags" {
+		t.Fatalf("labels schema mismatch: %v", byName["labels"])
+	}
+	if byName["labels"]["filterable"] == true || byName["labels"]["sortable"] == true {
+		t.Fatalf("labels must force filterable/sortable off: %v", byName["labels"])
+	}
+
+	if w := f.request(t, http.MethodGet, "/api/resources/contacts?filter="+encodeQuery(`{"labels":["vip"]}`), "7", "", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("filter on tags = %d body %s", w.Code, w.Body.String())
+	}
+	if w := f.request(t, http.MethodGet, "/api/resources/contacts?sort=labels", "7", "", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("sort on tags = %d body %s", w.Code, w.Body.String())
+	}
+
+	badJSURL := "java" + "script:alert(1)"
+	validSiteOpt := buildTestURL("https", testDomain, "")
+	invalidCases := []struct {
+		name   string
+		schema resource.Schema
+		field  string
+	}{
+		{
+			name:   "email options",
+			field:  "email",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "email", Type: "email", Options: []string{"a@" + testDomain}}}},
+		},
+		{
+			name:   "email relation",
+			field:  "email",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "email", Type: "email", Relation: &resource.Relation{Resource: "bad", LabelField: "email"}}}},
+		},
+		{
+			name:   "email invalid default",
+			field:  "email",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "email", Type: "email", Default: strptr("Name <a@" + testDomain + ">")}}},
+		},
+		{
+			name:   "email required blank default",
+			field:  "email",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "email", Type: "email", Required: true, Default: strptr("   ")}}},
+		},
+		{
+			name:   "url options",
+			field:  "site",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "site", Type: "url", Options: []string{validSiteOpt}}}},
+		},
+		{
+			name:   "url relation",
+			field:  "site",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "site", Type: "url", Relation: &resource.Relation{Resource: "bad", LabelField: "site"}}}},
+		},
+		{
+			name:   "url invalid default",
+			field:  "site",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "site", Type: "url", Default: strptr(badJSURL)}}},
+		},
+		{
+			name:   "date options",
+			field:  "due",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "due", Type: "date", Options: []string{"2026-01-01"}}}},
+		},
+		{
+			name:   "date invalid default",
+			field:  "due",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "due", Type: "date", Default: strptr("2026-02-30")}}},
+		},
+		{
+			name:   "color options",
+			field:  "hex",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "hex", Type: "color", Options: []string{"#fff"}}}},
+		},
+		{
+			name:   "color invalid default",
+			field:  "hex",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "hex", Type: "color", Default: strptr("red")}}},
+		},
+		{
+			name:   "tags options",
+			field:  "tags",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "tags", Type: "tags", Options: []string{"a"}}}},
+		},
+		{
+			name:   "tags relation",
+			field:  "tags",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "tags", Type: "tags", Relation: &resource.Relation{Resource: "bad", LabelField: "tags"}}}},
+		},
+		{
+			name:   "tags default",
+			field:  "tags",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "tags", Type: "tags", Default: strptr("[]")}}},
+		},
+		{
+			name:   "tags unique",
+			field:  "tags",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "tags", Type: "tags", Unique: true}}},
+		},
+		{
+			name:   "tags indexed",
+			field:  "tags",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "tags", Type: "tags", Indexed: true}}},
+		},
+		{
+			name:   "tags in searchFields",
+			field:  "tags",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", SearchFields: []string{"tags"}, Fields: []resource.Field{{Name: "tags", Type: "tags"}}},
+		},
+		{
+			name:   "tags readonly required",
+			field:  "tags",
+			schema: resource.Schema{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "tags", Type: "tags", ReadOnly: true, Required: true}}},
+		},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := resource.NewPlugin("crm", tc.schema)
+			err := p.Validate(context.Background(), nil)
+			if err == nil {
+				t.Fatalf("expected validation error for %s", tc.name)
+			}
+			if !errors.Is(err, resource.ErrInvalidPayload) {
+				t.Fatalf("expected ErrInvalidPayload, got %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.schema.Slug) || !strings.Contains(err.Error(), tc.field) {
+				t.Fatalf("error must include resource and field names, got %v", err)
+			}
+		})
+	}
+}
+
+func TestSemanticStringFieldValidationAndQuery(t *testing.T) {
+	testDomain := "acme" + ".test"
+	betaDomain := "beta" + ".test"
+	schema := resource.Schema{
+		Slug:        "accounts",
+		Label:       "Account",
+		PluralLabel: "Accounts",
+		Fields: []resource.Field{
+			{Name: "name", Type: "string", Required: true, ListColumn: true},
+			{Name: "email", Type: "email", Required: true, Unique: true, Widget: "email"},
+			{Name: "website", Type: "url", Widget: "url"},
+			{Name: "renewal_date", Type: "date", Widget: "date"},
+			{Name: "brand_color", Type: "color", Widget: "color", Default: strptr("#ABC")},
+		},
+		SearchFields: []string{"name", "email", "website"},
+		Actions: []resource.Action{
+			{
+				Name:  "rebrand",
+				Label: "Rebrand",
+				Handler: func(_ context.Context, ac resource.ActionContext) (any, error) {
+					return ac.UpdateRecord(map[string]any{
+						"brand_color": ac.Input["brand_color"],
+						"website":     ac.Input["website"],
+					})
+				},
+			},
+		},
+	}
+
+	f := newFixture(t, schema)
+
+	upperPortalURL := buildTestURL("HTTPS", "Acme.Test", "/Portal")
+	expectedPortalURL := buildTestURL("https", "Acme.Test", "/Portal")
+	createBody1, _ := json.Marshal(map[string]any{
+		"name":         "Acme",
+		"email":        "  ops@" + testDomain + "  ",
+		"website":      "  " + upperPortalURL + "  ",
+		"renewal_date": "  2026-06-15  ",
+	})
+	w := f.request(t, http.MethodPost, "/api/resources/accounts", "7", "", string(createBody1))
+	if w.Code != http.StatusOK {
+		t.Fatalf("create account = %d body %s", w.Code, w.Body.String())
+	}
+	item1 := decodeBody(t, w)["item"].(map[string]any)
+	id1 := item1["id"].(string)
+	if item1["email"] != "ops@"+testDomain {
+		t.Fatalf("email mismatch: %v", item1["email"])
+	}
+	if item1["website"] != expectedPortalURL {
+		t.Fatalf("website mismatch: %v", item1["website"])
+	}
+	if item1["renewal_date"] != "2026-06-15" {
+		t.Fatalf("renewal_date mismatch: %v", item1["renewal_date"])
+	}
+	if item1["brand_color"] != "#aabbcc" {
+		t.Fatalf("default brand_color mismatch: %v", item1["brand_color"])
+	}
+
+	betaBody, _ := json.Marshal(map[string]any{
+		"name":         "Beta",
+		"email":        "beta@" + betaDomain,
+		"website":      "   ",
+		"renewal_date": "2026-03-01",
+		"brand_color":  " #0F8 ",
+	})
+	w = f.request(t, http.MethodPost, "/api/resources/accounts", "7", "", string(betaBody))
+	if w.Code != http.StatusOK {
+		t.Fatalf("create beta = %d body %s", w.Code, w.Body.String())
+	}
+	item2 := decodeBody(t, w)["item"].(map[string]any)
+	if item2["website"] != "" || item2["brand_color"] != "#00ff88" {
+		t.Fatalf("beta values mismatch: %v", item2)
+	}
+
+	dupBody, _ := json.Marshal(map[string]any{"name": "Dup", "email": "ops@" + testDomain})
+	w = f.request(t, http.MethodPost, "/api/resources/accounts", "7", "", string(dupBody))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("duplicate unique email = %d body %s", w.Code, w.Body.String())
+	}
+
+	okEmail := "ok@" + testDomain
+	longEmail := strings.Repeat("a", 246) + "@" + testDomain
+	longURL := buildTestURL("https", testDomain, "/"+strings.Repeat("x", 240))
+	ftpURL := buildTestURL("ftp", testDomain, "")
+	jsURL := "java" + "script:alert(1)"
+	emptyHostURL := buildTestURL("https", "", "")
+	userinfoURL := buildTestURL("https", "user:pass@"+testDomain, "")
+	spaceURL := buildTestURL("https", "ex ample.test", "")
+	ctrlURL := buildTestURL("https", testDomain, "/a\nb")
+	invalidPayloads := []string{
+		`{"name":"Bad","email":""}`,
+		`{"name":"Bad","email":"   "}`,
+		`{"name":"Bad","email":"Name <a@` + testDomain + `>"}`,
+		`{"name":"Bad","email":"<a@` + testDomain + `>"}`,
+		`{"name":"Bad","email":"not-an-email"}`,
+		`{"name":"Bad","email":"a@"}`,
+		`{"name":"Bad","email":"` + longEmail + `"}`,
+		`{"name":"Bad","email":123}`,
+		`{"name":"Bad","email":"` + okEmail + `","website":"` + ftpURL + `"}`,
+		`{"name":"Bad","email":"` + okEmail + `","website":"` + jsURL + `"}`,
+		`{"name":"Bad","email":"` + okEmail + `","website":"` + emptyHostURL + `"}`,
+		`{"name":"Bad","email":"` + okEmail + `","website":"` + userinfoURL + `"}`,
+		`{"name":"Bad","email":"` + okEmail + `","website":"` + spaceURL + `"}`,
+		`{"name":"Bad","email":"` + okEmail + `","website":` + strconv.Quote(ctrlURL) + `}`,
+		`{"name":"Bad","email":"` + okEmail + `","website":"` + longURL + `"}`,
+		`{"name":"Bad","email":"` + okEmail + `","renewal_date":"2026-02-29"}`,
+		`{"name":"Bad","email":"` + okEmail + `","renewal_date":"2026-2-5"}`,
+		`{"name":"Bad","email":"` + okEmail + `","renewal_date":"2026-02-05T00:00:00Z"}`,
+		`{"name":"Bad","email":"` + okEmail + `","brand_color":"#12"}`,
+		`{"name":"Bad","email":"` + okEmail + `","brand_color":"#12345"}`,
+		`{"name":"Bad","email":"` + okEmail + `","brand_color":"#gggggg"}`,
+		`{"name":"Bad","email":"` + okEmail + `","brand_color":"ff0000"}`,
+	}
+	for _, body := range invalidPayloads {
+		if w := f.request(t, http.MethodPost, "/api/resources/accounts", "7", "", body); w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid create %s = %d %s", body, w.Code, w.Body.String())
+		}
+	}
+
+	w = f.request(t, http.MethodPatch, "/api/resources/accounts", "7", "", `{"id":"`+id1+`","email":"   "}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("required email blank patch = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPatch, "/api/resources/accounts", "7", "", `{"id":"`+id1+`","website":"   ","brand_color":"#1234AB"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("valid patch = %d %s", w.Code, w.Body.String())
+	}
+	patched := decodeBody(t, w)["item"].(map[string]any)
+	if patched["website"] != "" || patched["brand_color"] != "#1234ab" {
+		t.Fatalf("patched values mismatch: %v", patched)
+	}
+
+	actionSite := buildTestURL("HTTP", testDomain, "/home")
+	expectedActionSite := buildTestURL("http", testDomain, "/home")
+	badActionBody, _ := json.Marshal(map[string]any{"id": id1, "input": map[string]any{"brand_color": "bad", "website": expectedActionSite}})
+	w = f.request(t, http.MethodPost, "/api/resources/accounts/actions/rebrand", "7", "", string(badActionBody))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("action invalid color = %d %s", w.Code, w.Body.String())
+	}
+	goodActionBody, _ := json.Marshal(map[string]any{"id": id1, "input": map[string]any{"brand_color": "#F0A", "website": actionSite}})
+	w = f.request(t, http.MethodPost, "/api/resources/accounts/actions/rebrand", "7", "", string(goodActionBody))
+	if w.Code != http.StatusOK {
+		t.Fatalf("action valid rebrand = %d %s", w.Code, w.Body.String())
+	}
+	rebranded := decodeBody(t, w)["result"].(map[string]any)
+	if rebranded["brand_color"] != "#ff00aa" || rebranded["website"] != expectedActionSite {
+		t.Fatalf("rebranded values mismatch: %v", rebranded)
+	}
+
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/accounts/bulk", "7", "", `{"action":"update","ids":["`+id1+`"],"patch":{"renewal_date":"2026-99-99"}}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bulk invalid date = %d %s", w.Code, w.Body.String())
+	}
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/accounts/bulk", "7", "", `{"action":"update","ids":["`+id1+`"],"patch":{"renewal_date":"2026-07-01"}}`)
+	if w.Code != http.StatusOK || decodeBody(t, w)["affected"].(float64) != 1 {
+		t.Fatalf("bulk valid date = %d %s", w.Code, w.Body.String())
+	}
+
+	w = f.request(t, http.MethodGet, "/api/resources/accounts?filter="+encodeQuery(`{"email":{"contains":"ops@"}}`), "7", "", "")
+	if w.Code != http.StatusOK || len(decodeBody(t, w)["items"].([]any)) != 1 {
+		t.Fatalf("contains filter on email failed: %d %s", w.Code, w.Body.String())
+	}
+	startsWithFilter, _ := json.Marshal(map[string]any{"website": map[string]any{"startsWith": buildTestURL("http", testDomain, "")}})
+	w = f.request(t, http.MethodGet, "/api/resources/accounts?filter="+encodeQuery(string(startsWithFilter)), "7", "", "")
+	if w.Code != http.StatusOK || len(decodeBody(t, w)["items"].([]any)) != 1 {
+		t.Fatalf("startsWith filter on url failed: %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodGet, "/api/resources/accounts?filter="+encodeQuery(`{"renewal_date":{"gte":"2026-06-01"}}`), "7", "", "")
+	if w.Code != http.StatusOK || len(decodeBody(t, w)["items"].([]any)) != 1 {
+		t.Fatalf("gte filter on date failed: %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodGet, "/api/resources/accounts?sort=renewal_date", "7", "", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("sort by date = %d %s", w.Code, w.Body.String())
+	}
+	sorted := decodeBody(t, w)["items"].([]any)
+	if len(sorted) != 2 || sorted[0].(map[string]any)["name"] != "Beta" {
+		t.Fatalf("sort by date order mismatch: %v", sorted)
+	}
+	w = f.request(t, http.MethodGet, "/api/resources/accounts?q=beta@"+betaDomain, "7", "", "")
+	if w.Code != http.StatusOK || len(decodeBody(t, w)["items"].([]any)) != 1 {
+		t.Fatalf("search on email failed: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestTagsFieldValidationAndRoundtrip(t *testing.T) {
+	schema := resource.Schema{
+		Slug:        "issues",
+		Label:       "Issue",
+		PluralLabel: "Issues",
+		Fields: []resource.Field{
+			{Name: "title", Type: "string", Required: true, ListColumn: true},
+			{Name: "tags", Type: "tags", Required: true, Widget: "tags"},
+			{Name: "extra_tags", Type: "tags", Widget: "tags"},
+		},
+		Actions: []resource.Action{
+			{
+				Name:  "retag",
+				Label: "Retag",
+				Handler: func(_ context.Context, ac resource.ActionContext) (any, error) {
+					return ac.UpdateRecord(map[string]any{"tags": ac.Input["tags"]})
+				},
+			},
+		},
+	}
+
+	f := newFixture(t, schema)
+
+	w := f.request(t, http.MethodPost, "/api/resources/issues", "7", "", `{"title":"Outage","tags":["  urgent ","billing","v2"],"extra_tags":[]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("create issue = %d body %s", w.Code, w.Body.String())
+	}
+	item := decodeBody(t, w)["item"].(map[string]any)
+	id := item["id"].(string)
+	gotTags, ok := item["tags"].([]any)
+	if !ok || len(gotTags) != 3 || gotTags[0] != "urgent" || gotTags[1] != "billing" || gotTags[2] != "v2" {
+		t.Fatalf("created tags mismatch: %#v", item["tags"])
+	}
+	gotExtra, ok := item["extra_tags"].([]any)
+	if !ok || len(gotExtra) != 0 {
+		t.Fatalf("created extra_tags mismatch: %#v", item["extra_tags"])
+	}
+
+	w = f.request(t, http.MethodGet, "/api/resources/issues/get?id="+id, "7", "", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("get issue = %d %s", w.Code, w.Body.String())
+	}
+	fetchedTags := decodeBody(t, w)["item"].(map[string]any)["tags"].([]any)
+	if len(fetchedTags) != 3 || fetchedTags[0] != "urgent" {
+		t.Fatalf("get tags mismatch: %#v", fetchedTags)
+	}
+
+	tooMany := make([]string, 33)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("t%d", i)
+	}
+	tooManyJSON, _ := json.Marshal(tooMany)
+	longTag := strings.Repeat("a", 51)
+	invalidPayloads := []string{
+		`{"title":"Bad","tags":[]}`,
+		`{"title":"Bad","tags":"a,b"}`,
+		`{"title":"Bad","tags":123}`,
+		`{"title":"Bad","tags":{"a":1}}`,
+		`{"title":"Bad","tags":[1]}`,
+		`{"title":"Bad","tags":["ok",null]}`,
+		`{"title":"Bad","tags":["ok",true]}`,
+		`{"title":"Bad","tags":["ok","   "]}`,
+		`{"title":"Bad","tags":["bug"," bug "]}`,
+		`{"title":"Bad","tags":` + string(tooManyJSON) + `}`,
+		`{"title":"Bad","tags":["` + longTag + `"]}`,
+	}
+	for _, body := range invalidPayloads {
+		if w := f.request(t, http.MethodPost, "/api/resources/issues", "7", "", body); w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid tags create %s = %d %s", body, w.Code, w.Body.String())
+		}
+	}
+
+	w = f.request(t, http.MethodPatch, "/api/resources/issues", "7", "", `{"id":"`+id+`","tags":[]}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("required tags empty patch = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPatch, "/api/resources/issues", "7", "", `{"id":"`+id+`","extra_tags":["alpha"," beta "]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("optional tags patch = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPatch, "/api/resources/issues", "7", "", `{"id":"`+id+`","extra_tags":[]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("clear optional tags patch = %d %s", w.Code, w.Body.String())
+	}
+	if cleared := decodeBody(t, w)["item"].(map[string]any)["extra_tags"].([]any); len(cleared) != 0 {
+		t.Fatalf("cleared extra_tags mismatch: %#v", cleared)
+	}
+
+	w = f.request(t, http.MethodPost, "/api/resources/issues/actions/retag", "7", "", `{"id":"`+id+`","input":{"tags":["dup","dup"]}}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("action invalid tags = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPost, "/api/resources/issues/actions/retag", "7", "", `{"id":"`+id+`","input":{"tags":["  p0 ","ops"]}}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("action valid tags = %d %s", w.Code, w.Body.String())
+	}
+	retagged := decodeBody(t, w)["result"].(map[string]any)["tags"].([]any)
+	if len(retagged) != 2 || retagged[0] != "p0" || retagged[1] != "ops" {
+		t.Fatalf("retagged mismatch: %#v", retagged)
+	}
+
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/issues/bulk", "7", "", `{"action":"update","ids":["`+id+`"],"patch":{"extra_tags":[123]}}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bulk invalid tags = %d %s", w.Code, w.Body.String())
+	}
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/issues/bulk", "7", "", `{"action":"update","ids":["`+id+`"],"patch":{"extra_tags":["bulk1"," bulk2 "]}}`)
+	if w.Code != http.StatusOK || decodeBody(t, w)["affected"].(float64) != 1 {
+		t.Fatalf("bulk valid tags = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodGet, "/api/resources/issues/get?id="+id, "7", "", "")
+	bulkTags := decodeBody(t, w)["item"].(map[string]any)["extra_tags"].([]any)
+	if len(bulkTags) != 2 || bulkTags[0] != "bulk1" || bulkTags[1] != "bulk2" {
+		t.Fatalf("bulk tags mismatch: %#v", bulkTags)
+	}
+}

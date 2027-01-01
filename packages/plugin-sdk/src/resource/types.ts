@@ -8,7 +8,12 @@ export type ResourceFieldType =
   | "uuid"
   | "json"
   | "file"
-  | "rich-text";
+  | "rich-text"
+  | "email"
+  | "url"
+  | "date"
+  | "color"
+  | "tags";
 
 export type ResourceFieldWidget =
   | "text"
@@ -17,6 +22,10 @@ export type ResourceFieldWidget =
   | "checkbox"
   | "select"
   | "date"
+  | "email"
+  | "url"
+  | "color"
+  | "tags"
   | "json"
   | "upload"
   | "rich-text"

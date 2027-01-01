@@ -15,7 +15,9 @@ var helpdeskSchemas = []resource.Schema{
 		Slug: "customers", Label: "Customer", PluralLabel: "Customers", Icon: "users",
 		Fields: []resource.Field{
 			{Name: "name", Type: "string", Label: "Name", Required: true, ListColumn: true},
-			{Name: "email", Type: "string", Label: "Email", Indexed: true, ListColumn: true},
+			{Name: "email", Type: "email", Label: "Email", Widget: "email", Indexed: true, ListColumn: true},
+			{Name: "website", Type: "url", Label: "Website", Widget: "url"},
+			{Name: "brand_color", Type: "color", Label: "Brand color", Widget: "color"},
 			{Name: "plan", Type: "string", Label: "Plan", Options: []string{"starter", "growth", "enterprise"}, Default: strPtr("starter"), ListColumn: true},
 			{Name: "notes", Type: "text", Label: "Notes", Widget: "textarea"},
 			{Name: "logo", Type: "file", Label: "Logo", Widget: "upload"},
@@ -33,6 +35,8 @@ var helpdeskSchemas = []resource.Schema{
 			{Name: "customer_id", Type: "string", Label: "Customer", Indexed: true, Relation: &resource.Relation{Resource: "customers", LabelField: "name"}},
 			{Name: "assignee", Type: "string", Label: "Assignee", ListColumn: true},
 			{Name: "due_at", Type: "timestamp", Label: "Due at"},
+			{Name: "due_date", Type: "date", Label: "Due date", Widget: "date"},
+			{Name: "tags", Type: "tags", Label: "Tags", Widget: "tags"},
 		},
 		Actions: []resource.Action{
 			{

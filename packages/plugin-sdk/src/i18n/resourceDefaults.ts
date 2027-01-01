@@ -43,11 +43,20 @@ export interface ResourceMessages {
   fileUploadFailed: string;
   richTextPreview: string;
   richTextPreviewEmpty: string;
+  colorClear: string;
+  tagsPlaceholder: string;
   validation: {
     required: string;
     integer: string;
     number: string;
     json: string;
+    email: string;
+    url: string;
+    date: string;
+    color: string;
+    tagsDuplicate: string;
+    tagsMaxCount: string;
+    tagsMaxLength: string;
   };
 }
 
@@ -98,11 +107,20 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       fileUploadFailed: "File upload failed.",
       richTextPreview: "Preview",
       richTextPreviewEmpty: "Save to preview sanitized HTML.",
+      colorClear: "Clear",
+      tagsPlaceholder: "Separate tags with commas",
       validation: {
         required: "{{field}} is required.",
         integer: "{{field}} must be a whole number.",
         number: "{{field}} must be a number.",
         json: "{{field}} must be valid JSON.",
+        email: "{{field}} must be a valid email address.",
+        url: "{{field}} must be a valid http or https URL.",
+        date: "{{field}} must use the YYYY-MM-DD date format.",
+        color: "{{field}} must be a hex color such as #1a2b3c.",
+        tagsDuplicate: "{{field}} cannot contain duplicate tags.",
+        tagsMaxCount: "{{field}} can contain at most 32 tags.",
+        tagsMaxLength: "Each tag in {{field}} can contain at most 50 characters.",
       },
     },
   },
@@ -152,11 +170,20 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       fileUploadFailed: "文件上传失败。",
       richTextPreview: "预览",
       richTextPreviewEmpty: "保存后可预览净化后的 HTML。",
+      colorClear: "清除",
+      tagsPlaceholder: "使用逗号分隔标签",
       validation: {
         required: "{{field}}为必填项。",
         integer: "{{field}}必须是整数。",
         number: "{{field}}必须是数字。",
         json: "{{field}}必须是有效的 JSON。",
+        email: "{{field}}必须是有效的电子邮箱地址。",
+        url: "{{field}}必须是有效的 http 或 https 链接。",
+        date: "{{field}}必须使用 YYYY-MM-DD 日期格式。",
+        color: "{{field}}必须是十六进制颜色，例如 #1a2b3c。",
+        tagsDuplicate: "{{field}}不能包含重复标签。",
+        tagsMaxCount: "{{field}}最多包含 32 个标签。",
+        tagsMaxLength: "{{field}}中的每个标签最多 50 个字符。",
       },
     },
   },
@@ -206,11 +233,20 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       fileUploadFailed: "Error al subir el archivo.",
       richTextPreview: "Vista previa",
       richTextPreviewEmpty: "Guarda para previsualizar el HTML saneado.",
+      colorClear: "Quitar",
+      tagsPlaceholder: "Separa las etiquetas con comas",
       validation: {
         required: "{{field}} es obligatorio.",
         integer: "{{field}} debe ser un número entero.",
         number: "{{field}} debe ser un número.",
         json: "{{field}} debe ser un JSON válido.",
+        email: "{{field}} debe ser una dirección de correo válida.",
+        url: "{{field}} debe ser una URL http o https válida.",
+        date: "{{field}} debe usar el formato de fecha YYYY-MM-DD.",
+        color: "{{field}} debe ser un color hexadecimal como #1a2b3c.",
+        tagsDuplicate: "{{field}} no puede contener etiquetas duplicadas.",
+        tagsMaxCount: "{{field}} puede contener como máximo 32 etiquetas.",
+        tagsMaxLength: "Cada etiqueta en {{field}} puede tener como máximo 50 caracteres.",
       },
     },
   },
@@ -260,11 +296,20 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       fileUploadFailed: "Falha ao enviar o arquivo.",
       richTextPreview: "Pré-visualização",
       richTextPreviewEmpty: "Salve para pré-visualizar o HTML higienizado.",
+      colorClear: "Limpar",
+      tagsPlaceholder: "Separe as tags por vírgula",
       validation: {
         required: "{{field}} é obrigatório.",
         integer: "{{field}} deve ser um número inteiro.",
         number: "{{field}} deve ser um número.",
         json: "{{field}} deve ser um JSON válido.",
+        email: "{{field}} deve ser um endereço de e-mail válido.",
+        url: "{{field}} deve ser uma URL http ou https válida.",
+        date: "{{field}} deve usar o formato de data YYYY-MM-DD.",
+        color: "{{field}} deve ser uma cor hexadecimal como #1a2b3c.",
+        tagsDuplicate: "{{field}} não pode conter tags duplicadas.",
+        tagsMaxCount: "{{field}} pode conter no máximo 32 tags.",
+        tagsMaxLength: "Cada tag em {{field}} pode ter no máximo 50 caracteres.",
       },
     },
   },
@@ -314,11 +359,20 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       fileUploadFailed: "ファイルのアップロードに失敗しました。",
       richTextPreview: "プレビュー",
       richTextPreviewEmpty: "保存するとサニタイズ済み HTML をプレビューできます。",
+      colorClear: "クリア",
+      tagsPlaceholder: "カンマ区切りでタグを入力",
       validation: {
         required: "{{field}}は必須です。",
         integer: "{{field}}は整数で入力してください。",
         number: "{{field}}は数値で入力してください。",
         json: "{{field}}は有効な JSON で入力してください。",
+        email: "{{field}}は有効なメールアドレスを入力してください。",
+        url: "{{field}}は有効な http または https の URL を入力してください。",
+        date: "{{field}}は YYYY-MM-DD 形式で入力してください。",
+        color: "{{field}}は #1a2b3c のような 16 進カラーで入力してください。",
+        tagsDuplicate: "{{field}}に重複するタグは指定できません。",
+        tagsMaxCount: "{{field}}に指定できるタグは最大 32 件です。",
+        tagsMaxLength: "{{field}}の各タグは最大 50 文字です。",
       },
     },
   },
