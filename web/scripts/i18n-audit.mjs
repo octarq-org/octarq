@@ -241,6 +241,11 @@ function checkHardcodedStrings() {
 }
 
 
+function isSdkDefaultsFile(fileName) {
+  const norm = fileName.split(path.sep).join("/");
+  return /packages\/plugin-sdk\/src\/i18n\/[^/]+\.ts$/.test(norm) && !/\/index\.ts$/.test(norm);
+}
+
 function collectObjectKeys(node, prefix, out) {
   if (!node || !ts.isObjectLiteralExpression(node)) return;
   for (const prop of node.properties) {
@@ -298,6 +303,21 @@ function definedKeysFor(sourceFiles, dictIdents) {
     const isPageDict = /web\/src\/i18n\/pages\/[^/]+\.ts$/.test(rel) && !rel.endsWith("index.ts");
 
     const visit = (node) => {
+      if (
+        isSdkDefaultsFile(rel) &&
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        ts.isObjectLiteralExpression(node.initializer)
+      ) {
+        const en = findProp(node.initializer, "en");
+        if (en && ts.isObjectLiteralExpression(en)) {
+          const keys = new Set();
+          collectObjectKeys(en, "", keys);
+          record(keys, rel);
+        }
+      }
+
       if (
         (isShellDict || isPageDict) &&
         ts.isVariableDeclaration(node) &&
@@ -615,6 +635,22 @@ function checkGoMenuI18n(defined) {
   checkGoMenuIcons();
 }
 
+function collectLocaleGaps(dictLit, enKeys, requiredLangs) {
+  const gaps = [];
+  for (const lang of requiredLangs) {
+    const block = findProp(dictLit, lang);
+    if (!block || !ts.isObjectLiteralExpression(block)) {
+      gaps.push(`${lang} (absent)`);
+      continue;
+    }
+    const langKeys = new Set();
+    collectObjectKeys(block, "", langKeys);
+    const missing = [...enKeys].filter((k) => !langKeys.has(k)).length;
+    if (missing > 0) gaps.push(`${lang} −${missing}`);
+  }
+  return gaps;
+}
+
 function checkLocaleCoverage(sourceFiles, dictIdents) {
   console.log("\n=== Checking Locale Coverage (plugin dictionaries) ===");
   const REQUIRED = ["zh", "es", "pt", "ja"];
@@ -633,18 +669,7 @@ function checkLocaleCoverage(sourceFiles, dictIdents) {
           if (en && ts.isObjectLiteralExpression(en)) {
             const enKeys = new Set();
             collectObjectKeys(en, "", enKeys);
-            const gaps = [];
-            for (const lang of REQUIRED) {
-              const block = findProp(dictLit, lang);
-              if (!block || !ts.isObjectLiteralExpression(block)) {
-                gaps.push(`${lang} (absent)`);
-                continue;
-              }
-              const langKeys = new Set();
-              collectObjectKeys(block, "", langKeys);
-              const missing = [...enKeys].filter((k) => !langKeys.has(k)).length;
-              if (missing > 0) gaps.push(`${lang} −${missing}`);
-            }
+            const gaps = collectLocaleGaps(dictLit, enKeys, REQUIRED);
             if (gaps.length) rows.push({ plugin: nameProp.text, total: enKeys.size, gaps });
           }
         }
@@ -653,6 +678,26 @@ function checkLocaleCoverage(sourceFiles, dictIdents) {
     };
     visit(sf);
   }
+
+  const sdkRows = [];
+  for (const sf of sourceFiles) {
+    if (!isSdkDefaultsFile(sf.fileName)) continue;
+    const visit = (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isObjectLiteralExpression(node.initializer)) {
+        const dictLit = node.initializer;
+        const en = findProp(dictLit, "en");
+        if (en && ts.isObjectLiteralExpression(en)) {
+          const enKeys = new Set();
+          collectObjectKeys(en, "", enKeys);
+          const gaps = collectLocaleGaps(dictLit, enKeys, REQUIRED);
+          if (gaps.length) sdkRows.push({ plugin: `plugin-sdk:${node.name.text}`, total: enKeys.size, gaps });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  rows.push(...sdkRows);
 
   if (rows.length === 0) {
     console.log("✅ every plugin dictionary ships all five locales in full");
