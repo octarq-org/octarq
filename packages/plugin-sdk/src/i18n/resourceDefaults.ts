@@ -1,0 +1,247 @@
+export interface ResourceMessages {
+  record: string;
+  records: string;
+  new: string;
+  edit: string;
+  editTitle: string;
+  delete: string;
+  deleteSelected: string;
+  save: string;
+  saving: string;
+  deleting: string;
+  cancel: string;
+  actions: string;
+  search: string;
+  searchPlaceholder: string;
+  filterBy: string;
+  all: string;
+  yes: string;
+  no: string;
+  loadingResource: string;
+  loadingRecords: string;
+  selectedCount: string;
+  selectAll: string;
+  selectRow: string;
+  sortBy: string;
+  emptyTitle: string;
+  emptyDetail: string;
+  deleteTitle: string;
+  bulkDeleteTitle: string;
+  deleteDetail: string;
+  bulkDeleteDetail: string;
+  requestFailed: string;
+  validation: {
+    required: string;
+    integer: string;
+    number: string;
+    json: string;
+  };
+}
+
+export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { resource: ResourceMessages }> = {
+  en: {
+    resource: {
+      record: "Record",
+      records: "{{label}}s",
+      new: "New {{label}}",
+      edit: "Edit",
+      editTitle: "Edit {{label}}",
+      delete: "Delete",
+      deleteSelected: "Delete selected",
+      save: "Save",
+      saving: "Saving…",
+      deleting: "Deleting…",
+      cancel: "Cancel",
+      actions: "Actions",
+      search: "Search",
+      searchPlaceholder: "Search {{plural}}",
+      filterBy: "Filter by {{field}}",
+      all: "All",
+      yes: "Yes",
+      no: "No",
+      loadingResource: "Loading resource",
+      loadingRecords: "Loading records",
+      selectedCount: "{{count}} selected",
+      selectAll: "Select all records",
+      selectRow: "Select {{id}}",
+      sortBy: "Sort by {{field}}",
+      emptyTitle: "No {{plural}} found",
+      emptyDetail: "Adjust the search or filters, or create the first record.",
+      deleteTitle: "Delete {{label}}?",
+      bulkDeleteTitle: "Delete {{count}} records?",
+      deleteDetail: "This record is removed permanently.",
+      bulkDeleteDetail: "The selected records are removed permanently.",
+      requestFailed: "The request failed. Try again.",
+      validation: {
+        required: "{{field}} is required.",
+        integer: "{{field}} must be a whole number.",
+        number: "{{field}} must be a number.",
+        json: "{{field}} must be valid JSON.",
+      },
+    },
+  },
+  zh: {
+    resource: {
+      record: "记录",
+      records: "{{label}}",
+      new: "新建{{label}}",
+      edit: "编辑",
+      editTitle: "编辑{{label}}",
+      delete: "删除",
+      deleteSelected: "删除所选",
+      save: "保存",
+      saving: "正在保存…",
+      deleting: "正在删除…",
+      cancel: "取消",
+      actions: "操作",
+      search: "搜索",
+      searchPlaceholder: "搜索{{plural}}",
+      filterBy: "按{{field}}筛选",
+      all: "全部",
+      yes: "是",
+      no: "否",
+      loadingResource: "正在加载资源",
+      loadingRecords: "正在加载记录",
+      selectedCount: "已选 {{count}} 项",
+      selectAll: "全选记录",
+      selectRow: "选择 {{id}}",
+      sortBy: "按{{field}}排序",
+      emptyTitle: "未找到{{plural}}",
+      emptyDetail: "请调整搜索或筛选条件，或创建第一条记录。",
+      deleteTitle: "删除{{label}}？",
+      bulkDeleteTitle: "删除这 {{count}} 条记录？",
+      deleteDetail: "此记录将被永久删除。",
+      bulkDeleteDetail: "所选记录将被永久删除。",
+      requestFailed: "请求失败，请重试。",
+      validation: {
+        required: "{{field}}为必填项。",
+        integer: "{{field}}必须是整数。",
+        number: "{{field}}必须是数字。",
+        json: "{{field}}必须是有效的 JSON。",
+      },
+    },
+  },
+  es: {
+    resource: {
+      record: "Registro",
+      records: "{{label}}s",
+      new: "Nuevo {{label}}",
+      edit: "Editar",
+      editTitle: "Editar {{label}}",
+      delete: "Eliminar",
+      deleteSelected: "Eliminar seleccionados",
+      save: "Guardar",
+      saving: "Guardando…",
+      deleting: "Eliminando…",
+      cancel: "Cancelar",
+      actions: "Acciones",
+      search: "Buscar",
+      searchPlaceholder: "Buscar {{plural}}",
+      filterBy: "Filtrar por {{field}}",
+      all: "Todos",
+      yes: "Sí",
+      no: "No",
+      loadingResource: "Cargando recurso",
+      loadingRecords: "Cargando registros",
+      selectedCount: "{{count}} seleccionados",
+      selectAll: "Seleccionar todos los registros",
+      selectRow: "Seleccionar {{id}}",
+      sortBy: "Ordenar por {{field}}",
+      emptyTitle: "No se encontraron {{plural}}",
+      emptyDetail: "Ajusta la búsqueda o los filtros, o crea el primer registro.",
+      deleteTitle: "¿Eliminar {{label}}?",
+      bulkDeleteTitle: "¿Eliminar {{count}} registros?",
+      deleteDetail: "Este registro se eliminará de forma permanente.",
+      bulkDeleteDetail: "Los registros seleccionados se eliminarán de forma permanente.",
+      requestFailed: "La solicitud falló. Inténtalo de nuevo.",
+      validation: {
+        required: "{{field}} es obligatorio.",
+        integer: "{{field}} debe ser un número entero.",
+        number: "{{field}} debe ser un número.",
+        json: "{{field}} debe ser un JSON válido.",
+      },
+    },
+  },
+  pt: {
+    resource: {
+      record: "Registro",
+      records: "{{label}}s",
+      new: "Novo {{label}}",
+      edit: "Editar",
+      editTitle: "Editar {{label}}",
+      delete: "Excluir",
+      deleteSelected: "Excluir selecionados",
+      save: "Salvar",
+      saving: "Salvando…",
+      deleting: "Excluindo…",
+      cancel: "Cancelar",
+      actions: "Ações",
+      search: "Buscar",
+      searchPlaceholder: "Buscar {{plural}}",
+      filterBy: "Filtrar por {{field}}",
+      all: "Todos",
+      yes: "Sim",
+      no: "Não",
+      loadingResource: "Carregando recurso",
+      loadingRecords: "Carregando registros",
+      selectedCount: "{{count}} selecionados",
+      selectAll: "Selecionar todos os registros",
+      selectRow: "Selecionar {{id}}",
+      sortBy: "Ordenar por {{field}}",
+      emptyTitle: "Nenhum {{plural}} encontrado",
+      emptyDetail: "Ajuste a busca ou os filtros, ou crie o primeiro registro.",
+      deleteTitle: "Excluir {{label}}?",
+      bulkDeleteTitle: "Excluir {{count}} registros?",
+      deleteDetail: "Este registro será removido permanentemente.",
+      bulkDeleteDetail: "Os registros selecionados serão removidos permanentemente.",
+      requestFailed: "A solicitação falhou. Tente novamente.",
+      validation: {
+        required: "{{field}} é obrigatório.",
+        integer: "{{field}} deve ser um número inteiro.",
+        number: "{{field}} deve ser um número.",
+        json: "{{field}} deve ser um JSON válido.",
+      },
+    },
+  },
+  ja: {
+    resource: {
+      record: "レコード",
+      records: "{{label}}",
+      new: "新規{{label}}",
+      edit: "編集",
+      editTitle: "{{label}}を編集",
+      delete: "削除",
+      deleteSelected: "選択項目を削除",
+      save: "保存",
+      saving: "保存中…",
+      deleting: "削除中…",
+      cancel: "キャンセル",
+      actions: "操作",
+      search: "検索",
+      searchPlaceholder: "{{plural}}を検索",
+      filterBy: "{{field}}で絞り込み",
+      all: "すべて",
+      yes: "はい",
+      no: "いいえ",
+      loadingResource: "リソースを読み込み中",
+      loadingRecords: "レコードを読み込み中",
+      selectedCount: "{{count}} 件選択中",
+      selectAll: "すべてのレコードを選択",
+      selectRow: "{{id}}を選択",
+      sortBy: "{{field}}で並び替え",
+      emptyTitle: "{{plural}}が見つかりません",
+      emptyDetail: "検索やフィルター条件を調整するか、最初のレコードを作成してください。",
+      deleteTitle: "{{label}}を削除しますか？",
+      bulkDeleteTitle: "{{count}} 件のレコードを削除しますか？",
+      deleteDetail: "このレコードは完全に削除されます。",
+      bulkDeleteDetail: "選択したレコードは完全に削除されます。",
+      requestFailed: "リクエストに失敗しました。もう一度お試しください。",
+      validation: {
+        required: "{{field}}は必須です。",
+        integer: "{{field}}は整数で入力してください。",
+        number: "{{field}}は数値で入力してください。",
+        json: "{{field}}は有効な JSON で入力してください。",
+      },
+    },
+  },
+};

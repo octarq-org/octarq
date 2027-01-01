@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider, LANGS, useI18n } from "../i18n";
+import { RESOURCE_DEFAULT_I18N } from "../i18n/resourceDefaults";
 import { TestHarness, mockPluginApi, type MockRoute } from "../testing";
 import { ResourcePage } from "./ResourcePage";
 import { ResourceApiError, buildListQuery, resourceApi, resourceErrorMessage } from "./api";
@@ -8,6 +10,7 @@ import type { ResourceSchema } from "./types";
 
 afterEach(() => {
   cleanup();
+  localStorage.removeItem("lang");
   vi.restoreAllMocks();
 });
 
@@ -198,6 +201,130 @@ describe("ResourcePage", () => {
       expect(await screen.findByText("Duplicate code")).toBeTruthy();
     } finally {
       api.restore();
+    }
+  });
+
+  it("renders localized Chinese copy for labels, buttons, aria-labels, validation, confirm and empty state", async () => {
+    localStorage.setItem("lang", "zh");
+    const api = mockPluginApi(routes());
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Acme")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "新建Customer" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "New Customer" })).toBeNull();
+      expect(screen.getByText("操作")).toBeTruthy();
+      expect(screen.queryByText("Actions")).toBeNull();
+      expect(screen.getByText("是")).toBeTruthy();
+      expect(screen.getByLabelText("搜索")).toBeTruthy();
+      expect(screen.getByLabelText("按Name排序")).toBeTruthy();
+      expect(screen.getByLabelText("按Seats筛选")).toBeTruthy();
+      expect(screen.getByLabelText("全选记录")).toBeTruthy();
+      expect(screen.getByLabelText("选择 c1")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "编辑" })).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "新建Customer" }));
+      fireEvent.click(await screen.findByRole("button", { name: "保存" }));
+      expect(await screen.findByText("Name为必填项。")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "取消" }));
+
+      const row = screen.getByText("Acme").closest("tr") as HTMLTableRowElement;
+      fireEvent.click(within(row).getByRole("button", { name: "删除" }));
+      expect(await screen.findByText("删除Customer？")).toBeTruthy();
+      expect(screen.getByText("此记录将被永久删除。")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "取消" }));
+
+      fireEvent.click(screen.getByLabelText("选择 c1"));
+      expect(await screen.findByText("已选 1 项")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "删除所选" }));
+      expect(await screen.findByText("删除这 1 条记录？")).toBeTruthy();
+      expect(screen.getByText("所选记录将被永久删除。")).toBeTruthy();
+    } finally {
+      api.restore();
+    }
+
+    cleanup();
+    const emptyApi = mockPluginApi([
+      { path: "/api/resources/customers/schema", body: { resource: schema } },
+      { path: /^\/api\/resources\/customers(\?.*)?$/, body: { items: [], total: 0, page: 1, pageSize: 20 } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("未找到customers")).toBeTruthy();
+      expect(screen.getByText("请调整搜索或筛选条件，或创建第一条记录。")).toBeTruthy();
+    } finally {
+      emptyApi.restore();
+    }
+  });
+
+  it("allows host resources to override built-in resource defaults while preserving other defaults", async () => {
+    const api = mockPluginApi(routes());
+    try {
+      render(
+        <TestHarness resources={{ en: { resource: { new: "Add {{label}}", actions: "Manage" } } }}>
+          <ResourcePage resource="customers" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Acme")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Add Customer" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "New Customer" })).toBeNull();
+      expect(screen.getByText("Manage")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+    } finally {
+      api.restore();
+    }
+  });
+
+  it("provides complete built-in resource translations across all five languages", () => {
+    const flattenKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      const keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const next = prefix ? `${prefix}.${k}` : k;
+        if (v != null && typeof v === "object") {
+          keys.push(...flattenKeys(v as Record<string, unknown>, next));
+        } else {
+          keys.push(next);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = flattenKeys(RESOURCE_DEFAULT_I18N.en as unknown as Record<string, unknown>);
+    expect(enKeys.length).toBeGreaterThan(0);
+
+    const vars = { label: "Item", plural: "Items", field: "Name", id: "1", count: 2 };
+    for (const { code } of LANGS) {
+      const langKeys = flattenKeys(RESOURCE_DEFAULT_I18N[code] as unknown as Record<string, unknown>);
+      expect(langKeys).toEqual(enKeys);
+
+      localStorage.setItem("lang", code);
+      const rendered: Record<string, string> = {};
+      function Probe() {
+        const { t } = useI18n();
+        for (const key of enKeys) {
+          rendered[key] = t(key, vars);
+        }
+        return null;
+      }
+      render(
+        <I18nProvider>
+          <Probe />
+        </I18nProvider>,
+      );
+      for (const key of enKeys) {
+        expect(rendered[key]).toBeTruthy();
+        expect(rendered[key]).not.toBe(key);
+        expect(rendered[key]).not.toMatch(/\{\{\w+\}\}/);
+      }
+      cleanup();
     }
   });
 });

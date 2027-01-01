@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 import { uiPluginI18n, uiPluginSharedI18n } from "../contract";
+import { RESOURCE_DEFAULT_I18N } from "./resourceDefaults";
 
 export type Lang = "en" | "zh" | "es" | "pt" | "ja";
 
@@ -86,10 +87,11 @@ export function I18nProvider({ resources = {}, children }: { resources?: Resourc
     const shared = uiPluginSharedI18n();
 
     const buildLangDict = (l: Lang): Record<string, unknown> => {
+      const d = RESOURCE_DEFAULT_I18N[l] as unknown as Record<string, unknown>;
       const s = shared[l] || {};
       const r = (resources && resources[l]) || {};
       const p = pluginNs[l] || {};
-      return overlay(s, { ...r, ...p });
+      return overlay(overlay(overlay(d, s), r), p);
     };
 
     const dict: Record<Lang, Record<string, unknown>> = {

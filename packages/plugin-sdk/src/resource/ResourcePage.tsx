@@ -11,7 +11,8 @@ import { Table, TBody, TD, TH, THead, TR } from "../ui/primitives/table";
 import { TablePagination } from "../ui/primitives/table-pagination";
 import { Textarea } from "../ui/primitives/textarea";
 import { useFormDialog } from "../hooks/useFormDialog";
-import { resourceErrorMessage } from "./api";
+import { useI18n, type TFunc } from "../i18n";
+import { ResourceApiError } from "./api";
 import {
   useResourceBulk,
   useResourceCreate,
@@ -33,6 +34,12 @@ export interface ResourcePageProps {
 
 function fieldLabel(field: ResourceField): string {
   return field.label ?? field.name;
+}
+
+function localizeResourceError(error: unknown, t: TFunc): string {
+  if (error instanceof ResourceApiError) return error.message;
+  if (error instanceof Error && error.message.trim() !== "") return error.message;
+  return t("resource.requestFailed");
 }
 
 function defaultFormValues(fields: ResourceField[]): Record<string, string> {
@@ -62,24 +69,28 @@ function recordToFormValues(record: ResourceRecord | undefined, fields: Resource
   return out;
 }
 
-function buildPayload(fields: ResourceField[], form: Record<string, string>): { values: Record<string, unknown>; error?: string } {
+function buildPayload(
+  fields: ResourceField[],
+  form: Record<string, string>,
+  t: TFunc,
+): { values: Record<string, unknown>; error?: string } {
   const values: Record<string, unknown> = {};
   for (const field of fields) {
     if (field.readOnly) continue;
     const raw = form[field.name] ?? "";
     if (raw.trim() === "") {
       if (field.required) {
-        return { values, error: `${fieldLabel(field)} is required.` };
+        return { values, error: t("resource.validation.required", { field: fieldLabel(field) }) };
       }
       continue;
     }
     if (field.type === "integer") {
       const n = Number(raw);
-      if (!Number.isInteger(n)) return { values, error: `${fieldLabel(field)} must be a whole number.` };
+      if (!Number.isInteger(n)) return { values, error: t("resource.validation.integer", { field: fieldLabel(field) }) };
       values[field.name] = n;
     } else if (field.type === "number") {
       const n = Number(raw);
-      if (!Number.isFinite(n)) return { values, error: `${fieldLabel(field)} must be a number.` };
+      if (!Number.isFinite(n)) return { values, error: t("resource.validation.number", { field: fieldLabel(field) }) };
       values[field.name] = n;
     } else if (field.type === "boolean") {
       values[field.name] = raw === "true";
@@ -87,7 +98,7 @@ function buildPayload(fields: ResourceField[], form: Record<string, string>): { 
       try {
         values[field.name] = JSON.parse(raw) as unknown;
       } catch {
-        return { values, error: `${fieldLabel(field)} must be valid JSON.` };
+        return { values, error: t("resource.validation.json", { field: fieldLabel(field) }) };
       }
     } else {
       values[field.name] = raw;
@@ -96,9 +107,9 @@ function buildPayload(fields: ResourceField[], form: Record<string, string>): { 
   return { values };
 }
 
-function formatCell(value: unknown): string {
+function formatCell(value: unknown, t: TFunc): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean") return value ? t("resource.yes") : t("resource.no");
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
@@ -114,10 +125,12 @@ function FieldControl({
   field,
   value,
   onChange,
+  t,
 }: {
   field: ResourceField;
   value: string;
   onChange: (value: string) => void;
+  t: TFunc;
 }) {
   if (field.options && field.options.length > 0) {
     const options = [
@@ -134,8 +147,8 @@ function FieldControl({
         onValueChange={onChange}
         options={[
           { value: "", label: "—" },
-          { value: "true", label: "Yes" },
-          { value: "false", label: "No" },
+          { value: "true", label: t("resource.yes") },
+          { value: "false", label: t("resource.no") },
         ]}
       />
     );
@@ -165,19 +178,21 @@ function FilterControl({
   field,
   value,
   onChange,
+  t,
 }: {
   field: ResourceField;
   value: string;
   onChange: (value: string) => void;
+  t: TFunc;
 }) {
-  const label = `Filter by ${fieldLabel(field)}`;
+  const label = t("resource.filterBy", { field: fieldLabel(field) });
   if (field.options && field.options.length > 0) {
     return (
       <Select
         aria-label={label}
         value={value}
         onValueChange={onChange}
-        options={[{ value: "", label: "All" }, ...field.options.map((option) => ({ value: option, label: option }))]}
+        options={[{ value: "", label: t("resource.all") }, ...field.options.map((option) => ({ value: option, label: option }))]}
       />
     );
   }
@@ -188,9 +203,9 @@ function FilterControl({
         value={value}
         onValueChange={onChange}
         options={[
-          { value: "", label: "All" },
-          { value: "true", label: "Yes" },
-          { value: "false", label: "No" },
+          { value: "", label: t("resource.all") },
+          { value: "true", label: t("resource.yes") },
+          { value: "false", label: t("resource.no") },
         ]}
       />
     );
@@ -217,6 +232,7 @@ export function ResourcePage({
   initialSort = "",
   readOnly = false,
 }: ResourcePageProps) {
+  const { t } = useI18n();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
   const [sort, setSort] = useState(initialSort);
@@ -258,8 +274,8 @@ export function ResourcePage({
   const deleteMutation = useResourceDelete(resource);
   const bulkMutation = useResourceBulk(resource);
 
-  const label = schema?.label ?? "Record";
-  const plural = schema?.pluralLabel ?? `${label}s`;
+  const label = schema?.label ?? t("resource.record");
+  const plural = schema?.pluralLabel ?? t("resource.records", { label });
   const rows = listQuery.data?.items ?? [];
   const total = listQuery.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -318,7 +334,7 @@ export function ResourcePage({
   const onSubmitEditor = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editor) return;
-    const parsed = buildPayload(fields, form.form);
+    const parsed = buildPayload(fields, form.form, t);
     if (parsed.error) {
       setDialogError(parsed.error);
       return;
@@ -333,7 +349,7 @@ export function ResourcePage({
         }
         setEditor(null);
       },
-      (error: unknown) => setDialogError(resourceErrorMessage(error)),
+      (error: unknown) => setDialogError(localizeResourceError(error, t)),
     );
   };
 
@@ -351,7 +367,7 @@ export function ResourcePage({
         }
         setConfirm(null);
       },
-      (error: unknown) => setDialogError(resourceErrorMessage(error)),
+      (error: unknown) => setDialogError(localizeResourceError(error, t)),
     );
   };
 
@@ -362,15 +378,15 @@ export function ResourcePage({
       action={
         readOnly ? undefined : (
           <Button type="button" onClick={openCreate} disabled={schema === undefined}>
-            New {label}
+            {t("resource.new", { label })}
           </Button>
         )
       }
     >
       {schemaQuery.isError ? (
-        <Alert variant="danger">{resourceErrorMessage(schemaQuery.error)}</Alert>
+        <Alert variant="danger">{localizeResourceError(schemaQuery.error, t)}</Alert>
       ) : schemaQuery.isPending ? (
-        <div className="space-y-2" aria-label="Loading resource">
+        <div className="space-y-2" aria-label={t("resource.loadingResource")}>
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-32 w-full" />
         </div>
@@ -379,8 +395,8 @@ export function ResourcePage({
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-56">
               <Input
-                aria-label="Search"
-                placeholder={`Search ${plural}`}
+                aria-label={t("resource.search")}
+                placeholder={t("resource.searchPlaceholder", { plural })}
                 value={q}
                 onChange={(event) => {
                   setQ(event.target.value);
@@ -394,6 +410,7 @@ export function ResourcePage({
                   field={field}
                   value={filters[field.name] ?? ""}
                   onChange={(value) => changeFilter(field.name, value)}
+                  t={t}
                 />
               </div>
             ))}
@@ -401,29 +418,29 @@ export function ResourcePage({
 
           {!readOnly && selected.size > 0 ? (
             <div className="flex items-center gap-3">
-              <span className="text-[13px] text-muted-foreground">{selected.size} selected</span>
+              <span className="text-[13px] text-muted-foreground">{t("resource.selectedCount", { count: selected.size })}</span>
               <Button type="button" variant="danger" size="sm" onClick={() => openConfirm({ kind: "bulk" })}>
-                Delete selected
+                {t("resource.deleteSelected")}
               </Button>
             </div>
           ) : null}
 
           {listQuery.isError ? (
-            <Alert variant="danger">{resourceErrorMessage(listQuery.error)}</Alert>
+            <Alert variant="danger">{localizeResourceError(listQuery.error, t)}</Alert>
           ) : listQuery.isPending ? (
-            <div className="space-y-2" aria-label="Loading records">
+            <div className="space-y-2" aria-label={t("resource.loadingRecords")}>
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
             </div>
           ) : rows.length === 0 ? (
             <PageEmpty
-              title={`No ${plural.toLowerCase()} found`}
-              detail="Adjust the search or filters, or create the first record."
+              title={t("resource.emptyTitle", { plural: plural.toLowerCase() })}
+              detail={t("resource.emptyDetail")}
               action={
                 readOnly ? undefined : (
                   <Button type="button" onClick={openCreate}>
-                    New {label}
+                    {t("resource.new", { label })}
                   </Button>
                 )
               }
@@ -437,7 +454,7 @@ export function ResourcePage({
                       <TH className="w-10">
                         <input
                           type="checkbox"
-                          aria-label="Select all records"
+                          aria-label={t("resource.selectAll")}
                           checked={rows.length > 0 && rows.every((row) => selected.has(String(row.id)))}
                           onChange={toggleAll}
                         />
@@ -451,7 +468,7 @@ export function ResourcePage({
                           {field.sortable ? (
                             <button
                               type="button"
-                              aria-label={`Sort by ${fieldLabel(field)}`}
+                              aria-label={t("resource.sortBy", { field: fieldLabel(field) })}
                               className="cursor-pointer uppercase"
                               onClick={() => toggleSort(field.name)}
                             >
@@ -464,7 +481,7 @@ export function ResourcePage({
                         </TH>
                       );
                     })}
-                    {!readOnly ? <TH>Actions</TH> : null}
+                    {!readOnly ? <TH>{t("resource.actions")}</TH> : null}
                   </TR>
                 </THead>
                 <TBody>
@@ -476,23 +493,23 @@ export function ResourcePage({
                           <TD>
                             <input
                               type="checkbox"
-                              aria-label={`Select ${id}`}
+                              aria-label={t("resource.selectRow", { id })}
                               checked={selected.has(id)}
                               onChange={() => toggleRow(id)}
                             />
                           </TD>
                         ) : null}
                         {columns.map((field) => (
-                          <TD key={field.name}>{formatCell(record[field.name])}</TD>
+                          <TD key={field.name}>{formatCell(record[field.name], t)}</TD>
                         ))}
                         {!readOnly ? (
                           <TD>
                             <div className="flex gap-2">
                               <Button type="button" variant="subtle" size="sm" onClick={() => openEdit(record)}>
-                                Edit
+                                {t("resource.edit")}
                               </Button>
                               <Button type="button" variant="danger" size="sm" onClick={() => openConfirm({ kind: "delete", id })}>
-                                Delete
+                                {t("resource.delete")}
                               </Button>
                             </div>
                           </TD>
@@ -520,12 +537,12 @@ export function ResourcePage({
 
       {editor ? (
         <FormDialog
-          title={editor.mode === "create" ? `New ${label}` : `Edit ${label}`}
+          title={editor.mode === "create" ? t("resource.new", { label }) : t("resource.editTitle", { label })}
           onClose={() => setEditor(null)}
           onSubmit={onSubmitEditor}
-          submitLabel="Save"
-          submittingLabel="Saving…"
-          cancelLabel="Cancel"
+          submitLabel={t("resource.save")}
+          submittingLabel={t("resource.saving")}
+          cancelLabel={t("resource.cancel")}
           submitting={form.submitting}
         >
           {dialogError ? <Alert variant="danger">{dialogError}</Alert> : null}
@@ -535,6 +552,7 @@ export function ResourcePage({
                 field={field}
                 value={form.form[field.name] ?? ""}
                 onChange={(value) => form.setField(field.name, value)}
+                t={t}
               />
             </Field>
           ))}
@@ -543,18 +561,22 @@ export function ResourcePage({
 
       {confirm ? (
         <FormDialog
-          title={confirm.kind === "delete" ? `Delete ${label}?` : `Delete ${selected.size} records?`}
+          title={
+            confirm.kind === "delete"
+              ? t("resource.deleteTitle", { label })
+              : t("resource.bulkDeleteTitle", { count: selected.size })
+          }
           onClose={() => setConfirm(null)}
           onSubmit={onSubmitConfirm}
-          submitLabel="Delete"
-          submittingLabel="Deleting…"
-          cancelLabel="Cancel"
+          submitLabel={t("resource.delete")}
+          submittingLabel={t("resource.deleting")}
+          cancelLabel={t("resource.cancel")}
           submitting={form.submitting}
           submitVariant="danger"
         >
           {dialogError ? <Alert variant="danger">{dialogError}</Alert> : null}
           <p className="text-[13px] text-muted-foreground">
-            {confirm.kind === "delete" ? "This record is removed permanently." : "The selected records are removed permanently."}
+            {confirm.kind === "delete" ? t("resource.deleteDetail") : t("resource.bulkDeleteDetail")}
           </p>
         </FormDialog>
       ) : null}
