@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.31.0
+
+### Minor Changes
+
+- 080810f: Add relation field metadata and custom action support to the resource primitive, including `ResourceRelation`, `ResourceAction`, `resourceApi.action`, `useResourceAction`, relation dropdown selection and custom action buttons in `ResourcePage`, and localized default strings across all five locales.
+
 ## 0.30.1
 
 ### Patch Changes
