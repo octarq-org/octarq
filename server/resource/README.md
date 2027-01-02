@@ -36,7 +36,7 @@ Every resource exposes these routes and matching MCP tools:
 | `/api/resources/<slug>/schema` | `GET` | Read the schema the UI renders |
 | `/api/resources/<slug>/actions/<name>` | `POST` | Run a declared custom action on one record by `id` |
 
-`filter` is a JSON object such as `{"status":"active"}` with `eq`, `ne`, `gte`, `lte`, `contains`, and `startsWith` operators. `sort` is a comma list with a `-` prefix for descending order. Every record, query, and audit row is scoped to the workspace in the request; missing workspace scope returns 401, cross-workspace IDs return 404, and denied roles return 403.
+`filter` is a JSON object such as `{"status":"active"}` with `eq`, `ne`, `in`, `gte`, `lte`, `contains`, and `startsWith` operators. `in` accepts a non-empty array of up to 100 scalar values coerced per field (for example `{"status":{"in":["active","paused"]}}`). Built-in record `id` is also filterable with `eq`, `ne`, and `in` (for example `{"id":"<uuid>"}` or `{"id":{"in":["<uuid-1>","<uuid-2>"]}}`), always scoped to the current workspace. `sort` is a comma list with a `-` prefix for descending order. Every record, query, and audit row is scoped to the workspace in the request; missing workspace scope returns 401, cross-workspace IDs return 404, and denied roles return 403.
 
 Write endpoints require `owner` or `admin` by default. Destructive endpoints are marked `RequireApproval` so the agent approval flow covers them. Create, update, delete, and bulk actions write `resource.<slug>.<verb>` rows to the audit log.
 

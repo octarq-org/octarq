@@ -23,6 +23,7 @@ import {
   useResourceSchema,
   useResourceUpdate,
 } from "./hooks";
+import { useRelationLabels, type RelationLabelMap } from "./relationLabels";
 import type { ResourceAction, ResourceField, ResourceRecord, ResourceRelation, ResourceSchema } from "./types";
 
 export interface ResourcePageProps {
@@ -360,7 +361,7 @@ function stripHtmlToText(html: string): string {
   return `${normalized.slice(0, 80)}…`;
 }
 
-function formatCell(field: ResourceField, value: unknown, t: TFunc): ReactNode {
+function formatCell(field: ResourceField, value: unknown, t: TFunc, relationLabels?: RelationLabelMap): ReactNode {
   if (value === null || value === undefined) return "—";
   if (field.type === "rich-text") {
     const preview = stripHtmlToText(String(value));
@@ -380,7 +381,24 @@ function formatCell(field: ResourceField, value: unknown, t: TFunc): ReactNode {
       </a>
     );
   }
-  if (field.type === "tags" || field.type === "multiselect" || field.relation?.many) {
+  if (field.relation?.many) {
+    const fieldLabels = relationLabels?.get(field.name);
+    if (Array.isArray(value)) {
+      const items = value
+        .map((item) => String(item).trim())
+        .filter((item) => item !== "")
+        .map((id) => fieldLabels?.get(id) ?? id);
+      return items.length === 0 ? "—" : items.join(", ");
+    }
+    const text = String(value).trim();
+    return text === "" ? "—" : (fieldLabels?.get(text) ?? text);
+  }
+  if (field.relation) {
+    const id = String(value).trim();
+    if (id === "") return "—";
+    return relationLabels?.get(field.name)?.get(id) ?? id;
+  }
+  if (field.type === "tags" || field.type === "multiselect") {
     if (Array.isArray(value)) {
       const items = value.map((item) => String(item).trim()).filter((item) => item !== "");
       return items.length === 0 ? "—" : items.join(", ");
@@ -1067,7 +1085,7 @@ export function ResourcePage({
 
   const label = schema?.label ?? t("resource.record");
   const plural = schema?.pluralLabel ?? t("resource.records", { label });
-  const rows = listQuery.data?.items ?? [];
+  const rows = useMemo(() => listQuery.data?.items ?? [], [listQuery.data?.items]);
   const total = listQuery.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const filterableFields = fields.filter((field) => field.filterable && !field.readOnly);
@@ -1076,6 +1094,7 @@ export function ResourcePage({
     const chosen = marked.length > 0 ? marked : fields.slice(0, 4);
     return chosen.length > 0 ? chosen : fields;
   }, [fields]);
+  const relationLabels = useRelationLabels(columns, rows);
   const editableFields = fields.filter((field) => !field.readOnly);
   const rowActions = useMemo(() => {
     const all = schema?.actions ?? [];
@@ -1331,7 +1350,7 @@ export function ResourcePage({
                           </TD>
                         ) : null}
                         {columns.map((field) => (
-                          <TD key={field.name}>{formatCell(field, record[field.name], t)}</TD>
+                          <TD key={field.name}>{formatCell(field, record[field.name], t, relationLabels)}</TD>
                         ))}
                         {showActionsColumn ? (
                           <TD>
