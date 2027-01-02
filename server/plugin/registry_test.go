@@ -162,4 +162,7 @@ func TestMessagingHeaderSenderRoundTripsAndRejectsBareFunc(t *testing.T) {
 	if _, ok := LookupServiceAs[MessagingSender](reg.Lookup, ServiceMessagingSendWithHeaders); ok {
 		t.Fatal("MessagingHeaderSender resolved as MessagingSender")
 	}
+	if _, ok := LookupServiceAs[func(uint, string, string, string, string, map[string]string) error](reg.Lookup, ServiceMessagingSendWithHeaders); ok {
+		t.Fatal("MessagingHeaderSender resolved as a bare func")
+	}
 }
