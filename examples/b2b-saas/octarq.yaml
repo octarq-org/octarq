@@ -1,0 +1,9 @@
+name: b2b-saas
+module: example.com/b2b-saas
+go: "1.27.5"
+web: ./web
+plugins:
+  - console
+codegen:
+  openapi: go run ./cmd/server openapi
+  out: web/src/api/generated

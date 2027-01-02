@@ -19,11 +19,11 @@ import (
 )
 
 type ListInput struct {
-	Page     int    `query:"page" json:"page" default:"1" minimum:"1"`
-	PageSize int    `query:"pageSize" json:"pageSize" default:"20" minimum:"1" maximum:"200"`
-	Sort     string `query:"sort" json:"sort"`
-	Filter   string `query:"filter" json:"filter"`
-	Q        string `query:"q" json:"q"`
+	Page     int    `query:"page" json:"page,omitempty" default:"1" minimum:"1"`
+	PageSize int    `query:"pageSize" json:"pageSize,omitempty" default:"20" minimum:"1" maximum:"200"`
+	Sort     string `query:"sort" json:"sort,omitempty"`
+	Filter   string `query:"filter" json:"filter,omitempty"`
+	Q        string `query:"q" json:"q,omitempty"`
 }
 
 type ListOutput struct {

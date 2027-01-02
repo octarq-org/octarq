@@ -156,7 +156,7 @@ jobs:
       - name: Reference apps
         working-directory: .
         run: |
-          for app in helpdesk-saas agent-ops; do
+          for app in helpdesk-saas agent-ops b2b-saas; do
             echo "== examples/$app =="
             (cd "examples/$app" && go test ./... -race -count=1 && go build -o /dev/null ./cmd/server)
           done
@@ -426,7 +426,7 @@ jobs:
 
       - name: Build reference app frontends
         run: |
-          for app in helpdesk-saas agent-ops; do
+          for app in helpdesk-saas agent-ops b2b-saas; do
             echo "== examples/$app/web =="
             (cd "examples/$app/web" && pnpm install --frozen-lockfile && pnpm build && pnpm test)
           done
