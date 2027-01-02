@@ -54,7 +54,7 @@ var _ plugin.EventSpine = (*hostEventSpine)(nil)
   - Registered on Huma immediately after authentication and tier-gate middleware.
   - Resolves `plugin.ApprovalGate` from `a.services` via `plugin.ServiceApprovalGate` (`approval.gate`), attaches `plugin.WithApprovalGate` when found, and extracts `X-Octarq-Approval-Token` (`plugin.ApprovalTokenHeader`) via `plugin.WithApprovalToken`.
   - Non-`RequireApproval` endpoints are unaffected when no approval gate is registered; `RequireApproval` endpoints fail closed with `503 Service Unavailable` without a gate, `409 Conflict` when a pending request is created or reused, and `403 Forbidden` when a token is invalid, expired, mismatched, or already consumed.
-  - `builtin.Default()` includes the Core `approval` plugin (`server/plugins/approval`), which provides `ServiceApprovalGate`, persists `approval_requests` (`pending | approved | denied | consumed`), and exposes `GET /api/approvals`, `POST /api/approvals/{id}/approve`, and `POST /api/approvals/{id}/deny`.
+  - `builtin.Default()` includes the Core `approval` plugin (`server/plugins/approval`), which provides `ServiceApprovalGate`, persists `approval_requests` (`pending | approved | denied | consumed | cancelled | revoked`), enforces four-eyes (requesters cannot approve or deny their own requests, returning `403 APPROVAL_SELF_APPROVAL`), and exposes `GET /api/approvals`, `POST /api/approvals/{id}/approve`, `POST /api/approvals/{id}/deny`, `POST /api/approvals/{id}/cancel`, and `POST /api/approvals/{id}/revoke`.
 
 ---
 

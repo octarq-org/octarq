@@ -1,16 +1,19 @@
 ---
 title: 审批工作流
-description: 审查、批准或拒绝工作区中待处理的破坏性操作请求。
+description: 审查、批准、拒绝、取消或撤销工作区中的破坏性操作请求。
 category: settings
 order: 68
 ---
 
-标记为 `RequireApproval` 的破坏性 HTTP 端点和 MCP 工具必须先经过工作区管理员或所有者批准，才能执行。
+标记为 `RequireApproval` 的破坏性 HTTP 端点和 MCP 工具必须先经过另一位工作区管理员或所有者批准，才能执行。
 
 ## 审批流程说明
 
 1. 未携带审批令牌调用 `RequireApproval` 端点时，系统会返回 HTTP `409 Conflict`（或 MCP `APPROVAL_REQUIRED`）并给出新建或复用的待审批请求 ID。
-2. 工作区所有者和管理员可通过 `GET /api/approvals` 查看待审批请求。
-3. 通过 `POST /api/approvals/{id}/approve` 批准请求后，系统会返回一次性审批令牌（有效期 5 分钟），数据库仅保存其 SHA-256 哈希。
-4. 在重试原请求时附带 `X-Octarq-Approval-Token` HTTP 请求头或 MCP `_meta["octarq/approvalToken"]`。
-5. 令牌在首次使用时即被原子消费，且严格绑定到同一工作区、操作者、端点、方法、路径与输入哈希。
+2. 工作区所有者和管理员可通过 `GET /api/approvals` 查看请求列表（可按 `status` 筛选：`pending`、`approved`、`denied`、`consumed`、`cancelled`、`revoked`）。
+3. 另一位工作区所有者或管理员可通过 `POST /api/approvals/{id}/approve` 批准待审批请求并获取一次性审批令牌（有效期 5 分钟，数据库仅保存其 SHA-256 哈希），或通过 `POST /api/approvals/{id}/deny` 拒绝请求。
+4. **四眼原则**：请求发起人不能批准或拒绝自己发起的请求（返回 `403 APPROVAL_SELF_APPROVAL`）。
+5. **取消待审批请求**：请求发起人或工作区所有者/管理员可通过 `POST /api/approvals/{id}/cancel` 取消未过期的待审批请求（状态变为 `cancelled`；非发起人的普通成员返回 `403 APPROVAL_FORBIDDEN`；非待审批或已过期请求返回 `409 APPROVAL_NOT_PENDING`）。
+6. **撤销已批准请求**：工作区所有者或管理员可通过 `POST /api/approvals/{id}/revoke` 撤销未消费且未过期的已批准请求（状态变为 `revoked` 并清除令牌哈希，原令牌立即失效；非已批准或已过期请求返回 `409 APPROVAL_NOT_APPROVED`）。
+7. 在重试原请求时附带 `X-Octarq-Approval-Token` HTTP 请求头或 MCP `_meta["octarq/approvalToken"]`。
+8. 令牌在首次使用时即被原子消费，且严格绑定到同一工作区、操作者、端点、方法、路径与输入哈希。

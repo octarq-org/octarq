@@ -96,6 +96,24 @@ func seedOrgSession(t *testing.T, a *App, email, slug, role, sessionRaw string) 
 	return o.ID, u.ID, &http.Cookie{Name: "octarq_session", Value: sessionRaw}
 }
 
+func seedOrgMemberSession(t *testing.T, a *App, orgID uint, email, role, sessionRaw string) (uint, *http.Cookie) {
+	t.Helper()
+	u := models.User{Email: email, EmailVerified: true}
+	if err := a.gdb.Create(&u).Error; err != nil {
+		t.Fatalf("create user %s: %v", email, err)
+	}
+	if err := a.gdb.Create(&models.OrgMember{OrgID: orgID, UserID: u.ID, Role: role}).Error; err != nil {
+		t.Fatalf("create membership: %v", err)
+	}
+	if err := a.gdb.Create(&models.Session{
+		UserID: u.ID, OrgID: orgID, Token: models.HashToken(sessionRaw),
+		IP: "192.0.2.1", UserAgent: "test", LastSeenAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
+	}).Error; err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	return u.ID, &http.Cookie{Name: "octarq_session", Value: sessionRaw}
+}
+
 func bootApprovalApp(t *testing.T, withApproval bool) (*App, *bootstrap, *approvalTestPlugin) {
 	t.Helper()
 	a := bootApp(t)
@@ -138,7 +156,8 @@ func doApprovalHTTP(mux *http.ServeMux, method, path string, cookie *http.Cookie
 
 func TestAppApprovalFlowHTTPAndCrossTenant(t *testing.T) {
 	a, b, tp := bootApprovalApp(t, true)
-	_, _, org1Cookie := seedOrgSession(t, a, "owner1@approval.test", "approval-org-1", "owner", "sess-app-1")
+	org1ID, _, org1Cookie := seedOrgSession(t, a, "owner1@approval.test", "approval-org-1", "owner", "sess-app-1")
+	_, org1AdminCookie := seedOrgMemberSession(t, a, org1ID, "admin1@approval.test", "admin", "sess-app-1-admin")
 	_, _, org2Cookie := seedOrgSession(t, a, "owner2@approval.test", "approval-org-2", "owner", "sess-app-2")
 
 	w1 := doApprovalHTTP(b.mux, http.MethodDelete, "/api/approval-test/items?id=rec-42", org1Cookie, "", nil)
@@ -183,7 +202,12 @@ func TestAppApprovalFlowHTTPAndCrossTenant(t *testing.T) {
 		t.Fatalf("org2 approve = %d, want 404", wCrossApprove.Code)
 	}
 
-	wApprove := doApprovalHTTP(b.mux, http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", reqID), org1Cookie, "", nil)
+	wSelfApprove := doApprovalHTTP(b.mux, http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", reqID), org1Cookie, "", nil)
+	if wSelfApprove.Code != http.StatusForbidden {
+		t.Fatalf("self approve = %d, want 403; body=%s", wSelfApprove.Code, wSelfApprove.Body.String())
+	}
+
+	wApprove := doApprovalHTTP(b.mux, http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", reqID), org1AdminCookie, "", nil)
 	if wApprove.Code != http.StatusOK {
 		t.Fatalf("approve = %d; body=%s", wApprove.Code, wApprove.Body.String())
 	}
@@ -235,6 +259,7 @@ func TestAppApprovalMissingGateFailsClosed(t *testing.T) {
 func TestAppApprovalFlowMCP(t *testing.T) {
 	a, b, tp := bootApprovalApp(t, true)
 	orgID, userID, cookie := seedOrgSession(t, a, "owner@mcp.test", "mcp-org", "owner", "sess-mcp")
+	_, approverCookie := seedOrgMemberSession(t, a, orgID, "admin@mcp.test", "admin", "sess-mcp-admin")
 
 	srv := mcp_internal.NewServerInstance(a.gdb, orgID, a.plugins, nil)
 	t1, t2 := mcp.NewInMemoryTransports()
@@ -270,7 +295,7 @@ func TestAppApprovalFlowMCP(t *testing.T) {
 		t.Fatalf("expected 1 pending MCP request, got %+v", listOut.Requests)
 	}
 
-	wApprove := doApprovalHTTP(b.mux, http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", listOut.Requests[0].ID), cookie, "", nil)
+	wApprove := doApprovalHTTP(b.mux, http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", listOut.Requests[0].ID), approverCookie, "", nil)
 	if wApprove.Code != http.StatusOK {
 		t.Fatalf("approve MCP request = %d; body=%s", wApprove.Code, wApprove.Body.String())
 	}

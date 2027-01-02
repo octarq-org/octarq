@@ -3,10 +3,12 @@ package approval
 import "time"
 
 const (
-	StatusPending  = "pending"
-	StatusApproved = "approved"
-	StatusDenied   = "denied"
-	StatusConsumed = "consumed"
+	StatusPending   = "pending"
+	StatusApproved  = "approved"
+	StatusDenied    = "denied"
+	StatusConsumed  = "consumed"
+	StatusCancelled = "cancelled"
+	StatusRevoked   = "revoked"
 )
 
 type ApprovalRequest struct {

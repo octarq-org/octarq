@@ -1,16 +1,19 @@
 ---
 title: Approval Workflow
-description: Review, approve, or deny pending destructive action requests in your workspace.
+description: Review, approve, deny, cancel, or revoke destructive action requests in your workspace.
 category: settings
 order: 68
 ---
 
-Destructive HTTP endpoints and MCP tools marked with `RequireApproval` cannot execute until a workspace administrator or owner approves the specific request.
+Destructive HTTP endpoints and MCP tools marked with `RequireApproval` cannot execute until a different workspace administrator or owner approves the specific request.
 
 ## How approval enforcement works
 
 1. Calling a `RequireApproval` endpoint without an approval token returns HTTP `409 Conflict` (or MCP `APPROVAL_REQUIRED`) with the created or reused pending request ID.
-2. Workspace owners and admins list pending requests via `GET /api/approvals`.
-3. Approving a request via `POST /api/approvals/{id}/approve` returns a single-use approval token valid for 5 minutes. Only its SHA-256 hash is stored in the database.
-4. Retry the exact original request with the `X-Octarq-Approval-Token` HTTP header or MCP `_meta["octarq/approvalToken"]`.
-5. The token is atomically consumed on first use and bound to the same workspace, actor, endpoint, method, path, and input hash.
+2. Workspace owners and admins list requests via `GET /api/approvals` (optionally filtered by `status`: `pending`, `approved`, `denied`, `consumed`, `cancelled`, `revoked`).
+3. A different workspace owner or admin approves a pending request via `POST /api/approvals/{id}/approve`, returning a single-use approval token valid for 5 minutes (stored only as a SHA-256 hash), or denies it via `POST /api/approvals/{id}/deny`.
+4. **Four-eyes enforcement**: requesters cannot approve or deny their own requests (`403 APPROVAL_SELF_APPROVAL`).
+5. **Cancel pending request**: the requester or a workspace owner/admin can cancel an unexpired pending request via `POST /api/approvals/{id}/cancel` (transitions to `cancelled`; other members receive `403 APPROVAL_FORBIDDEN`; non-pending or expired requests return `409 APPROVAL_NOT_PENDING`).
+6. **Revoke approved request**: a workspace owner or admin can revoke an unexpired, unconsumed approved request via `POST /api/approvals/{id}/revoke` (transitions to `revoked`, clears the stored token hash, and invalidates the issued token immediately; non-approved or expired requests return `409 APPROVAL_NOT_APPROVED`).
+7. Retry the exact original request with the `X-Octarq-Approval-Token` HTTP header or MCP `_meta["octarq/approvalToken"]`.
+8. The token is atomically consumed on first use and bound to the same workspace, actor, endpoint, method, path, and input hash.

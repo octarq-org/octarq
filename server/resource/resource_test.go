@@ -207,7 +207,11 @@ func (f *fixture) approvedRequest(t *testing.T, method, path, org, user, body st
 		t.Fatalf("decode approvals err=%v out=%+v", err, listOut)
 	}
 	reqID := listOut.Requests[0].ID
-	wApprove := f.request(t, http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", reqID), org, user, "")
+	approver := "999"
+	if user == "999" {
+		approver = "998"
+	}
+	wApprove := f.request(t, http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", reqID), org, approver, "")
 	if wApprove.Code != http.StatusOK {
 		t.Fatalf("approve %d = %d body=%s", reqID, wApprove.Code, wApprove.Body.String())
 	}

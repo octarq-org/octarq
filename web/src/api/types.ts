@@ -495,12 +495,20 @@ export interface VaultUpdateItemInput {
   changeNote?: string;
 }
 
+export type ApprovalStatus =
+  | "pending"
+  | "approved"
+  | "denied"
+  | "consumed"
+  | "cancelled"
+  | "revoked";
+
 export interface ApprovalRequestSummary {
   id: number;
   endpoint: string;
   method: string;
   path: string;
-  status: string;
+  status: ApprovalStatus | string;
   requestedBy: number;
   inputHash: string;
   input?: unknown;
@@ -517,6 +525,16 @@ export interface ApproveApprovalResult {
 }
 
 export interface DenyApprovalResult {
+  id: number;
+  status: string;
+}
+
+export interface CancelApprovalResult {
+  id: number;
+  status: string;
+}
+
+export interface RevokeApprovalResult {
   id: number;
   status: string;
 }
