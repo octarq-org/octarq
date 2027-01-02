@@ -42,12 +42,13 @@ Write endpoints require `owner` or `admin` by default. Destructive endpoints are
 
 ## Relation fields and custom actions
 
-Declare `Relation` on `string` or `uuid` fields to point at another resource (or the same resource) in the same `NewPlugin` call. `LabelField` must name a non-read-only `string` or `text` field on the target resource. The schema endpoint includes the relation metadata and `ResourcePage` renders a dropdown populated from the target resource's list endpoint.
+Declare `Relation` on `string` or `uuid` fields to point at another resource (or the same resource) in the same `NewPlugin` call. `LabelField` must name a non-read-only `string` or `text` field on the target resource. Set `Many: true` on `Relation` to store a JSON array of unique target record IDs (`ontology.TypeJSON`); `Many: true` relations forbid `Options`, `Default`, `Unique`, `Indexed`, and `SearchFields`, and force `Filterable` and `Sortable` off. On every write path (`create`, `update`, `bulk` update, and action `UpdateRecord`), all non-empty single or multi-relation IDs are verified against the target resource's tenant-scoped table (`org_id = currentOrgID`); missing, invalid, duplicate, or cross-workspace IDs are rejected with `422`. Deleting a target record later does not retroactively invalidate existing records. The schema endpoint includes the relation metadata and `ResourcePage` renders a dropdown (or a multi-select checkbox group when `many: true`) populated from the target resource's list endpoint.
 
 Declare `Actions` on a `Schema` to register tenant-scoped record actions at `POST /api/resources/<slug>/actions/<name>` (`resource_<slug>_action_<name>`):
 
 ```go
 {Name: "customer_id", Type: "string", Relation: &resource.Relation{Resource: "customers", LabelField: "name"}}
+{Name: "impacted_customer_ids", Type: "string", Relation: &resource.Relation{Resource: "customers", LabelField: "name", Many: true}}
 ```
 
 ```go
@@ -70,22 +71,26 @@ Actions: []resource.Action{
 
 Actions default to the resource's `WriteRoles` (`owner`, `admin`) unless `Roles` is set explicitly. Setting `Variant: "destructive"` marks the endpoint as `plugin.RiskLevelDestructive` with `RequireApproval: true`; other variants use `plugin.RiskLevelWrite`. `ac.UpdateRecord` runs through the standard tenant-scoped update validation and audit path, and every successful action writes a `resource.<slug>.action.<name>` audit row. The public schema JSON omits handlers.
 
-## Advanced field types (`file`, `rich-text`, `email`, `url`, `date`, `color`, `tags`)
+## Advanced field types (`file`, `rich-text`, `email`, `url`, `date`, `time`, `decimal`, `color`, `tags`, `multiselect`)
 
 Declare `Type: "file"` (optional `Widget: "upload"`) to reference workspace-owned files uploaded through `POST /api/files/upload` (`multipart/form-data` field `file`, returning `{ file: { id, name, size, contentType } }`). Values are stored as numeric string IDs (`ontology.TypeText`) and verified against `models.File` scoped to `owner_id = OrgID` on create, update, bulk update, and custom action `UpdateRecord`; invalid, nonexistent, or cross-workspace IDs are rejected with `422`. Empty strings are allowed only when `Required` is false.
 
 Declare `Type: "rich-text"` (optional `Widget: "rich-text"`) for formatted HTML content stored as `ontology.TypeText`. All write paths sanitize input server-side with an allowlist HTML sanitizer (`p`, `br`, `strong`, `b`, `em`, `i`, `u`, `s`, `ul`, `ol`, `li`, `a`, `code`, `pre`, `blockquote`, `h1`–`h4`). Only `href` on `a` is kept (`http://`, `https://`, `mailto:`, or relative `/` excluding `//`), anchors receive `rel="noopener noreferrer"`, event handlers and `style` attributes are stripped, dangerous elements (`script`, `style`, `iframe`, `svg`, `form`, `input`, `object`, `embed`) are removed with their content, unknown tags are unwrapped with safe escaped text, and plain text is escaped safely. If a `Required` rich-text field is empty after sanitization, the write is rejected with `422`.
 
-Declare string-backed semantic types (`email`, `url`, `date`, `color`, with matching optional widgets) for validated single values stored as `ontology.TypeString` (max 255 characters). They allow `Default` (validated at schema compile time; blank defaults allowed only when not `Required`), `Unique`, `Indexed`, `Filterable` (including `contains` and `startsWith`), `Sortable`, and `SearchFields`, while forbidding `Options` and `Relation`. All write paths trim input, allow blank optional values as `""` (rejecting blank when `Required`), and enforce:
+Declare string-backed semantic types (`email`, `url`, `date`, `time`, `decimal`, `color`, with matching optional widgets) for validated single values stored as `ontology.TypeString` (max 255 characters). They allow `Default` (validated and canonicalized at schema compile time; blank defaults allowed only when not `Required`), `Unique`, `Indexed`, `Filterable` (including `contains` and `startsWith`), `Sortable`, and `SearchFields`, while forbidding `Options` and `Relation`. All write paths trim input, allow blank optional values as `""` (rejecting blank when `Required`), and enforce:
 
 - `email`: max 254 characters, exact `net/mail.ParseAddress` match (no display names) with `@` and a non-empty domain.
 - `url`: max 255 characters, `http` or `https` scheme (normalized to lowercase) with a non-empty host, and no whitespace, control characters, or userinfo.
 - `date`: exact `YYYY-MM-DD` calendar date via `time.Parse("2006-01-02", s)`.
+- `time`: 24-hour `HH:MM` (`00`–`23`, `00`–`59`) or `HH:MM:SS` (`00`–`59`), trimmed.
+- `decimal`: exact string-encoded decimal (JSON numbers are rejected to preserve precision); optional `+`/`-`, 1–18 integer digits, optional `.` and 1–6 fractional digits, no exponent or `NaN`/`Inf`; canonicalized by stripping `+`, leading integer zeros (preserving `0`), trailing fractional zeros (and trailing `.`), and normalizing `-0`/`-0.0` to `"0"`.
 - `color`: `#RGB` or `#RRGGBB` hex string canonicalized to lowercase `#rrggbb`.
 
 Declare `Type: "tags"` (optional `Widget: "tags"`) for a JSON array of strings stored as `ontology.TypeJSON`. All write paths require a JSON array of strings only, trim each tag, preserve order, reject blank tags, duplicate tags after trim, more than 32 tags, or any tag longer than 50 runes, and reject empty arrays when `Required` (optional empty arrays store `[]`).
 
-`file`, `rich-text`, and `tags` forbid `Options`, `Relation`, `Default`, `Unique`, `Indexed`, and inclusion in `SearchFields`, and force `Filterable` and `Sortable` off while preserving the declared `type` and `widget` in the public schema JSON.
+Declare `Type: "multiselect"` (optional `Widget: "multiselect"`) for a JSON array of allowed option values stored as `ontology.TypeJSON`. Requires a non-empty, deduplicated, non-blank `Options` slice. All write paths require a JSON array of unique strings strictly matching `Options`, preserve order, and reject empty arrays when `Required` (optional empty arrays store `[]`).
+
+`file`, `rich-text`, `tags`, `multiselect`, and `Relation.Many` forbid `Default`, `Unique`, `Indexed`, and inclusion in `SearchFields`, and force `Filterable` and `Sortable` off while preserving the declared `type`, `widget`, and `relation` metadata in the public schema JSON (`file`, `rich-text`, `tags`, and `Relation.Many` also forbid `Options`; `multiselect` forbids `Relation`).
 
 ## Render it in React
 
@@ -97,4 +102,4 @@ export function CustomersPage() {
 }
 ```
 
-`ResourcePage` reads the schema, renders a paginated table with search, filters, sorting, row selection, relation dropdowns, file upload controls (`POST /api/files/upload` with download links `/api/files/<id>/download` and clear), rich-text editors with server-sanitized HTML previews (and plain-text previews in tables), `email`/`url`/`date`/`color` (with swatch and optional clear) inputs, comma-separated `tags` editors with chip previews and array payloads, custom action buttons with optional confirmation dialogs, create and edit dialogs, delete confirmation, bulk delete, read-only mode, and loading, empty, and error states. The plugin under `web/` wraps it in a `UIPlugin` route or a standalone SPA mounts it under the host providers.
+`ResourcePage` reads the schema, renders a paginated table with search, filters, sorting, row selection, single and multi-select (`many: true`) relation controls, file upload controls (`POST /api/files/upload` with download links `/api/files/<id>/download` and clear), rich-text editors with server-sanitized HTML previews (and plain-text previews in tables), `email`/`url`/`date`/`time`/`decimal` (string-preserving canonical input)/`color` (with swatch and optional clear) inputs, `multiselect` checkbox groups, comma-separated `tags` editors with chip previews and array payloads, custom action buttons with optional confirmation dialogs, create and edit dialogs, delete confirmation, bulk delete, read-only mode, and loading, empty, and error states. The plugin under `web/` wraps it in a `UIPlugin` route or a standalone SPA mounts it under the host providers.

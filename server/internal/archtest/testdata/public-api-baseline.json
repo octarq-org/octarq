@@ -440,7 +440,7 @@
     "type ListSchemasOutput": "struct { Resources []Schema `json:\"resources\"` }",
     "type Plugin": "struct {  }",
     "type RecordOutput": "struct { Item map[string]any `json:\"item\"` }",
-    "type Relation": "struct { Resource string `json:\"resource\"`; LabelField string `json:\"labelField\"` }",
+    "type Relation": "struct { Resource string `json:\"resource\"`; LabelField string `json:\"labelField\"`; Many bool `json:\"many,omitempty\"` }",
     "type Schema": "struct { Slug string `json:\"slug\"`; Label string `json:\"label\"`; PluralLabel string `json:\"pluralLabel,omitempty\"`; Icon string `json:\"icon,omitempty\"`; Description string `json:\"description,omitempty\"`; Fields []Field `json:\"fields\"`; SearchFields []string `json:\"searchFields,omitempty\"`; ReadRoles []string `json:\"readRoles,omitempty\"`; WriteRoles []string `json:\"writeRoles,omitempty\"`; Actions []Action `json:\"actions,omitempty\"` }",
     "type SchemaOutput": "struct { Resource Schema `json:\"resource\"` }",
     "var ErrInvalidBulk": "errors.New(\"resource: invalid bulk request\")",

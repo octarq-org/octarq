@@ -134,7 +134,7 @@
     "ResourcePage": "({ resource, title, description, pageSize: initialPageSize, initialSort, readOnly, }: ResourcePageProps) => Element",
     "ResourcePageProps": "ResourcePageProps { description?: string | undefined; initialSort?: string | undefined; pageSize?: number | undefined; readOnly?: boolean | undefined; resource: string; title?: string | undefined }",
     "ResourceRecord": "ResourceRecord",
-    "ResourceRelation": "ResourceRelation { labelField: string; resource: string }",
+    "ResourceRelation": "ResourceRelation { labelField: string; many?: boolean | undefined; resource: string }",
     "Resources": "Partial<Record<Lang, Record<string, unknown>>>",
     "ResourceSchema": "ResourceSchema { actions?: ResourceAction[] | undefined; description?: string | undefined; fields: ResourceField[]; icon?: string | undefined; label: string; pluralLabel?: string | undefined; readRoles?: string[] | undefined; searchFields?: string[] | undefined; slug: string; writeRoles?: string[] | undefined }",
     "RoleContext": "Context<CurrentRole>",
