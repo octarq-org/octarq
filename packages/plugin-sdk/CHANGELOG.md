@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.36.0
+
+### Minor Changes
+
+- a9349e5: Add global integration config modal provider, hook, and imperative dispatcher.
+
 ## 0.35.0
 
 ### Minor Changes
