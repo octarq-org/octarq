@@ -745,7 +745,7 @@ describe("ResourcePage", () => {
       expect(screen.getByText("email, slack")).toBeTruthy();
       expect(screen.getByText("09:30:15")).toBeTruthy();
       expect(screen.getByText("123456789012345678.123456")).toBeTruthy();
-      expect(screen.getByText("c1, c2")).toBeTruthy();
+      expect(await screen.findByText("Acme Corp, Beta LLC")).toBeTruthy();
 
       fireEvent.click(screen.getByRole("button", { name: "New Invoice" }));
       fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "June Retainer" } });
@@ -831,6 +831,238 @@ describe("ResourcePage", () => {
       });
     } finally {
       api.restore();
+    }
+  });
+
+  it("resolves single and many relation labels in table cells via batched id.in queries", async () => {
+    const orderSchema: ResourceSchema = {
+      slug: "orders",
+      label: "Order",
+      pluralLabel: "Orders",
+      fields: [
+        { name: "title", type: "string", label: "Title", required: true, listColumn: true },
+        {
+          name: "customer_id",
+          type: "string",
+          label: "Customer",
+          listColumn: true,
+          relation: { resource: "customers", labelField: "name" },
+        },
+        {
+          name: "watcher_ids",
+          type: "string",
+          label: "Watchers",
+          listColumn: true,
+          relation: { resource: "customers", labelField: "name", many: true },
+        },
+        {
+          name: "owner_id",
+          type: "string",
+          label: "Owner",
+          listColumn: false,
+          relation: { resource: "users", labelField: "full_name" },
+        },
+      ],
+    };
+    const api = mockPluginApi([
+      { path: "/api/resources/orders/schema", body: { resource: orderSchema } },
+      {
+        path: /^\/api\/resources\/orders(\?.*)?$/,
+        body: {
+          items: [
+            { id: "o1", title: "Order 1", customer_id: "c1", watcher_ids: ["c2", "c1"], owner_id: "u1" },
+            { id: "o2", title: "Order 2", customer_id: "c1", watcher_ids: [], owner_id: "u2" },
+          ],
+          total: 2,
+          page: 1,
+          pageSize: 20,
+        },
+      },
+      {
+        path: /^\/api\/resources\/customers(\?.*)?$/,
+        body: {
+          items: [
+            { id: "c1", name: "Acme Corp" },
+            { id: "c2", name: "Beta LLC" },
+          ],
+          total: 2,
+          page: 1,
+          pageSize: 2,
+        },
+      },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="orders" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Order 1")).toBeTruthy();
+      expect(await screen.findByText("Beta LLC, Acme Corp")).toBeTruthy();
+      expect(screen.getAllByText("Acme Corp")).toHaveLength(2);
+      const row2 = screen.getByText("Order 2").closest("tr") as HTMLTableRowElement;
+      expect(within(row2).getByText("—")).toBeTruthy();
+
+      const customerCalls = api.calls.filter((call) => call.method === "GET" && call.url.startsWith("/api/resources/customers"));
+      expect(customerCalls).toHaveLength(1);
+      const searchParams = new URLSearchParams(customerCalls[0].url.split("?")[1] ?? "");
+      expect(searchParams.get("pageSize")).toBe("2");
+      expect(JSON.parse(searchParams.get("filter") ?? "{}")).toEqual({ id: { in: ["c1", "c2"] } });
+      expect(api.calls.some((call) => call.url.startsWith("/api/resources/users"))).toBe(false);
+    } finally {
+      api.restore();
+    }
+  });
+
+  it("falls back to raw IDs when relation labels are missing, empty, or lookup fails without showing an error alert", async () => {
+    const ticketSchema: ResourceSchema = {
+      slug: "tickets",
+      label: "Ticket",
+      pluralLabel: "Tickets",
+      fields: [
+        { name: "subject", type: "string", label: "Subject", required: true, listColumn: true },
+        {
+          name: "customer_id",
+          type: "string",
+          label: "Customer",
+          listColumn: true,
+          relation: { resource: "customers", labelField: "name" },
+        },
+        {
+          name: "cc_ids",
+          type: "string",
+          label: "CC",
+          listColumn: true,
+          relation: { resource: "customers", labelField: "name", many: true },
+        },
+      ],
+    };
+    const api = mockPluginApi([
+      { path: "/api/resources/tickets/schema", body: { resource: ticketSchema } },
+      {
+        path: /^\/api\/resources\/tickets(\?.*)?$/,
+        body: {
+          items: [{ id: "t1", subject: "Edge case", customer_id: "c3", cc_ids: ["c1", "c2", "c3"] }],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        },
+      },
+      {
+        path: /^\/api\/resources\/customers(\?.*)?$/,
+        body: {
+          items: [
+            { id: "c1", name: "Acme Corp" },
+            { id: "c2", name: "   " },
+          ],
+          total: 2,
+          page: 1,
+          pageSize: 3,
+        },
+      },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="tickets" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Edge case")).toBeTruthy();
+      expect(await screen.findByText("Acme Corp, c2, c3")).toBeTruthy();
+      expect(screen.getByText("c3")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      api.restore();
+    }
+
+    cleanup();
+    const failApi = mockPluginApi([
+      { path: "/api/resources/tickets/schema", body: { resource: ticketSchema } },
+      {
+        path: /^\/api\/resources\/tickets(\?.*)?$/,
+        body: {
+          items: [{ id: "t1", subject: "Fallback row", customer_id: "c1", cc_ids: ["c1", "c2"] }],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        },
+      },
+      { path: /^\/api\/resources\/customers(\?.*)?$/, status: 500, body: { message: "Customers down" } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="tickets" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Fallback row")).toBeTruthy();
+      await waitFor(() =>
+        expect(failApi.calls.some((call) => call.url.startsWith("/api/resources/customers"))).toBe(true),
+      );
+      expect(screen.getByText("c1")).toBeTruthy();
+      expect(screen.getByText("c1, c2")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      failApi.restore();
+    }
+  });
+
+  it("skips relation label lookups when there are no relation columns or no referenced IDs", async () => {
+    const plainApi = mockPluginApi(routes());
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="customers" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Acme")).toBeTruthy();
+      expect(plainApi.calls.filter((call) => call.url.includes("filter="))).toHaveLength(0);
+    } finally {
+      plainApi.restore();
+    }
+
+    cleanup();
+    const emptyRelSchema: ResourceSchema = {
+      slug: "tickets",
+      label: "Ticket",
+      pluralLabel: "Tickets",
+      fields: [
+        { name: "subject", type: "string", label: "Subject", required: true, listColumn: true },
+        {
+          name: "customer_id",
+          type: "string",
+          label: "Customer",
+          listColumn: true,
+          relation: { resource: "customers", labelField: "name" },
+        },
+      ],
+    };
+    const emptyRelApi = mockPluginApi([
+      { path: "/api/resources/tickets/schema", body: { resource: emptyRelSchema } },
+      {
+        path: /^\/api\/resources\/tickets(\?.*)?$/,
+        body: {
+          items: [
+            { id: "t1", subject: "Unassigned 1", customer_id: null },
+            { id: "t2", subject: "Unassigned 2", customer_id: "" },
+          ],
+          total: 2,
+          page: 1,
+          pageSize: 20,
+        },
+      },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="tickets" />
+        </TestHarness>,
+      );
+      expect(await screen.findByText("Unassigned 1")).toBeTruthy();
+      expect(screen.getAllByText("—")).toHaveLength(2);
+      expect(emptyRelApi.calls.some((call) => call.url.startsWith("/api/resources/customers"))).toBe(false);
+    } finally {
+      emptyRelApi.restore();
     }
   });
 });

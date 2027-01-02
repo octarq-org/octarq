@@ -1001,6 +1001,8 @@ func (s *service) audit(tx *gorm.DB, ctx context.Context, verb, id string, meta 
 	return nil
 }
 
+const maxFilterInValues = 100
+
 func (s *service) parseFilters(raw string) ([]filterClause, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -1017,6 +1019,14 @@ func (s *service) parseFilters(raw string) ([]filterClause, error) {
 	}
 	out := make([]filterClause, 0, len(obj))
 	for name, value := range obj {
+		if name == ontology.ColumnID {
+			idClauses, err := parseIDFilter(value)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, idClauses...)
+			continue
+		}
 		f, ok := s.c.fields[name]
 		if !ok || !s.c.filterable[name] {
 			return nil, fmt.Errorf("%w: field %q is not filterable", ErrInvalidFilter, name)
@@ -1033,6 +1043,12 @@ func (s *service) parseFilters(raw string) ([]filterClause, error) {
 						return nil, err
 					}
 					out = append(out, filterClause{field: name, op: op, value: coerced})
+				case "in":
+					vals, err := s.coerceInFilter(f, opValue)
+					if err != nil {
+						return nil, err
+					}
+					out = append(out, filterClause{field: name, op: "in", value: vals})
 				case "contains", "startsWith":
 					if !isStringBackedFieldType(f.Type) {
 						return nil, fmt.Errorf("%w: %s only applies to string fields", ErrInvalidFilter, op)
@@ -1057,6 +1073,106 @@ func (s *service) parseFilters(raw string) ([]filterClause, error) {
 	return out, nil
 }
 
+func parseIDFilter(value any) ([]filterClause, error) {
+	if ops, isMap := value.(map[string]any); isMap {
+		if len(ops) == 0 {
+			return nil, fmt.Errorf("%w: field %q has an empty filter", ErrInvalidFilter, ontology.ColumnID)
+		}
+		out := make([]filterClause, 0, len(ops))
+		for op, opValue := range ops {
+			switch op {
+			case "eq", "ne":
+				idVal, err := coerceIDFilterValue(opValue)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, filterClause{field: ontology.ColumnID, op: op, value: idVal})
+			case "in":
+				ids, err := coerceIDInFilter(opValue)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, filterClause{field: ontology.ColumnID, op: "in", value: ids})
+			default:
+				return nil, fmt.Errorf("%w: operator %q is not supported for field %q", ErrInvalidFilter, op, ontology.ColumnID)
+			}
+		}
+		return out, nil
+	}
+	idVal, err := coerceIDFilterValue(value)
+	if err != nil {
+		return nil, err
+	}
+	return []filterClause{{field: ontology.ColumnID, op: "eq", value: idVal}}, nil
+}
+
+func coerceIDFilterValue(value any) (string, error) {
+	s, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("%w: field %q requires a string value", ErrInvalidFilter, ontology.ColumnID)
+	}
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return "", fmt.Errorf("%w: field %q cannot be empty", ErrInvalidFilter, ontology.ColumnID)
+	}
+	return trimmed, nil
+}
+
+func coerceIDInFilter(value any) ([]string, error) {
+	arr, ok := value.([]any)
+	if !ok || len(arr) == 0 {
+		return nil, fmt.Errorf("%w: in requires a non-empty JSON array", ErrInvalidFilter)
+	}
+	if len(arr) > maxFilterInValues {
+		return nil, fmt.Errorf("%w: in allows at most %d items", ErrInvalidFilter, maxFilterInValues)
+	}
+	seen := make(map[string]bool, len(arr))
+	out := make([]string, 0, len(arr))
+	for _, elem := range arr {
+		idVal, err := coerceIDFilterValue(elem)
+		if err != nil {
+			return nil, err
+		}
+		if seen[idVal] {
+			continue
+		}
+		seen[idVal] = true
+		out = append(out, idVal)
+	}
+	return out, nil
+}
+
+func (s *service) coerceInFilter(f Field, value any) ([]any, error) {
+	arr, ok := value.([]any)
+	if !ok || len(arr) == 0 {
+		return nil, fmt.Errorf("%w: in requires a non-empty JSON array", ErrInvalidFilter)
+	}
+	if len(arr) > maxFilterInValues {
+		return nil, fmt.Errorf("%w: in allows at most %d items", ErrInvalidFilter, maxFilterInValues)
+	}
+	seen := make(map[any]bool, len(arr))
+	out := make([]any, 0, len(arr))
+	for _, elem := range arr {
+		if elem == nil {
+			return nil, fmt.Errorf("%w: in cannot contain null elements", ErrInvalidFilter)
+		}
+		switch elem.(type) {
+		case map[string]any, []any:
+			return nil, fmt.Errorf("%w: in elements must be scalar values", ErrInvalidFilter)
+		}
+		coerced, err := s.coerceFilter(f, elem)
+		if err != nil {
+			return nil, err
+		}
+		if seen[coerced] {
+			continue
+		}
+		seen[coerced] = true
+		out = append(out, coerced)
+	}
+	return out, nil
+}
+
 func (s *service) coerceFilter(f Field, value any) (any, error) {
 	if value == nil {
 		return nil, nil
@@ -1072,6 +1188,17 @@ func (s *service) coerceFilter(f Field, value any) (any, error) {
 	v, ok := coerced[f.Name]
 	if !ok {
 		return nil, fmt.Errorf("%w: field %q is invalid", ErrInvalidFilter, f.Name)
+	}
+	if isStringSemanticFieldType(f.Type) {
+		str, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("%w: field %q must be a string", ErrInvalidFilter, f.Name)
+		}
+		normalized, err := normalizeSemanticString(f.Type, false, str)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidFilter, err)
+		}
+		return normalized, nil
 	}
 	return v, nil
 }
@@ -1096,6 +1223,8 @@ func (s *service) applyQuery(q *gorm.DB, filters []filterClause, search string) 
 			} else {
 				q = q.Where(col+" <> ?", clause.value)
 			}
+		case "in":
+			q = q.Where(col+" IN ?", clause.value)
 		case "gte":
 			q = q.Where(col+" >= ?", clause.value)
 		case "lte":
