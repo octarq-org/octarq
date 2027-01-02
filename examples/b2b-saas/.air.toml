@@ -1,0 +1,17 @@
+root = "."
+tmp_dir = ".air"
+
+[build]
+  cmd = "go build -o ./.air/server ./cmd/server"
+  bin = "./.air/server"
+  include_ext = ["go", "yaml"]
+  exclude_dir = ["web", ".air", "node_modules", ".git"]
+  exclude_regex = ["_test\\.go"]
+  delay = 200
+  kill_delay = 500
+
+[log]
+  time = false
+
+[misc]
+  clean_on_exit = true

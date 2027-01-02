@@ -142,8 +142,9 @@ See [docs/B2B-SAAS.md](B2B-SAAS.md) for a walkthrough of these contracts.
 
 - [examples/helpdesk-saas](../examples/helpdesk-saas): ticket desk with customers, tickets, messages, a custom console endpoint, embedded React UI, and Kubernetes manifests.
 - [examples/agent-ops](../examples/agent-ops): agent operations console with agents, runs, approvals, a usage ledger, and the same deployment path.
+- [examples/b2b-saas](../examples/b2b-saas): multi-tenant B2B agency console with customers, projects, contracts, and invoices exercising advanced resource fields, `Relation.Many`, four-eyes destructive approvals, realtime SSE events, and MCP.
 
-Both examples build from the repository root:
+All reference apps build from the repository root:
 
 ```bash
 docker build -f examples/helpdesk-saas/Dockerfile -t helpdesk-saas:v1.0.0 .

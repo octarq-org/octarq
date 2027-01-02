@@ -34,7 +34,7 @@ func TestActionsAPI(t *testing.T) {
 
 		rec := do(srv, "GET", "/api/actions", cookies, "")
 		requireStatus(t, rec, http.StatusOK)
-		var actions []Action
+		var actions []PluginAction
 		must(t, json.Unmarshal(rec.Body.Bytes(), &actions))
 		if len(actions) != 0 {
 			t.Fatalf("expected 0 actions when plugin is disabled, got %d", len(actions))
