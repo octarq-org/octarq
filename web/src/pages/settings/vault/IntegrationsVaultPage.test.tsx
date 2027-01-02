@@ -446,4 +446,136 @@ describe("IntegrationsVaultPage", () => {
     expect(screen.getByText("Read only")).toBeTruthy();
   });
 
+  it("opens edit modal for matching wechat item on ?category=payment&provider=wechat&configure=1", async () => {
+    const paymentSchema: VaultCategorySchema = {
+      key: "payment",
+      label: "Payment Rails",
+      itemType: "integration",
+      providers: [
+        {
+          id: "stripe",
+          label: "Stripe",
+          itemType: "integration",
+          providerType: "payment",
+          testable: true,
+          fields: [
+            { key: "secretKey", label: "Secret Key", kind: "secret", required: true, secret: true },
+          ],
+        },
+        {
+          id: "wechat",
+          label: "WeChat Pay v3",
+          itemType: "integration",
+          providerType: "payment",
+          testable: true,
+          fields: [
+            { key: "mchId", label: "Merchant ID", kind: "text", required: true, nonSecret: true },
+            { key: "secretKey", label: "API v3 Key", kind: "secret", required: true, secret: true },
+            { key: "serialNo", label: "Certificate Serial No", kind: "text", required: true, nonSecret: true },
+            { key: "privateKey", label: "Merchant Private Key (PEM)", kind: "textarea", required: true, secret: true },
+            { key: "wechatPayPublicKeyId", label: "WeChat Pay Public Key ID", kind: "text", nonSecret: true },
+            { key: "wechatPayPublicKey", label: "WeChat Pay Public Key (PEM)", kind: "textarea", nonSecret: true },
+          ],
+        },
+      ],
+    };
+    const wechatOlder: VaultItemMeta = {
+      id: 20,
+      secretId: "sec-wx-old",
+      orgId: 1,
+      scope: "org",
+      collectionId: 1,
+      collectionSlug: "integrations",
+      environment: "default",
+      folderPath: "/",
+      itemType: "integration",
+      providerType: "payment",
+      provider: "wechat",
+      keyName: "WECHAT_OLD",
+      name: "WeChat Legacy",
+      isDefault: false,
+      currentVersion: 1,
+      configured: true,
+      fieldKeys: ["mchId", "secretKey", "serialNo", "privateKey"],
+      metadata: { mchId: "1900000001", serialNo: "SER1" },
+      ref: "vault://integrations/default/WECHAT_OLD",
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    };
+    const wechatDefault: VaultItemMeta = {
+      id: 21,
+      secretId: "sec-wx-def",
+      orgId: 1,
+      scope: "org",
+      collectionId: 1,
+      collectionSlug: "integrations",
+      environment: "default",
+      folderPath: "/",
+      itemType: "integration",
+      providerType: "payment",
+      provider: "wechat",
+      keyName: "WECHAT_MAIN",
+      name: "WeChat Primary",
+      isDefault: true,
+      currentVersion: 1,
+      configured: true,
+      fieldKeys: ["mchId", "secretKey", "serialNo", "privateKey", "wechatPayPublicKeyId", "wechatPayPublicKey"],
+      metadata: { mchId: "1900000002", serialNo: "SER2", wechatPayPublicKeyId: "PUB_KEY_ID_123" },
+      ref: "vault://integrations/default/WECHAT_MAIN",
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    };
+    vi.spyOn(api, "vaultSchemas").mockResolvedValue([...mockSchemas, paymentSchema]);
+    vi.spyOn(api, "vaultItems").mockResolvedValue([...mockItems, wechatOlder, wechatDefault]);
+
+    renderVaultPage("/settings/integrations?category=payment&provider=wechat&configure=1");
+
+    expect(await screen.findByText("Edit vault item")).toBeTruthy();
+    expect(screen.getByDisplayValue("WeChat Primary")).toBeTruthy();
+    expect(screen.getByDisplayValue("PUB_KEY_ID_123")).toBeTruthy();
+  });
+
+  it("opens create modal pre-selected to wechat when no matching item exists", async () => {
+    const paymentSchema: VaultCategorySchema = {
+      key: "payment",
+      label: "Payment Rails",
+      itemType: "integration",
+      providers: [
+        {
+          id: "stripe",
+          label: "Stripe",
+          itemType: "integration",
+          providerType: "payment",
+          testable: true,
+          fields: [
+            { key: "secretKey", label: "Secret Key", kind: "secret", required: true, secret: true },
+          ],
+        },
+        {
+          id: "wechat",
+          label: "WeChat Pay v3",
+          itemType: "integration",
+          providerType: "payment",
+          testable: true,
+          fields: [
+            { key: "mchId", label: "Merchant ID", kind: "text", required: true, nonSecret: true },
+            { key: "secretKey", label: "API v3 Key", kind: "secret", required: true, secret: true },
+            { key: "serialNo", label: "Certificate Serial No", kind: "text", required: true, nonSecret: true },
+            { key: "privateKey", label: "Merchant Private Key (PEM)", kind: "textarea", required: true, secret: true },
+            { key: "wechatPayPublicKeyId", label: "WeChat Pay Public Key ID", kind: "text", nonSecret: true },
+            { key: "wechatPayPublicKey", label: "WeChat Pay Public Key (PEM)", kind: "textarea", nonSecret: true },
+          ],
+        },
+      ],
+    };
+    vi.spyOn(api, "vaultSchemas").mockResolvedValue([...mockSchemas, paymentSchema]);
+    vi.spyOn(api, "vaultItems").mockResolvedValue(mockItems);
+
+    renderVaultPage("/settings/integrations?category=payment&provider=wechat&configure=1");
+
+    expect(await screen.findByText("Add vault item")).toBeTruthy();
+    expect(screen.getByText("WeChat Pay Public Key ID")).toBeTruthy();
+    expect(screen.getByText("WeChat Pay Public Key (PEM)")).toBeTruthy();
+  });
+
 });

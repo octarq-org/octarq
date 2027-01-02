@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Alert,
@@ -64,16 +64,19 @@ import { VaultTokensPanel } from "./VaultTokensPanel";
 
 export function IntegrationsVaultPage() {
   const { t } = useTranslation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { role, isInstanceAdmin } = useCurrentRole();
   const isOwner = roleSatisfies("owner", role, isInstanceAdmin);
   const canManage = roleSatisfies("admin", role, isInstanceAdmin);
 
   const initialCategory = searchParams.get("category");
+  const providerParam = searchParams.get("provider") ?? "";
+  const configureParam = searchParams.get("configure");
   const initialSelection = useMemo(
     () => resolveTabFromCategory(initialCategory),
     [initialCategory],
   );
+  const configureHandledRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<VaultTab>(initialSelection.tab);
   const [providerTypeFilter, setProviderTypeFilter] = useState<string>(
@@ -142,6 +145,47 @@ export function IntegrationsVaultPage() {
   useEffect(() => {
     void loadItems();
   }, [loadItems]);
+
+  useEffect(() => {
+    if (configureHandledRef.current) return;
+    if (configureParam !== "1" || !providerParam || !canManage) return;
+    if (schemas.length === 0 || loading || error) return;
+
+    configureHandledRef.current = true;
+
+    const matching = items.filter(
+      (item) =>
+        item.providerType === initialSelection.providerType &&
+        item.provider === providerParam,
+    );
+    const match =
+      matching.find((item) => item.isDefault) ??
+      matching.reduce<VaultItemMeta | undefined>(
+        (best, item) => (!best || item.id > best.id ? item : best),
+        undefined,
+      );
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("configure");
+    setSearchParams(nextParams, { replace: true });
+
+    if (match) {
+      setEditingItem(match);
+    } else {
+      setShowCreateModal(true);
+    }
+  }, [
+    canManage,
+    configureParam,
+    error,
+    initialSelection.providerType,
+    items,
+    loading,
+    providerParam,
+    schemas.length,
+    searchParams,
+    setSearchParams,
+  ]);
 
   const itemTypeSets = useMemo(() => deriveItemTypeSets(schemas), [schemas]);
 
@@ -580,6 +624,7 @@ export function IntegrationsVaultPage() {
           editingItem={editingItem}
           defaultTab={activeTab}
           defaultProviderType={providerTypeFilter}
+          defaultProviderId={providerParam || undefined}
           defaultCollectionSlug={collectionFilter}
           defaultEnvironment={environmentFilter}
           onClose={() => {
