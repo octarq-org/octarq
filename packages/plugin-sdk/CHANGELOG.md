@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.35.0
+
+### Minor Changes
+
+- c2e5864: Display resolved relation labels in `ResourcePage` tables (for both single and `many` relations) via batched `id` `in` lookups, backed by new `in` and built-in `id` resource list filters in Octarq Core.
+
 ## 0.34.0
 
 ### Minor Changes
