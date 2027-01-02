@@ -133,3 +133,36 @@ func TestLookupAsMatchesLookupServiceAs(t *testing.T) {
 		t.Fatalf("LookupAs with mismatched type = (%v, %v), want (nil, false)", fn, ok)
 	}
 }
+
+func TestMessagingHeaderSenderRoundTripsAndRejectsBareFunc(t *testing.T) {
+	var gotHeaders map[string]string
+	reg := NewRegistry()
+	reg.Provide(ServiceMessagingSendWithHeaders, MessagingHeaderSender(func(orgID uint, to, subject, htmlBody, textBody string, headers map[string]string) error {
+		gotHeaders = headers
+		return nil
+	}))
+	fn, ok := LookupServiceAs[MessagingHeaderSender](reg.Lookup, ServiceMessagingSendWithHeaders)
+	if !ok || fn == nil {
+		t.Fatal("MessagingHeaderSender did not resolve under ServiceMessagingSendWithHeaders")
+	}
+	if err := fn(1, "a@example.com", "hi", "<p>hi</p>", "hi", map[string]string{"List-Unsubscribe": "<https://example.com/u>"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotHeaders["List-Unsubscribe"] != "<https://example.com/u>" {
+		t.Fatalf("headers = %v, want List-Unsubscribe preserved", gotHeaders)
+	}
+
+	bare := NewRegistry()
+	bare.Provide(ServiceMessagingSendWithHeaders, func(orgID uint, to, subject, htmlBody, textBody string, headers map[string]string) error {
+		return nil
+	})
+	if _, ok := LookupServiceAs[MessagingHeaderSender](bare.Lookup, ServiceMessagingSendWithHeaders); ok {
+		t.Fatal("bare func resolved as MessagingHeaderSender")
+	}
+	if _, ok := LookupServiceAs[MessagingSender](reg.Lookup, ServiceMessagingSendWithHeaders); ok {
+		t.Fatal("MessagingHeaderSender resolved as MessagingSender")
+	}
+	if _, ok := LookupServiceAs[func(uint, string, string, string, string, map[string]string) error](reg.Lookup, ServiceMessagingSendWithHeaders); ok {
+		t.Fatal("MessagingHeaderSender resolved as a bare func")
+	}
+}

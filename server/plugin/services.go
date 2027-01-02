@@ -8,6 +8,8 @@ import (
 
 const ServiceMessagingSend = "messaging.send"
 
+const ServiceMessagingSendWithHeaders = "messaging.send.headers"
+
 const ServiceMessagingReady = "messaging.ready"
 
 const ServiceMessagingSendSystem = "messaging.send.system"
@@ -53,6 +55,8 @@ func OverviewServiceName(pluginName string) string {
 }
 
 type MessagingSender func(orgID uint, to, subject, htmlBody, textBody string) error
+
+type MessagingHeaderSender func(orgID uint, to, subject, htmlBody, textBody string, headers map[string]string) error
 
 type SystemMessagingSender func(to, subject, htmlBody, textBody string) error
 

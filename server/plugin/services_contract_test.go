@@ -5,6 +5,7 @@ import "testing"
 func TestServiceNamesAreStableWireStrings(t *testing.T) {
 	for _, c := range []struct{ got, want string }{
 		{ServiceMessagingSend, "messaging.send"},
+		{ServiceMessagingSendWithHeaders, "messaging.send.headers"},
 		{ServiceMessagingReady, "messaging.ready"},
 		{ServiceMessagingSendSystem, "messaging.send.system"},
 		{ServiceEventsDispatch, "events.dispatch"},
