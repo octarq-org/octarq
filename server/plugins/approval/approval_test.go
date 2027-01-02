@@ -112,6 +112,50 @@ func (h *testHost) do(method, path string, orgID, userID uint, role string) *htt
 	return w
 }
 
+func (h *testHost) actorCtx(orgID, userID uint, role string) context.Context {
+	ctx := context.Background()
+	if orgID != 0 {
+		ctx = plugin.WithOrgID(ctx, orgID)
+	}
+	if userID != 0 {
+		ctx = plugin.WithUserID(ctx, userID)
+	}
+	if role != "" {
+		ctx = plugin.WithTokenRole(ctx, role)
+	}
+	return ctx
+}
+
+func (h *testHost) createPending(t *testing.T, orgID, actorID uint, suffix string) (uint, plugin.ApprovalRequest) {
+	t.Helper()
+	req := plugin.ApprovalRequest{
+		OrgID:     orgID,
+		ActorID:   actorID,
+		Endpoint:  "ep_" + suffix,
+		Method:    "DELETE",
+		Path:      "/api/" + suffix,
+		InputHash: "hash-" + suffix,
+		InputJSON: fmt.Sprintf(`{"id":%q}`, suffix),
+	}
+	err := h.plugin.Authorize(context.Background(), req)
+	var ae *plugin.ApprovalRequiredError
+	if !errors.As(err, &ae) || ae.RequestID == 0 {
+		t.Fatalf("createPending(%s) = %v, want *ApprovalRequiredError", suffix, err)
+	}
+	return ae.RequestID, req
+}
+
+func assertAgentError(t *testing.T, err error, wantStatus int, wantCode string) {
+	t.Helper()
+	ae, ok := plugin.AsAgentError(err)
+	if !ok {
+		t.Fatalf("err = %v, want *plugin.AgentError", err)
+	}
+	if ae.HTTPCode != wantStatus || ae.Code != wantCode {
+		t.Fatalf("AgentError = (%d, %q), want (%d, %q)", ae.HTTPCode, ae.Code, wantStatus, wantCode)
+	}
+}
+
 func TestPluginMetadataAndDocs(t *testing.T) {
 	p := New()
 	if p.Name() != "approval" {
@@ -267,6 +311,9 @@ func TestExpirationDenyRoutesAndTenantIsolation(t *testing.T) {
 	if len(listOut.Requests) != 1 || listOut.Requests[0].ID != ae1.RequestID {
 		t.Fatalf("org1 list leaked or missing: %+v", listOut.Requests)
 	}
+	if listOut.CurrentUserID != 10 {
+		t.Fatalf("currentUserId = %d, want 10", listOut.CurrentUserID)
+	}
 	if string(listOut.Requests[0].Input) != `{"id":1}` {
 		t.Fatalf("list input = %s, want request payload", listOut.Requests[0].Input)
 	}
@@ -323,5 +370,224 @@ func TestExpirationDenyRoutesAndTenantIsolation(t *testing.T) {
 	}
 	if _, err := pNoDB.denyApproval(plugin.WithOrgID(ctx, 1), ApprovalIDInput{ID: 1}); err == nil {
 		t.Fatal("expected error from denyApproval with nil DB")
+	}
+	if _, err := pNoDB.cancelApproval(plugin.WithOrgID(ctx, 1), ApprovalIDInput{ID: 1}); err == nil {
+		t.Fatal("expected error from cancelApproval with nil DB")
+	}
+	if _, err := pNoDB.revokeApproval(plugin.WithOrgID(ctx, 1), ApprovalIDInput{ID: 1}); err == nil {
+		t.Fatal("expected error from revokeApproval with nil DB")
+	}
+}
+
+func TestFourEyesSelfApproveAndSelfDenyRejected(t *testing.T) {
+	h := newTestHost(t)
+	reqID, _ := h.createPending(t, 1, 42, "self")
+
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", reqID), 1, 42, "owner"); w.Code != http.StatusForbidden {
+		t.Fatalf("HTTP self approve = %d, want 403; body=%s", w.Code, w.Body.String())
+	}
+	_, err := h.plugin.approveApproval(h.actorCtx(1, 42, "owner"), ApprovalIDInput{ID: reqID})
+	assertAgentError(t, err, http.StatusForbidden, "APPROVAL_SELF_APPROVAL")
+
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/deny", reqID), 1, 42, "admin"); w.Code != http.StatusForbidden {
+		t.Fatalf("HTTP self deny = %d, want 403; body=%s", w.Code, w.Body.String())
+	}
+	_, err = h.plugin.denyApproval(h.actorCtx(1, 42, "admin"), ApprovalIDInput{ID: reqID})
+	assertAgentError(t, err, http.StatusForbidden, "APPROVAL_SELF_APPROVAL")
+
+	var stored ApprovalRequest
+	if err := h.db.First(&stored, reqID).Error; err != nil {
+		t.Fatalf("reload row: %v", err)
+	}
+	if stored.Status != StatusPending || stored.TokenHash != "" || stored.DecidedBy != 0 || stored.DecidedAt != nil {
+		t.Fatalf("request mutated on self-approval attempt: %+v", stored)
+	}
+
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", reqID), 1, 99, "admin"); w.Code != http.StatusOK {
+		t.Fatalf("different admin approve = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestCancelApprovalWorkflow(t *testing.T) {
+	h := newTestHost(t)
+
+	id1, _ := h.createPending(t, 1, 5, "cancel-req")
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", id1), 0, 0, ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth cancel = %d, want 401", w.Code)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", id1), 2, 5, "owner"); w.Code != http.StatusNotFound {
+		t.Fatalf("cross-org cancel = %d, want 404", w.Code)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", id1), 1, 7, "member"); w.Code != http.StatusForbidden {
+		t.Fatalf("other member cancel = %d, want 403", w.Code)
+	}
+	_, err := h.plugin.cancelApproval(h.actorCtx(1, 7, "member"), ApprovalIDInput{ID: id1})
+	assertAgentError(t, err, http.StatusForbidden, "APPROVAL_FORBIDDEN")
+
+	wCancel := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", id1), 1, 5, "member")
+	if wCancel.Code != http.StatusOK {
+		t.Fatalf("requester cancel = %d body=%s", wCancel.Code, wCancel.Body.String())
+	}
+	var cancelOut CancelApprovalOutput
+	if err := json.Unmarshal(wCancel.Body.Bytes(), &cancelOut); err != nil {
+		t.Fatalf("decode cancel: %v", err)
+	}
+	if cancelOut.ID != id1 || cancelOut.Status != StatusCancelled {
+		t.Fatalf("unexpected cancel output: %+v", cancelOut)
+	}
+
+	var stored ApprovalRequest
+	if err := h.db.First(&stored, id1).Error; err != nil {
+		t.Fatalf("load cancelled row: %v", err)
+	}
+	if stored.Status != StatusCancelled || stored.TokenHash != "" || stored.DecidedBy != 5 || stored.DecidedAt == nil {
+		t.Fatalf("unexpected cancelled row: %+v", stored)
+	}
+
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", id1), 1, 10, "admin"); w.Code != http.StatusConflict {
+		t.Fatalf("approve after cancel = %d, want 409", w.Code)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/deny", id1), 1, 10, "admin"); w.Code != http.StatusConflict {
+		t.Fatalf("deny after cancel = %d, want 409", w.Code)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", id1), 1, 10, "admin"); w.Code != http.StatusConflict {
+		t.Fatalf("double cancel = %d, want 409", w.Code)
+	}
+
+	wListCancelled := h.do(http.MethodGet, "/api/approvals?status=cancelled", 1, 10, "admin")
+	if wListCancelled.Code != http.StatusOK {
+		t.Fatalf("list cancelled = %d", wListCancelled.Code)
+	}
+	var listCancelled ListApprovalsOutput
+	_ = json.Unmarshal(wListCancelled.Body.Bytes(), &listCancelled)
+	if len(listCancelled.Requests) != 1 || listCancelled.Requests[0].ID != id1 || listCancelled.Requests[0].Status != StatusCancelled {
+		t.Fatalf("unexpected cancelled list: %+v", listCancelled.Requests)
+	}
+
+	id2, _ := h.createPending(t, 1, 5, "cancel-admin")
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", id2), 1, 10, "admin"); w.Code != http.StatusOK {
+		t.Fatalf("admin cancel = %d body=%s", w.Code, w.Body.String())
+	}
+
+	idApproved, _ := h.createPending(t, 1, 5, "cancel-approved")
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", idApproved), 1, 10, "owner"); w.Code != http.StatusOK {
+		t.Fatalf("approve = %d", w.Code)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", idApproved), 1, 5, "member"); w.Code != http.StatusConflict {
+		t.Fatalf("cancel approved = %d, want 409", w.Code)
+	}
+
+	idDenied, _ := h.createPending(t, 1, 5, "cancel-denied")
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/deny", idDenied), 1, 10, "owner"); w.Code != http.StatusOK {
+		t.Fatalf("deny = %d", w.Code)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", idDenied), 1, 10, "owner"); w.Code != http.StatusConflict {
+		t.Fatalf("cancel denied = %d, want 409", w.Code)
+	}
+
+	idExpired, _ := h.createPending(t, 1, 5, "cancel-expired")
+	h.now = h.now.Add(31 * time.Minute)
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", idExpired), 1, 5, "member"); w.Code != http.StatusConflict {
+		t.Fatalf("cancel expired pending = %d, want 409", w.Code)
+	}
+	_, err = h.plugin.cancelApproval(h.actorCtx(1, 5, "member"), ApprovalIDInput{ID: idExpired})
+	assertAgentError(t, err, http.StatusConflict, "APPROVAL_NOT_PENDING")
+}
+
+func TestRevokeApprovalWorkflow(t *testing.T) {
+	h := newTestHost(t)
+	ctx := context.Background()
+
+	id1, req1 := h.createPending(t, 1, 5, "revoke-ok")
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", id1), 1, 10, "owner"); w.Code != http.StatusConflict {
+		t.Fatalf("revoke pending = %d, want 409", w.Code)
+	}
+	_, err := h.plugin.revokeApproval(h.actorCtx(1, 10, "owner"), ApprovalIDInput{ID: id1})
+	assertAgentError(t, err, http.StatusConflict, "APPROVAL_NOT_APPROVED")
+
+	wApprove := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", id1), 1, 10, "owner")
+	if wApprove.Code != http.StatusOK {
+		t.Fatalf("approve = %d body=%s", wApprove.Code, wApprove.Body.String())
+	}
+	var approved ApproveApprovalOutput
+	_ = json.Unmarshal(wApprove.Body.Bytes(), &approved)
+
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", id1), 1, 5, "member"); w.Code != http.StatusForbidden {
+		t.Fatalf("member revoke = %d, want 403", w.Code)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", id1), 2, 10, "owner"); w.Code != http.StatusNotFound {
+		t.Fatalf("cross-org revoke = %d, want 404", w.Code)
+	}
+
+	wRevoke := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", id1), 1, 11, "admin")
+	if wRevoke.Code != http.StatusOK {
+		t.Fatalf("admin revoke = %d body=%s", wRevoke.Code, wRevoke.Body.String())
+	}
+	var revokeOut RevokeApprovalOutput
+	if err := json.Unmarshal(wRevoke.Body.Bytes(), &revokeOut); err != nil {
+		t.Fatalf("decode revoke: %v", err)
+	}
+	if revokeOut.ID != id1 || revokeOut.Status != StatusRevoked {
+		t.Fatalf("unexpected revoke output: %+v", revokeOut)
+	}
+
+	var stored ApprovalRequest
+	if err := h.db.First(&stored, id1).Error; err != nil {
+		t.Fatalf("load revoked row: %v", err)
+	}
+	if stored.Status != StatusRevoked || stored.TokenHash != "" || stored.DecidedBy != 11 || stored.DecidedAt == nil {
+		t.Fatalf("unexpected revoked row: %+v", stored)
+	}
+
+	withTok := req1
+	withTok.Token = approved.Token
+	if err := h.plugin.Authorize(ctx, withTok); !errors.Is(err, plugin.ErrApprovalTokenInvalid) {
+		t.Fatalf("Authorize with revoked token = %v, want ErrApprovalTokenInvalid", err)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", id1), 1, 10, "owner"); w.Code != http.StatusConflict {
+		t.Fatalf("double revoke = %d, want 409", w.Code)
+	}
+
+	wListRevoked := h.do(http.MethodGet, "/api/approvals?status=revoked", 1, 10, "owner")
+	if wListRevoked.Code != http.StatusOK {
+		t.Fatalf("list revoked = %d", wListRevoked.Code)
+	}
+	var listRevoked ListApprovalsOutput
+	_ = json.Unmarshal(wListRevoked.Body.Bytes(), &listRevoked)
+	if len(listRevoked.Requests) != 1 || listRevoked.Requests[0].ID != id1 || listRevoked.Requests[0].Status != StatusRevoked {
+		t.Fatalf("unexpected revoked list: %+v", listRevoked.Requests)
+	}
+
+	idDenied, _ := h.createPending(t, 1, 5, "revoke-denied")
+	_ = h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/deny", idDenied), 1, 10, "owner")
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", idDenied), 1, 10, "owner"); w.Code != http.StatusConflict {
+		t.Fatalf("revoke denied = %d, want 409", w.Code)
+	}
+
+	idCancelled, _ := h.createPending(t, 1, 5, "revoke-cancelled")
+	_ = h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/cancel", idCancelled), 1, 5, "member")
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", idCancelled), 1, 10, "owner"); w.Code != http.StatusConflict {
+		t.Fatalf("revoke cancelled = %d, want 409", w.Code)
+	}
+
+	idConsumed, reqConsumed := h.createPending(t, 1, 5, "revoke-consumed")
+	wAppConsumed := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", idConsumed), 1, 10, "owner")
+	var appConsumed ApproveApprovalOutput
+	_ = json.Unmarshal(wAppConsumed.Body.Bytes(), &appConsumed)
+	reqConsumed.Token = appConsumed.Token
+	if err := h.plugin.Authorize(ctx, reqConsumed); err != nil {
+		t.Fatalf("consume token: %v", err)
+	}
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", idConsumed), 1, 10, "owner"); w.Code != http.StatusConflict {
+		t.Fatalf("revoke consumed = %d, want 409", w.Code)
+	}
+
+	idExpired, _ := h.createPending(t, 1, 5, "revoke-expired")
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/approve", idExpired), 1, 10, "owner"); w.Code != http.StatusOK {
+		t.Fatalf("approve for expiry = %d", w.Code)
+	}
+	h.now = h.now.Add(6 * time.Minute)
+	if w := h.do(http.MethodPost, fmt.Sprintf("/api/approvals/%d/revoke", idExpired), 1, 10, "owner"); w.Code != http.StatusConflict {
+		t.Fatalf("revoke expired approved = %d, want 409", w.Code)
 	}
 }

@@ -24,13 +24,27 @@ const pending: ApprovalRequestSummary = {
   expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
 };
 
+const approvedActive: ApprovalRequestSummary = {
+  ...pending,
+  id: 8,
+  status: "approved",
+  expiresAt: new Date(Date.now() + 300_000).toISOString(),
+};
+
+const approvedExpired: ApprovalRequestSummary = {
+  ...pending,
+  id: 9,
+  status: "approved",
+  expiresAt: new Date(Date.now() - 60_000).toISOString(),
+};
+
 function renderPage(role = "admin") {
   return renderWithProviders(<ApprovalSettings />, { role: { role, isInstanceAdmin: false } });
 }
 
 describe("ApprovalSettings", () => {
   it("shows the pending queue with the request input", async () => {
-    const listSpy = vi.spyOn(api, "approvals").mockResolvedValue({ requests: [pending] });
+    const listSpy = vi.spyOn(api, "approvals").mockResolvedValue({ requests: [pending], currentUserId: 99 });
     renderPage();
 
     expect(await screen.findByText("resource_tickets_delete")).toBeTruthy();
@@ -41,7 +55,7 @@ describe("ApprovalSettings", () => {
   });
 
   it("approves a request and shows the one-time token instructions", async () => {
-    vi.spyOn(api, "approvals").mockResolvedValue({ requests: [pending] });
+    vi.spyOn(api, "approvals").mockResolvedValue({ requests: [pending], currentUserId: 99 });
     const approveSpy = vi.spyOn(api, "approveApproval").mockResolvedValue({
       id: 7,
       token: "tok-once-123",
@@ -71,7 +85,7 @@ describe("ApprovalSettings", () => {
   });
 
   it("denies a request and refreshes the list", async () => {
-    const listSpy = vi.spyOn(api, "approvals").mockResolvedValue({ requests: [pending] });
+    const listSpy = vi.spyOn(api, "approvals").mockResolvedValue({ requests: [pending], currentUserId: 99 });
     const denySpy = vi.spyOn(api, "denyApproval").mockResolvedValue({ id: 7, status: "denied" });
     vi.spyOn(ui, "confirmDialog").mockResolvedValue(true);
     const toastSpy = vi.spyOn(ui.toast, "success");
@@ -82,6 +96,66 @@ describe("ApprovalSettings", () => {
     await waitFor(() => expect(denySpy).toHaveBeenCalledWith(7));
     expect(toastSpy).toHaveBeenCalledWith("Request denied.");
     await waitFor(() => expect(listSpy.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("hides approve and deny for the requester and allows cancelling", async () => {
+    const listSpy = vi.spyOn(api, "approvals").mockResolvedValue({ requests: [pending], currentUserId: 12 });
+    const cancelSpy = vi.spyOn(api, "cancelApproval").mockResolvedValue({ id: 7, status: "cancelled" });
+    vi.spyOn(ui, "confirmDialog").mockResolvedValue(true);
+    const toastSpy = vi.spyOn(ui.toast, "success");
+    renderPage();
+
+    expect(await screen.findByText(/You requested this action and cannot approve or deny it yourself/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deny" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(cancelSpy).toHaveBeenCalledWith(7));
+    expect(toastSpy).toHaveBeenCalledWith("Request cancelled.");
+    await waitFor(() => expect(listSpy.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("revokes an active approved request and hides revoke for expired ones", async () => {
+    const listSpy = vi.spyOn(api, "approvals").mockImplementation(async (status?: string) => {
+      if (status === "approved") {
+        return { requests: [approvedActive, approvedExpired], currentUserId: 99 };
+      }
+      return { requests: [], currentUserId: 99 };
+    });
+    const revokeSpy = vi.spyOn(api, "revokeApproval").mockResolvedValue({ id: 8, status: "revoked" });
+    vi.spyOn(ui, "confirmDialog").mockResolvedValue(true);
+    const toastSpy = vi.spyOn(ui.toast, "success");
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Approved" }));
+    const revokeButtons = await screen.findAllByRole("button", { name: "Revoke" });
+    expect(revokeButtons.length).toBe(1);
+
+    fireEvent.click(revokeButtons[0]);
+    await waitFor(() => expect(revokeSpy).toHaveBeenCalledWith(8));
+    expect(toastSpy).toHaveBeenCalledWith("Approval revoked.");
+    expect(listSpy).toHaveBeenCalledWith("approved");
+  });
+
+  it("supports cancelled and revoked status filters", async () => {
+    const listSpy = vi.spyOn(api, "approvals").mockImplementation(async (status?: string) => {
+      if (status === "cancelled") {
+        return { requests: [{ ...pending, id: 10, status: "cancelled" }], currentUserId: 99 };
+      }
+      if (status === "revoked") {
+        return { requests: [{ ...pending, id: 11, status: "revoked" }], currentUserId: 99 };
+      }
+      return { requests: [], currentUserId: 99 };
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelled" }));
+    expect(await screen.findByText("#10")).toBeTruthy();
+    expect(listSpy).toHaveBeenCalledWith("cancelled");
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoked" }));
+    expect(await screen.findByText("#11")).toBeTruthy();
+    expect(listSpy).toHaveBeenCalledWith("revoked");
   });
 
   it("surfaces a load error and retries", async () => {

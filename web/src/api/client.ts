@@ -11,7 +11,9 @@ import type {
   ApprovalRequestSummary,
   ApproveApprovalResult,
   AuditLog,
+  CancelApprovalResult,
   DenyApprovalResult,
+  RevokeApprovalResult,
   HelpCategory,
   HelpDocContent,
   HelpDocMeta,
@@ -221,7 +223,7 @@ export const api = {
 
   webhooks: () => req<Webhook[]>("GET", "/api/webhooks"),
   approvals: (status?: string) =>
-    req<{ requests: ApprovalRequestSummary[] }>(
+    req<{ requests: ApprovalRequestSummary[]; currentUserId?: number }>(
       "GET",
       status ? `/api/approvals?status=${encodeURIComponent(status)}` : "/api/approvals",
     ),
@@ -229,6 +231,10 @@ export const api = {
     req<ApproveApprovalResult>("POST", `/api/approvals/${id}/approve`),
   denyApproval: (id: number) =>
     req<DenyApprovalResult>("POST", `/api/approvals/${id}/deny`),
+  cancelApproval: (id: number) =>
+    req<CancelApprovalResult>("POST", `/api/approvals/${id}/cancel`),
+  revokeApproval: (id: number) =>
+    req<RevokeApprovalResult>("POST", `/api/approvals/${id}/revoke`),
   webhookEvents: () => req<WebhookEventGroup[]>("GET", "/api/webhooks/events"),
   createWebhook: (d: Partial<Webhook>) => req<Webhook>("POST", "/api/webhooks", d),
   updateWebhook: (id: number, d: Partial<Webhook>) => req<Webhook>("PUT", `/api/webhooks/${id}`, d),

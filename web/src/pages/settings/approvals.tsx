@@ -17,12 +17,13 @@ import { api, ApiError, type ApprovalRequestSummary } from "../../api";
 import { useTranslation } from "../../i18n";
 import { roleSatisfies, useCurrentRole } from "../../shell/role";
 
-const FILTERS = ["pending", "approved", "denied", "consumed", "all"] as const;
+const FILTERS = ["pending", "approved", "denied", "consumed", "cancelled", "revoked", "all"] as const;
 
 function statusTone(status: string): "warning" | "success" | "error" | "idle" {
   if (status === "pending") return "warning";
   if (status === "approved") return "success";
   if (status === "denied") return "error";
+  if (status === "cancelled" || status === "revoked") return "idle";
   return "idle";
 }
 
@@ -41,6 +42,7 @@ export function ApprovalSettings() {
   const canManage = roleSatisfies("admin", role, isInstanceAdmin);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("pending");
   const [rows, setRows] = useState<ApprovalRequestSummary[] | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -55,7 +57,12 @@ export function ApprovalSettings() {
     api
       .approvals(filter === "all" ? undefined : filter)
       .then((res) => {
-        if (active) setRows(res.requests ?? []);
+        if (active) {
+          setRows(res.requests ?? []);
+          setCurrentUserId(
+            typeof res.currentUserId === "number" && res.currentUserId > 0 ? res.currentUserId : null,
+          );
+        }
       })
       .catch((e) => {
         if (active) {
@@ -119,6 +126,52 @@ export function ApprovalSettings() {
     }
   }
 
+  async function cancel(item: ApprovalRequestSummary) {
+    const ok = await confirmDialog({
+      title: t("settings.approvalsCancel"),
+      message: t("settings.approvalsCancelConfirm", {
+        method: item.method,
+        path: item.path || item.endpoint,
+      }),
+      confirmLabel: t("settings.approvalsCancel"),
+      danger: true,
+    });
+    if (!ok) return;
+    setBusyId(item.id);
+    try {
+      await api.cancelApproval(item.id);
+      toast.success(t("settings.approvalsCancelled"));
+      reload();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : t("settings.approvalsActionFailed"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function revoke(item: ApprovalRequestSummary) {
+    const ok = await confirmDialog({
+      title: t("settings.approvalsRevoke"),
+      message: t("settings.approvalsRevokeConfirm", {
+        method: item.method,
+        path: item.path || item.endpoint,
+      }),
+      confirmLabel: t("settings.approvalsRevoke"),
+      danger: true,
+    });
+    if (!ok) return;
+    setBusyId(item.id);
+    try {
+      await api.revokeApproval(item.id);
+      toast.success(t("settings.approvalsRevoked"));
+      reload();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : t("settings.approvalsActionFailed"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function copyToken() {
     if (!issued) return;
     try {
@@ -134,6 +187,8 @@ export function ApprovalSettings() {
     if (key === "approved") return t("settings.approvalsFilterApproved");
     if (key === "denied") return t("settings.approvalsFilterDenied");
     if (key === "consumed") return t("settings.approvalsFilterConsumed");
+    if (key === "cancelled") return t("settings.approvalsFilterCancelled");
+    if (key === "revoked") return t("settings.approvalsFilterRevoked");
     return t("settings.approvalsFilterAll");
   }
 
@@ -142,6 +197,8 @@ export function ApprovalSettings() {
     if (status === "approved") return t("settings.approvalsStatusApproved");
     if (status === "denied") return t("settings.approvalsStatusDenied");
     if (status === "consumed") return t("settings.approvalsStatusConsumed");
+    if (status === "cancelled") return t("settings.approvalsStatusCancelled");
+    if (status === "revoked") return t("settings.approvalsStatusRevoked");
     return status;
   }
 
@@ -207,6 +264,12 @@ export function ApprovalSettings() {
               {rows.map((item, idx) => {
                 const payload = formattedInput(item.input);
                 const pending = item.status === "pending";
+                const approved = item.status === "approved";
+                const expired = new Date(item.expiresAt).getTime() <= Date.now();
+                const isRequester = currentUserId !== null && item.requestedBy === currentUserId;
+                const canDecide = pending && canManage && !isRequester && !expired;
+                const canCancel = pending && !expired && (isRequester || canManage);
+                const canRevoke = approved && canManage && !expired;
                 return (
                   <Fragment key={item.id}>
                     {idx > 0 && <Separator />}
@@ -235,25 +298,54 @@ export function ApprovalSettings() {
                             <span>{t("settings.approvalsRequestedAt", { time: timeAgo(item.requestedAt) })}</span>
                             <span>{t("settings.approvalsExpiresAt", { time: new Date(item.expiresAt).toLocaleString() })}</span>
                           </div>
+                          {pending && isRequester && (
+                            <div className="text-[11px] text-muted-foreground">
+                              {t("settings.approvalsSelfApprovalNote")}
+                            </div>
+                          )}
                         </div>
-                        {pending && (
-                          <div className="flex shrink-0 items-center gap-2">
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              disabled={busyId === item.id}
-                              onClick={() => approve(item)}
-                            >
-                              {t("settings.approvalsApprove")}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              disabled={busyId === item.id}
-                              onClick={() => deny(item)}
-                            >
-                              {t("settings.approvalsDeny")}
-                            </Button>
+                        {(canDecide || canCancel || canRevoke) && (
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            {canDecide && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  disabled={busyId === item.id}
+                                  onClick={() => approve(item)}
+                                >
+                                  {t("settings.approvalsApprove")}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={busyId === item.id}
+                                  onClick={() => deny(item)}
+                                >
+                                  {t("settings.approvalsDeny")}
+                                </Button>
+                              </>
+                            )}
+                            {canCancel && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busyId === item.id}
+                                onClick={() => cancel(item)}
+                              >
+                                {t("settings.approvalsCancel")}
+                              </Button>
+                            )}
+                            {canRevoke && (
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                disabled={busyId === item.id}
+                                onClick={() => revoke(item)}
+                              >
+                                {t("settings.approvalsRevoke")}
+                              </Button>
+                            )}
                           </div>
                         )}
                       </div>
