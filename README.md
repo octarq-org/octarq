@@ -50,7 +50,7 @@ Octarq is a **vertical full-stack framework for B2B SaaS and AI-native back-offi
 Start with the scaffold, then grow into official plugins or reference applications:
 
 1. **Create an app** — install the CLI, run `octarq new my-saas`, and start `octarq dev`.
-2. **Study a reference app** — [examples/helpdesk-saas](examples/helpdesk-saas) and [examples/agent-ops](examples/agent-ops) show multi-tenant resources, an approval queue, a usage ledger, MCP tools, and Kubernetes packaging.
+2. **Study a reference app** — [examples/helpdesk-saas](examples/helpdesk-saas), [examples/agent-ops](examples/agent-ops), and [examples/b2b-saas](examples/b2b-saas) show multi-tenant resources, four-eyes approvals, realtime events, MCP tools, and Kubernetes packaging.
 3. **Add official plugins** — links, mail, DNS, passkey, model gateway, and other modules live in [octarq-plugins](https://github.com/octarq-org/octarq-plugins).
 
 See [docs/APP-DEVELOPERS.md](docs/APP-DEVELOPERS.md) for the application developer guide, [docs/API-STABILITY.md](docs/API-STABILITY.md) for the SemVer contract, [docs/B2B-SAAS.md](docs/B2B-SAAS.md) for SaaS building blocks, and [docs/UPGRADING.md](docs/UPGRADING.md) for upgrade and rollback procedures.

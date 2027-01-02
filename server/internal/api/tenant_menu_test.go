@@ -147,7 +147,7 @@ func TestTenantMenu_ListActions(t *testing.T) {
 
 	rec := do(srv, "GET", "/api/actions", cookies, "")
 	requireStatus(t, rec, http.StatusOK)
-	var out []Action
+	var out []PluginAction
 	must(t, json.Unmarshal(rec.Body.Bytes(), &out))
 }
 

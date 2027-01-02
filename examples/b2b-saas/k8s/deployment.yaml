@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: b2b-saas
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: b2b-saas
+  template:
+    metadata:
+      labels:
+        app: b2b-saas
+    spec:
+      containers:
+        - name: b2b-saas
+          image: b2b-saas:v1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: OCTARQ_DB_DRIVER
+              value: postgres
+            - name: OCTARQ_DB_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: b2b-saas-env
+                  key: database-dsn
+            - name: OCTARQ_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: b2b-saas-env
+                  key: secret-key
+            - name: OCTARQ_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: b2b-saas-env
+                  key: admin-password
+            - name: OCTARQ_TRUST_PROXY
+              value: "true"
+            - name: OCTARQ_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: b2b-saas-env
+                  key: redis-url
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http

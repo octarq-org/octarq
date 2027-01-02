@@ -88,7 +88,7 @@ func (h *Handler) listMenus(ctx context.Context, input *ListMenusInput) (*ListMe
 	return &ListMenusOutput{Body: menus}, nil
 }
 
-type Action struct {
+type PluginAction struct {
 	ID           string `json:"id"`
 	Label        string `json:"label"`
 	Description  string `json:"description,omitempty"`
@@ -109,7 +109,7 @@ func (i *ListActionsInput) Resolve(ctx huma.Context) []error {
 }
 
 type ListActionsOutput struct {
-	Body []Action
+	Body []PluginAction
 }
 
 func (h *Handler) listActions(ctx context.Context, input *ListActionsInput) (*ListActionsOutput, error) {
@@ -122,7 +122,7 @@ func (h *Handler) listActions(ctx context.Context, input *ListActionsInput) (*Li
 		return nil, huma.Error401Unauthorized("Authentication required; sign in to continue")
 	}
 
-	actions := make([]Action, 0)
+	actions := make([]PluginAction, 0)
 
 	orgID, err := h.requireOrg(r)
 	if err != nil {
@@ -134,7 +134,7 @@ func (h *Handler) listActions(ctx context.Context, input *ListActionsInput) (*Li
 		}
 		if ap, ok := p.(plugin.ActionProvider); ok {
 			for _, a := range ap.Actions() {
-				actions = append(actions, Action{
+				actions = append(actions, PluginAction{
 					ID:           a.ID,
 					Label:        a.Label,
 					Description:  a.Description,

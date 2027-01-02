@@ -38,8 +38,12 @@ func Run(ctx context.Context) error {
 	return RunWithPlugins(ctx, nil, nil)
 }
 
-func NewNetworkedServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, lookup func(string) (any, bool)) *mcp.Server {
-	return buildServerInstance(gdb, orgID, plugins, lookup, false, nil, nil)
+type endpointSource interface {
+	Endpoints() []plugin.Endpoint
+}
+
+func NewNetworkedServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, lookup func(string) (any, bool), endpointSources ...endpointSource) *mcp.Server {
+	return buildServerInstance(gdb, orgID, plugins, lookup, false, nil, nil, endpointSources...)
 }
 
 func NewServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, gate plugin.TierGate) *mcp.Server {
@@ -61,7 +65,7 @@ func NewStdioPluginHost(pctx *plugin.Context, baseHost plugin.Host) plugin.Host 
 	return ensured
 }
 
-func buildServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, lookup func(string) (any, bool), mountPlugins bool, gate plugin.TierGate, baseHost plugin.Host) *mcp.Server {
+func buildServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, lookup func(string) (any, bool), mountPlugins bool, gate plugin.TierGate, baseHost plugin.Host, endpointSources ...endpointSource) *mcp.Server {
 	lookupFn := lookup
 	endpointEngine := endpoint.NewEngine()
 	var reg *plugin.Registry
@@ -123,6 +127,23 @@ func buildServerInstance(gdb *gorm.DB, orgID uint, plugins []plugin.Plugin, look
 	s.registerTools(srv)
 	if err := endpointEngine.MountMCP(srv, gate); err != nil {
 		slog.Warn("mcp: failed to mount endpoint engine tools", "err", err)
+	}
+	for _, source := range endpointSources {
+		if source == nil {
+			continue
+		}
+		for _, ep := range source.Endpoints() {
+			if !ep.EndpointExposeMCP() || !gate.Allows(ep.EndpointTier()) {
+				continue
+			}
+			mr, ok := ep.(plugin.MCPRegistrar)
+			if !ok {
+				continue
+			}
+			if err := mr.RegisterMCP(srv); err != nil {
+				slog.Warn("mcp: failed to mount endpoint tool", "endpoint", ep.EndpointName(), "err", err)
+			}
+		}
 	}
 
 	for _, p := range plugins {
