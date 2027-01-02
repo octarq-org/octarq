@@ -108,6 +108,8 @@ func SchemasCatalog() []CategorySchema {
 						{Key: "secretKey", Label: "API v3 Key", Kind: "secret", Required: true, Secret: true},
 						{Key: "serialNo", Label: "Certificate Serial No", Kind: "text", Required: true, NonSecret: true},
 						{Key: "privateKey", Label: "Merchant Private Key (PEM)", Kind: "textarea", Required: true, Secret: true},
+						{Key: "wechatPayPublicKeyId", Label: "WeChat Pay Public Key ID", Kind: "text", NonSecret: true, Hint: "Public Key mode (PUB_KEY_ID_...). Leave empty for Platform Certificate mode."},
+						{Key: "wechatPayPublicKey", Label: "WeChat Pay Public Key (PEM)", Kind: "textarea", NonSecret: true, Hint: "-----BEGIN PUBLIC KEY-----... Required when Public Key ID is set."},
 					},
 				},
 				{
@@ -117,6 +119,24 @@ func SchemasCatalog() []CategorySchema {
 						{Key: "secretKey", Label: "App Private Key", Kind: "textarea", Required: true, Secret: true},
 						{Key: "alipayPublicKey", Label: "Alipay Public Key", Kind: "textarea", Required: true, NonSecret: true},
 						{Key: "gatewayUrl", Label: "Gateway URL", Kind: "url", NonSecret: true},
+					},
+				},
+				{
+					ID: "yungou", Label: "YunGouOS", ItemType: "integration", ProviderType: "payment", Testable: true,
+					Fields: []SchemaField{
+						{Key: "mchId", Label: "Merchant ID", Kind: "text", Required: true, NonSecret: true},
+						{Key: "secretKey", Label: "Pay Key", Kind: "secret", Required: true, Secret: true},
+						{Key: "appId", Label: "App ID (Optional)", Kind: "text", NonSecret: true},
+					},
+				},
+				{
+					ID: "manual", Label: "Manual Bank Wire", ItemType: "integration", ProviderType: "payment", Testable: true,
+					Fields: []SchemaField{
+						{Key: "bankName", Label: "Bank Name", Kind: "text", Required: true, NonSecret: true},
+						{Key: "accountName", Label: "Account Name", Kind: "text", Required: true, NonSecret: true},
+						{Key: "accountNo", Label: "Account Number", Kind: "text", Required: true, NonSecret: true},
+						{Key: "routingSwift", Label: "Routing / SWIFT Code", Kind: "text", NonSecret: true},
+						{Key: "instructions", Label: "Instructions / Memo", Kind: "textarea", NonSecret: true},
 					},
 				},
 			},

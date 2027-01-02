@@ -40,6 +40,7 @@ interface VaultItemModalProps {
   editingItem?: VaultItemMeta | null;
   defaultTab: VaultTab;
   defaultProviderType?: string;
+  defaultProviderId?: string;
   defaultCollectionSlug?: string;
   defaultEnvironment?: string;
   onClose: () => void;
@@ -84,6 +85,7 @@ export function VaultItemModal({
   editingItem,
   defaultTab,
   defaultProviderType,
+  defaultProviderId,
   defaultCollectionSlug,
   defaultEnvironment,
   onClose,
@@ -108,6 +110,9 @@ export function VaultItemModal({
   const [providerId, setProviderId] = useState<string>(() => {
     if (editingSchema) return editingSchema.id;
     const cat = schemas.find((c) => c.key === initialCategoryKey(schemas, defaultTab, defaultProviderType)) ?? schemas[0];
+    if (defaultProviderId && cat?.providers.some((p) => p.id === defaultProviderId)) {
+      return defaultProviderId;
+    }
     return cat?.providers[0]?.id ?? "";
   });
 
