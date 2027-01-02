@@ -15,6 +15,9 @@ const customersSchema = {
     { name: "website", type: "url", label: "Website", widget: "url" },
     { name: "brand_color", type: "color", label: "Brand color", widget: "color" },
     { name: "plan", type: "string", label: "Plan", options: ["starter", "growth", "enterprise"], default: "starter", listColumn: true },
+    { name: "channels", type: "multiselect", label: "Support channels", widget: "multiselect", options: ["email", "chat", "phone", "slack"] },
+    { name: "monthly_spend", type: "decimal", label: "Monthly spend", widget: "decimal" },
+    { name: "support_window_start", type: "time", label: "Support window start", widget: "time" },
     { name: "notes", type: "text", label: "Notes", widget: "textarea" },
     { name: "logo", type: "file", label: "Logo", widget: "upload" },
   ],
@@ -33,6 +36,7 @@ const ticketsSchema = {
     { name: "status", type: "string", label: "Status", options: ["open", "pending", "resolved"], default: "open", listColumn: true },
     { name: "priority", type: "string", label: "Priority", options: ["low", "normal", "high"], default: "normal", listColumn: true },
     { name: "customer_id", type: "string", label: "Customer", indexed: true, relation: { resource: "customers", labelField: "name" } },
+    { name: "impacted_customer_ids", type: "string", label: "Impacted customers", relation: { resource: "customers", labelField: "name", many: true } },
     { name: "assignee", type: "string", label: "Assignee", listColumn: true },
     { name: "due_at", type: "timestamp", label: "Due at" },
     { name: "due_date", type: "date", label: "Due date", widget: "date" },
@@ -74,7 +78,15 @@ function stubHelpdeskApi() {
       return Promise.resolve(
         jsonResponse({
           items: [
-            { id: "cust-1", name: "Acme Corp", email: "support@acme.test", plan: "enterprise" },
+            {
+              id: "cust-1",
+              name: "Acme Corp",
+              email: "support@acme.test",
+              plan: "enterprise",
+              channels: ["email", "slack"],
+              monthly_spend: "2499.5",
+              support_window_start: "09:00",
+            },
           ],
           total: 1,
           page: 1,
@@ -97,6 +109,7 @@ function stubHelpdeskApi() {
               status: "open",
               priority: "high",
               customer_id: "cust-1",
+              impacted_customer_ids: ["cust-1"],
               assignee: "alex",
               due_date: "2026-06-30",
               tags: ["sso", "urgent"],
@@ -175,6 +188,7 @@ describe("Helpdesk SaaS App", () => {
     const preview = screen.getByTestId("rich-text-preview-details");
     expect(preview.querySelector("strong")?.textContent).toBe("Chrome 125");
     expect(screen.getByLabelText("Customer")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Impacted customers" })).toBeTruthy();
     expect((screen.getByLabelText("Due date") as HTMLInputElement).value).toBe("2026-06-30");
     expect((screen.getByLabelText("Tags") as HTMLInputElement).value).toBe("sso, urgent");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

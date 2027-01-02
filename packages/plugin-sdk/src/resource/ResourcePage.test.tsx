@@ -663,6 +663,176 @@ describe("ResourcePage", () => {
       api.restore();
     }
   });
+
+  it("renders multiselect, time, decimal, and many-relation controls with validation, canonicalization, clearing, and table formatting", async () => {
+    const invoiceSchema: ResourceSchema = {
+      slug: "invoices",
+      label: "Invoice",
+      pluralLabel: "Invoices",
+      fields: [
+        { name: "title", type: "string", label: "Title", required: true, listColumn: true },
+        {
+          name: "channels",
+          type: "multiselect",
+          label: "Channels",
+          widget: "multiselect",
+          options: ["email", "slack", "sms"],
+          required: true,
+          listColumn: true,
+        },
+        {
+          name: "extra_channels",
+          type: "multiselect",
+          label: "Extra channels",
+          widget: "multiselect",
+          options: ["webhook", "pager"],
+        },
+        { name: "cutoff_time", type: "time", label: "Cutoff time", widget: "time", required: true, listColumn: true },
+        { name: "amount", type: "decimal", label: "Amount", widget: "decimal", required: true, listColumn: true },
+        {
+          name: "customer_ids",
+          type: "string",
+          label: "Customers",
+          required: true,
+          listColumn: true,
+          relation: { resource: "customers", labelField: "name", many: true },
+        },
+        {
+          name: "cc_customer_ids",
+          type: "string",
+          label: "CC customers",
+          relation: { resource: "customers", labelField: "name", many: true },
+        },
+      ],
+    };
+    const existingInvoice = {
+      id: "inv-1",
+      title: "May Retainer",
+      channels: ["email", "slack"],
+      extra_channels: ["webhook"],
+      cutoff_time: "09:30:15",
+      amount: "123456789012345678.123456",
+      customer_ids: ["c1", "c2"],
+      cc_customer_ids: ["c1"],
+    };
+    const api = mockPluginApi([
+      { path: "/api/resources/invoices/schema", body: { resource: invoiceSchema } },
+      { path: /^\/api\/resources\/invoices(\?.*)?$/, body: { items: [existingInvoice], total: 1, page: 1, pageSize: 20 } },
+      {
+        path: /^\/api\/resources\/customers(\?.*)?$/,
+        body: {
+          items: [
+            { id: "c1", name: "Acme Corp" },
+            { id: "c2", name: "Beta LLC" },
+            { id: "c3", name: "Gamma Inc" },
+          ],
+          total: 3,
+          page: 1,
+          pageSize: 200,
+        },
+      },
+      { method: "POST", path: "/api/resources/invoices", body: { item: { ...existingInvoice, id: "inv-2" } } },
+      { method: "PATCH", path: "/api/resources/invoices", body: { item: { ...existingInvoice, extra_channels: [], cc_customer_ids: [] } } },
+    ]);
+    try {
+      render(
+        <TestHarness>
+          <ResourcePage resource="invoices" />
+        </TestHarness>,
+      );
+
+      expect(await screen.findByText("May Retainer")).toBeTruthy();
+      expect(screen.getByText("email, slack")).toBeTruthy();
+      expect(screen.getByText("09:30:15")).toBeTruthy();
+      expect(screen.getByText("123456789012345678.123456")).toBeTruthy();
+      expect(screen.getByText("c1, c2")).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "New Invoice" }));
+      fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "June Retainer" } });
+
+      const timeInput = screen.getByLabelText("Cutoff time") as HTMLInputElement;
+      const amountInput = screen.getByLabelText("Amount") as HTMLInputElement;
+      expect(timeInput.type).toBe("time");
+      expect(amountInput.type).toBe("text");
+      expect(amountInput.inputMode).toBe("decimal");
+
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Channels is required.")).toBeTruthy();
+
+      const channelsGroup = screen.getByRole("group", { name: "Channels" });
+      fireEvent.click(within(channelsGroup).getByLabelText("email"));
+      fireEvent.click(within(channelsGroup).getByLabelText("sms"));
+
+      fireEvent.change(timeInput, { target: { value: "25:00" } });
+      expect(timeInput.value).toBe("");
+      fireEvent.change(amountInput, { target: { value: "10.00" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Cutoff time is required.")).toBeTruthy();
+
+      fireEvent.change(timeInput, { target: { value: "14:45:30" } });
+
+      fireEvent.change(amountInput, { target: { value: "1e5" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Amount must be a decimal with up to 18 integer digits and 6 fractional digits.")).toBeTruthy();
+
+      fireEvent.change(amountInput, { target: { value: "1234567890123456789" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Amount must be a decimal with up to 18 integer digits and 6 fractional digits.")).toBeTruthy();
+
+      fireEvent.change(amountInput, { target: { value: "1.1234567" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Amount must be a decimal with up to 18 integer digits and 6 fractional digits.")).toBeTruthy();
+
+      fireEvent.change(amountInput, { target: { value: "+0012.3400" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Customers is required.")).toBeTruthy();
+
+      const customersGroup = screen.getByRole("group", { name: "Customers" });
+      await within(customersGroup).findByLabelText("Acme Corp");
+      fireEvent.click(within(customersGroup).getByLabelText("Acme Corp"));
+      fireEvent.click(within(customersGroup).getByLabelText("Gamma Inc"));
+
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => {
+        const postCall = api.calls.find((call) => call.method === "POST" && call.url === "/api/resources/invoices");
+        expect(postCall?.body).toEqual({
+          title: "June Retainer",
+          channels: ["email", "sms"],
+          cutoff_time: "14:45:30",
+          amount: "12.34",
+          customer_ids: ["c1", "c3"],
+        });
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const editAmount = (await screen.findByLabelText("Amount")) as HTMLInputElement;
+      expect(editAmount.value).toBe("123456789012345678.123456");
+      fireEvent.change(editAmount, { target: { value: "-0.00" } });
+
+      const editExtraChannels = screen.getByRole("group", { name: "Extra channels" });
+      fireEvent.click(within(editExtraChannels).getByLabelText("webhook"));
+
+      const editCcCustomers = screen.getByRole("group", { name: "CC customers" });
+      await within(editCcCustomers).findByLabelText("Acme Corp");
+      fireEvent.click(within(editCcCustomers).getByLabelText("Acme Corp"));
+
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => {
+        const patchCall = api.calls.find((call) => call.method === "PATCH" && call.url === "/api/resources/invoices");
+        expect(patchCall?.body).toMatchObject({
+          id: "inv-1",
+          channels: ["email", "slack"],
+          extra_channels: [],
+          cutoff_time: "09:30:15",
+          amount: "0",
+          customer_ids: ["c1", "c2"],
+          cc_customer_ids: [],
+        });
+      });
+    } finally {
+      api.restore();
+    }
+  });
 });
 
 describe("resourceApi", () => {

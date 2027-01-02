@@ -13,6 +13,7 @@ import (
 type Relation struct {
 	Resource   string `json:"resource"`
 	LabelField string `json:"labelField"`
+	Many       bool   `json:"many,omitempty"`
 }
 
 type ActionContext struct {
@@ -72,16 +73,17 @@ type compiledAction struct {
 }
 
 type compiled struct {
-	schema     Schema
-	spec       ontology.Spec
-	table      string
-	fields     map[string]Field
-	filterable map[string]bool
-	sortable   map[string]bool
-	searchable []string
-	readRoles  []string
-	writeRoles []string
-	actions    []compiledAction
+	schema         Schema
+	spec           ontology.Spec
+	table          string
+	fields         map[string]Field
+	relationTables map[string]string
+	filterable     map[string]bool
+	sortable       map[string]bool
+	searchable     []string
+	readRoles      []string
+	writeRoles     []string
+	actions        []compiledAction
 }
 
 var (
@@ -151,6 +153,7 @@ func validateRelations(compiledList []*compiled, bySlug map[string]*compiled) er
 			if tf.ReadOnly {
 				return fmt.Errorf("%w: resource %q field %q relation labelField %q cannot be read-only", ErrInvalidPayload, c.schema.Slug, f.Name, f.Relation.LabelField)
 			}
+			c.relationTables[f.Name] = target.table
 		}
 	}
 	return nil
@@ -183,6 +186,26 @@ func compile(schema Schema) (*compiled, error) {
 		storageWidget := ontology.Widget(f.Widget)
 		defaultVal := f.Default
 		switch {
+		case f.Type == fieldTypeMultiselect:
+			if len(f.Options) == 0 {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q requires non-empty options", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Relation != nil {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare relation", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Default != nil {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare default", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Unique {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot be unique", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			if f.Indexed {
+				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot be indexed", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
+			}
+			storageType = ontology.TypeJSON
+			if f.Widget == widgetMultiselect {
+				storageWidget = ""
+			}
 		case isRestrictedAdvancedFieldType(f.Type):
 			if len(f.Options) > 0 {
 				return nil, fmt.Errorf("%w: resource %q field %q of type %q cannot declare options", ErrInvalidPayload, schema.Slug, f.Name, f.Type)
@@ -228,7 +251,9 @@ func compile(schema Schema) (*compiled, error) {
 			if (f.Type == fieldTypeEmail && f.Widget == widgetEmail) ||
 				(f.Type == fieldTypeURL && f.Widget == widgetURL) ||
 				(f.Type == fieldTypeDate && f.Widget == widgetDate) ||
-				(f.Type == fieldTypeColor && f.Widget == widgetColor) {
+				(f.Type == fieldTypeColor && f.Widget == widgetColor) ||
+				(f.Type == fieldTypeTime && f.Widget == widgetTime) ||
+				(f.Type == fieldTypeDecimal && f.Widget == widgetDecimal) {
 				storageWidget = ""
 			}
 			if f.Filterable {
@@ -238,11 +263,30 @@ func compile(schema Schema) (*compiled, error) {
 				explicitSort = true
 			}
 		default:
-			if f.Filterable {
-				explicitFilter = true
-			}
-			if f.Sortable {
-				explicitSort = true
+			if isManyRelationField(f) {
+				if f.Type != string(ontology.TypeString) && f.Type != string(ontology.TypeUUID) {
+					return nil, fmt.Errorf("%w: resource %q field %q relation requires a string or uuid type", ErrInvalidPayload, schema.Slug, f.Name)
+				}
+				if len(f.Options) > 0 {
+					return nil, fmt.Errorf("%w: resource %q field %q many relation cannot declare options", ErrInvalidPayload, schema.Slug, f.Name)
+				}
+				if f.Default != nil {
+					return nil, fmt.Errorf("%w: resource %q field %q many relation cannot declare default", ErrInvalidPayload, schema.Slug, f.Name)
+				}
+				if f.Unique {
+					return nil, fmt.Errorf("%w: resource %q field %q many relation cannot be unique", ErrInvalidPayload, schema.Slug, f.Name)
+				}
+				if f.Indexed {
+					return nil, fmt.Errorf("%w: resource %q field %q many relation cannot be indexed", ErrInvalidPayload, schema.Slug, f.Name)
+				}
+				storageType = ontology.TypeJSON
+			} else {
+				if f.Filterable {
+					explicitFilter = true
+				}
+				if f.Sortable {
+					explicitSort = true
+				}
 			}
 		}
 		fields[f.Name] = f
@@ -262,15 +306,16 @@ func compile(schema Schema) (*compiled, error) {
 		return nil, fmt.Errorf("resource: resource %q is invalid: %w", schema.Slug, err)
 	}
 	c := &compiled{
-		schema:     schema,
-		spec:       spec,
-		table:      ontology.TableName(schema.Slug),
-		fields:     fields,
-		filterable: map[string]bool{},
-		sortable:   map[string]bool{},
-		searchable: make([]string, 0),
-		readRoles:  append([]string(nil), schema.ReadRoles...),
-		writeRoles: append([]string(nil), schema.WriteRoles...),
+		schema:         schema,
+		spec:           spec,
+		table:          ontology.TableName(schema.Slug),
+		fields:         fields,
+		relationTables: map[string]string{},
+		filterable:     map[string]bool{},
+		sortable:       map[string]bool{},
+		searchable:     make([]string, 0),
+		readRoles:      append([]string(nil), schema.ReadRoles...),
+		writeRoles:     append([]string(nil), schema.WriteRoles...),
 	}
 	if len(c.readRoles) == 0 {
 		c.readRoles = defaultReadRoles()
@@ -288,28 +333,28 @@ func compile(schema Schema) (*compiled, error) {
 	for _, f := range schema.Fields {
 		if f.ReadOnly {
 			if len(f.Options) > 0 {
-				return nil, fmt.Errorf("resource: resource %q read-only field %q cannot declare options", schema.Slug, f.Name)
+				return nil, fmt.Errorf("%w: resource %q read-only field %q cannot declare options", ErrInvalidPayload, schema.Slug, f.Name)
 			}
 			if f.Required && f.Default == nil {
 				return nil, fmt.Errorf("%w: resource %q read-only field %q cannot be required without a default", ErrInvalidPayload, schema.Slug, f.Name)
 			}
 		}
 		if len(f.Options) > 0 {
-			if f.Type != string(ontology.TypeString) && f.Type != string(ontology.TypeText) {
-				return nil, fmt.Errorf("resource: resource %q field %q options require a string or text type", schema.Slug, f.Name)
+			if f.Type != string(ontology.TypeString) && f.Type != string(ontology.TypeText) && f.Type != fieldTypeMultiselect {
+				return nil, fmt.Errorf("%w: resource %q field %q options require a string, text, or multiselect type", ErrInvalidPayload, schema.Slug, f.Name)
 			}
 			seenOpt := map[string]bool{}
 			for _, opt := range f.Options {
 				if strings.TrimSpace(opt) == "" {
-					return nil, fmt.Errorf("resource: resource %q field %q has a blank option", schema.Slug, f.Name)
+					return nil, fmt.Errorf("%w: resource %q field %q has a blank option", ErrInvalidPayload, schema.Slug, f.Name)
 				}
 				if seenOpt[opt] {
-					return nil, fmt.Errorf("resource: resource %q field %q has a duplicate option %q", schema.Slug, f.Name, opt)
+					return nil, fmt.Errorf("%w: resource %q field %q has a duplicate option %q", ErrInvalidPayload, schema.Slug, f.Name, opt)
 				}
 				seenOpt[opt] = true
 			}
 		}
-		if isRestrictedAdvancedFieldType(f.Type) {
+		if isRestrictedAdvancedFieldType(f.Type) || f.Type == fieldTypeMultiselect || isManyRelationField(f) {
 			continue
 		}
 		kind := ontology.FieldType(f.Type)
@@ -344,7 +389,7 @@ func compile(schema Schema) (*compiled, error) {
 			if !ok {
 				return nil, fmt.Errorf("%w: resource %q search field %q is not declared", ErrInvalidPayload, schema.Slug, name)
 			}
-			if !isStringBackedFieldType(f.Type) {
+			if !isStringBackedFieldType(f.Type) || isManyRelationField(f) {
 				return nil, fmt.Errorf("%w: resource %q search field %q must be a string or text field", ErrInvalidPayload, schema.Slug, name)
 			}
 			c.searchable = append(c.searchable, name)
@@ -391,7 +436,7 @@ func validateOptions(c *compiled, values map[string]any) error {
 			continue
 		}
 		f := c.fields[name]
-		if len(f.Options) == 0 {
+		if len(f.Options) == 0 || f.Type == fieldTypeMultiselect {
 			continue
 		}
 		s, ok := value.(string)

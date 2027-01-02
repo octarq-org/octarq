@@ -45,6 +45,9 @@ export interface ResourceMessages {
   richTextPreviewEmpty: string;
   colorClear: string;
   tagsPlaceholder: string;
+  decimalPlaceholder: string;
+  multiselectPlaceholder: string;
+  relationManyPlaceholder: string;
   validation: {
     required: string;
     integer: string;
@@ -53,10 +56,14 @@ export interface ResourceMessages {
     email: string;
     url: string;
     date: string;
+    time: string;
+    decimal: string;
     color: string;
     tagsDuplicate: string;
     tagsMaxCount: string;
     tagsMaxLength: string;
+    multiselectOption: string;
+    relationManyDuplicate: string;
   };
 }
 
@@ -109,6 +116,9 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       richTextPreviewEmpty: "Save to preview sanitized HTML.",
       colorClear: "Clear",
       tagsPlaceholder: "Separate tags with commas",
+      decimalPlaceholder: "0.00",
+      multiselectPlaceholder: "Select options",
+      relationManyPlaceholder: "Select one or more options",
       validation: {
         required: "{{field}} is required.",
         integer: "{{field}} must be a whole number.",
@@ -117,10 +127,14 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
         email: "{{field}} must be a valid email address.",
         url: "{{field}} must be a valid http or https URL.",
         date: "{{field}} must use the YYYY-MM-DD date format.",
+        time: "{{field}} must use 24-hour HH:MM or HH:MM:SS format.",
+        decimal: "{{field}} must be a decimal with up to 18 integer digits and 6 fractional digits.",
         color: "{{field}} must be a hex color such as #1a2b3c.",
         tagsDuplicate: "{{field}} cannot contain duplicate tags.",
         tagsMaxCount: "{{field}} can contain at most 32 tags.",
         tagsMaxLength: "Each tag in {{field}} can contain at most 50 characters.",
+        multiselectOption: "{{field}} contains an invalid option.",
+        relationManyDuplicate: "{{field}} cannot contain duplicate selections.",
       },
     },
   },
@@ -172,6 +186,9 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       richTextPreviewEmpty: "保存后可预览净化后的 HTML。",
       colorClear: "清除",
       tagsPlaceholder: "使用逗号分隔标签",
+      decimalPlaceholder: "0.00",
+      multiselectPlaceholder: "选择选项",
+      relationManyPlaceholder: "选择一项或多项",
       validation: {
         required: "{{field}}为必填项。",
         integer: "{{field}}必须是整数。",
@@ -180,10 +197,14 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
         email: "{{field}}必须是有效的电子邮箱地址。",
         url: "{{field}}必须是有效的 http 或 https 链接。",
         date: "{{field}}必须使用 YYYY-MM-DD 日期格式。",
+        time: "{{field}}必须使用 24 小时制 HH:MM 或 HH:MM:SS 格式。",
+        decimal: "{{field}}必须是最多 18 位整数和 6 位小数的十进制数。",
         color: "{{field}}必须是十六进制颜色，例如 #1a2b3c。",
         tagsDuplicate: "{{field}}不能包含重复标签。",
         tagsMaxCount: "{{field}}最多包含 32 个标签。",
         tagsMaxLength: "{{field}}中的每个标签最多 50 个字符。",
+        multiselectOption: "{{field}}包含无效选项。",
+        relationManyDuplicate: "{{field}}不能包含重复选项。",
       },
     },
   },
@@ -235,6 +256,9 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       richTextPreviewEmpty: "Guarda para previsualizar el HTML saneado.",
       colorClear: "Quitar",
       tagsPlaceholder: "Separa las etiquetas con comas",
+      decimalPlaceholder: "0.00",
+      multiselectPlaceholder: "Selecciona opciones",
+      relationManyPlaceholder: "Selecciona una o más opciones",
       validation: {
         required: "{{field}} es obligatorio.",
         integer: "{{field}} debe ser un número entero.",
@@ -243,10 +267,14 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
         email: "{{field}} debe ser una dirección de correo válida.",
         url: "{{field}} debe ser una URL http o https válida.",
         date: "{{field}} debe usar el formato de fecha YYYY-MM-DD.",
+        time: "{{field}} debe usar el formato de 24 horas HH:MM o HH:MM:SS.",
+        decimal: "{{field}} debe ser un decimal con hasta 18 dígitos enteros y 6 decimales.",
         color: "{{field}} debe ser un color hexadecimal como #1a2b3c.",
         tagsDuplicate: "{{field}} no puede contener etiquetas duplicadas.",
         tagsMaxCount: "{{field}} puede contener como máximo 32 etiquetas.",
         tagsMaxLength: "Cada etiqueta en {{field}} puede tener como máximo 50 caracteres.",
+        multiselectOption: "{{field}} contiene una opción no válida.",
+        relationManyDuplicate: "{{field}} no puede contener selecciones duplicadas.",
       },
     },
   },
@@ -298,6 +326,9 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       richTextPreviewEmpty: "Salve para pré-visualizar o HTML higienizado.",
       colorClear: "Limpar",
       tagsPlaceholder: "Separe as tags por vírgula",
+      decimalPlaceholder: "0.00",
+      multiselectPlaceholder: "Selecione opções",
+      relationManyPlaceholder: "Selecione uma ou mais opções",
       validation: {
         required: "{{field}} é obrigatório.",
         integer: "{{field}} deve ser um número inteiro.",
@@ -306,10 +337,14 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
         email: "{{field}} deve ser um endereço de e-mail válido.",
         url: "{{field}} deve ser uma URL http ou https válida.",
         date: "{{field}} deve usar o formato de data YYYY-MM-DD.",
+        time: "{{field}} deve usar o formato 24 horas HH:MM ou HH:MM:SS.",
+        decimal: "{{field}} deve ser um decimal com até 18 dígitos inteiros e 6 casas decimais.",
         color: "{{field}} deve ser uma cor hexadecimal como #1a2b3c.",
         tagsDuplicate: "{{field}} não pode conter tags duplicadas.",
         tagsMaxCount: "{{field}} pode conter no máximo 32 tags.",
         tagsMaxLength: "Cada tag em {{field}} pode ter no máximo 50 caracteres.",
+        multiselectOption: "{{field}} contém uma opção inválida.",
+        relationManyDuplicate: "{{field}} não pode conter seleções duplicadas.",
       },
     },
   },
@@ -361,6 +396,9 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
       richTextPreviewEmpty: "保存するとサニタイズ済み HTML をプレビューできます。",
       colorClear: "クリア",
       tagsPlaceholder: "カンマ区切りでタグを入力",
+      decimalPlaceholder: "0.00",
+      multiselectPlaceholder: "オプションを選択",
+      relationManyPlaceholder: "1 つ以上選択してください",
       validation: {
         required: "{{field}}は必須です。",
         integer: "{{field}}は整数で入力してください。",
@@ -369,10 +407,14 @@ export const RESOURCE_DEFAULT_I18N: Record<"en" | "zh" | "es" | "pt" | "ja", { r
         email: "{{field}}は有効なメールアドレスを入力してください。",
         url: "{{field}}は有効な http または https の URL を入力してください。",
         date: "{{field}}は YYYY-MM-DD 形式で入力してください。",
+        time: "{{field}}は 24 時間形式の HH:MM または HH:MM:SS で入力してください。",
+        decimal: "{{field}}は整数部 18 桁以下、小数部 6 桁以下の 10 進数で入力してください。",
         color: "{{field}}は #1a2b3c のような 16 進カラーで入力してください。",
         tagsDuplicate: "{{field}}に重複するタグは指定できません。",
         tagsMaxCount: "{{field}}に指定できるタグは最大 32 件です。",
         tagsMaxLength: "{{field}}の各タグは最大 50 文字です。",
+        multiselectOption: "{{field}}に無効なオプションが含まれています。",
+        relationManyDuplicate: "{{field}}に重複する選択は指定できません。",
       },
     },
   },

@@ -12,8 +12,11 @@ export type ResourceFieldType =
   | "email"
   | "url"
   | "date"
+  | "time"
+  | "decimal"
   | "color"
-  | "tags";
+  | "tags"
+  | "multiselect";
 
 export type ResourceFieldWidget =
   | "text"
@@ -22,10 +25,13 @@ export type ResourceFieldWidget =
   | "checkbox"
   | "select"
   | "date"
+  | "time"
+  | "decimal"
   | "email"
   | "url"
   | "color"
   | "tags"
+  | "multiselect"
   | "json"
   | "upload"
   | "rich-text"
@@ -34,6 +40,7 @@ export type ResourceFieldWidget =
 export interface ResourceRelation {
   resource: string;
   labelField: string;
+  many?: boolean;
 }
 
 export interface ResourceAction {

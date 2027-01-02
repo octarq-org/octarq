@@ -44,19 +44,28 @@ function localizeResourceError(error: unknown, t: TFunc): string {
   return t("resource.requestFailed");
 }
 
-function defaultFormValues(fields: ResourceField[]): Record<string, string> {
-  const out: Record<string, string> = {};
+type FormFieldValue = string | string[];
+
+function isArrayField(field: ResourceField): boolean {
+  return field.type === "multiselect" || Boolean(field.relation?.many);
+}
+
+function defaultFormValues(fields: ResourceField[]): Record<string, FormFieldValue> {
+  const out: Record<string, FormFieldValue> = {};
   for (const field of fields) {
     if (field.readOnly) continue;
-    out[field.name] = field.default ?? "";
+    out[field.name] = isArrayField(field) ? [] : (field.default ?? "");
   }
   return out;
 }
 
 const MAX_TAGS_COUNT = 32;
 const MAX_TAG_LENGTH = 50;
+const MAX_DECIMAL_INT_DIGITS = 18;
+const MAX_DECIMAL_FRAC_DIGITS = 6;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_24H_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
 function parseTagsInput(raw: string): string[] {
   return raw
@@ -109,12 +118,56 @@ function isValidDateInput(raw: string): boolean {
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
-function recordToFormValues(record: ResourceRecord | undefined, fields: ResourceField[]): Record<string, string> {
-  const out: Record<string, string> = {};
+function isValidTimeInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  const match = TIME_24H_RE.exec(trimmed);
+  if (!match) return false;
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  const ss = match[3] !== undefined ? Number(match[3]) : 0;
+  return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59;
+}
+
+function canonicalizeDecimalInput(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  let neg = false;
+  let body = trimmed;
+  if (body.startsWith("-")) {
+    neg = true;
+    body = body.slice(1);
+  } else if (body.startsWith("+")) {
+    body = body.slice(1);
+  }
+  if (body === "") return null;
+  const dot = body.indexOf(".");
+  let intPart = body;
+  let fracPart = "";
+  if (dot !== -1) {
+    intPart = body.slice(0, dot);
+    fracPart = body.slice(dot + 1);
+    if (fracPart.length === 0 || fracPart.length > MAX_DECIMAL_FRAC_DIGITS || !/^\d+$/.test(fracPart)) {
+      return null;
+    }
+  }
+  if (intPart.length === 0 || intPart.length > MAX_DECIMAL_INT_DIGITS || !/^\d+$/.test(intPart)) {
+    return null;
+  }
+  intPart = intPart.replace(/^0+/, "") || "0";
+  fracPart = fracPart.replace(/0+$/, "");
+  if (intPart === "0" && fracPart === "") return "0";
+  const prefix = neg ? "-" : "";
+  return fracPart === "" ? `${prefix}${intPart}` : `${prefix}${intPart}.${fracPart}`;
+}
+
+function recordToFormValues(record: ResourceRecord | undefined, fields: ResourceField[]): Record<string, FormFieldValue> {
+  const out: Record<string, FormFieldValue> = {};
   for (const field of fields) {
     if (field.readOnly) continue;
     const value = record?.[field.name];
-    if (value === undefined || value === null) {
+    if (isArrayField(field)) {
+      out[field.name] = Array.isArray(value) ? value.map((item) => String(item)) : [];
+    } else if (value === undefined || value === null) {
       out[field.name] = field.default ?? "";
     } else if (field.type === "tags") {
       out[field.name] = Array.isArray(value) ? value.map((item) => String(item)).join(", ") : String(value);
@@ -131,14 +184,66 @@ function recordToFormValues(record: ResourceRecord | undefined, fields: Resource
 
 function buildPayload(
   fields: ResourceField[],
-  form: Record<string, string>,
+  form: Record<string, FormFieldValue>,
   t: TFunc,
   initialRecord?: ResourceRecord,
 ): { values: Record<string, unknown>; error?: string } {
   const values: Record<string, unknown> = {};
   for (const field of fields) {
     if (field.readOnly) continue;
-    const raw = form[field.name] ?? "";
+    const rawValue = form[field.name];
+    if (field.type === "multiselect") {
+      const selected = Array.isArray(rawValue) ? rawValue : [];
+      if (selected.length === 0) {
+        if (field.required) {
+          return { values, error: t("resource.validation.required", { field: fieldLabel(field) }) };
+        }
+        if (initialRecord) {
+          const prev = initialRecord[field.name];
+          if (Array.isArray(prev) && prev.length > 0) {
+            values[field.name] = [];
+          }
+        }
+        continue;
+      }
+      const allowed = new Set(field.options ?? []);
+      const seen = new Set<string>();
+      for (const option of selected) {
+        if (!allowed.has(option)) {
+          return { values, error: t("resource.validation.multiselectOption", { field: fieldLabel(field) }) };
+        }
+        seen.add(option);
+      }
+      values[field.name] = Array.from(seen);
+      continue;
+    }
+    if (field.relation?.many) {
+      const selected = Array.isArray(rawValue)
+        ? rawValue.map((item) => item.trim()).filter((item) => item !== "")
+        : [];
+      if (selected.length === 0) {
+        if (field.required) {
+          return { values, error: t("resource.validation.required", { field: fieldLabel(field) }) };
+        }
+        if (initialRecord) {
+          const prev = initialRecord[field.name];
+          if (Array.isArray(prev) && prev.length > 0) {
+            values[field.name] = [];
+          }
+        }
+        continue;
+      }
+      const seen = new Set<string>();
+      for (const id of selected) {
+        if (seen.has(id)) {
+          return { values, error: t("resource.validation.relationManyDuplicate", { field: fieldLabel(field) }) };
+        }
+        seen.add(id);
+      }
+      values[field.name] = selected;
+      continue;
+    }
+    const raw = typeof rawValue === "string" ? rawValue : "";
     if (field.type === "tags") {
       const tokens = parseTagsInput(raw);
       if (tokens.length === 0) {
@@ -180,7 +285,10 @@ function buildPayload(
           field.type === "email" ||
           field.type === "url" ||
           field.type === "date" ||
-          field.type === "color"
+          field.type === "time" ||
+          field.type === "decimal" ||
+          field.type === "color" ||
+          Boolean(field.relation)
         ) &&
         initialRecord
       ) {
@@ -219,6 +327,14 @@ function buildPayload(
       const trimmed = raw.trim();
       if (!isValidDateInput(trimmed)) return { values, error: t("resource.validation.date", { field: fieldLabel(field) }) };
       values[field.name] = trimmed;
+    } else if (field.type === "time") {
+      const trimmed = raw.trim();
+      if (!isValidTimeInput(trimmed)) return { values, error: t("resource.validation.time", { field: fieldLabel(field) }) };
+      values[field.name] = trimmed;
+    } else if (field.type === "decimal") {
+      const canonical = canonicalizeDecimalInput(raw);
+      if (canonical === null) return { values, error: t("resource.validation.decimal", { field: fieldLabel(field) }) };
+      values[field.name] = canonical;
     } else if (field.type === "color") {
       const trimmed = raw.trim();
       if (!HEX_COLOR_RE.test(trimmed)) return { values, error: t("resource.validation.color", { field: fieldLabel(field) }) };
@@ -264,7 +380,7 @@ function formatCell(field: ResourceField, value: unknown, t: TFunc): ReactNode {
       </a>
     );
   }
-  if (field.type === "tags") {
+  if (field.type === "tags" || field.type === "multiselect" || field.relation?.many) {
     if (Array.isArray(value)) {
       const items = value.map((item) => String(item).trim()).filter((item) => item !== "");
       return items.length === 0 ? "—" : items.join(", ");
@@ -298,7 +414,7 @@ function formatCell(field: ResourceField, value: unknown, t: TFunc): ReactNode {
     }
     return rawUrl;
   }
-  if (field.type === "email" || field.type === "date") {
+  if (field.type === "email" || field.type === "date" || field.type === "time" || field.type === "decimal") {
     const text = String(value).trim();
     return text === "" ? "—" : text;
   }
@@ -329,12 +445,60 @@ function RelationFieldControl({
 }: {
   field: ResourceField;
   relation: ResourceRelation;
-  value: string;
-  onChange: (value: string) => void;
+  value: FormFieldValue;
+  onChange: (value: FormFieldValue) => void;
   t: TFunc;
 }) {
   const listQuery = useResourceList(relation.resource, { pageSize: 200 });
   const items = listQuery.data?.items ?? [];
+
+  if (relation.many) {
+    const selected = Array.isArray(value) ? value : [];
+    const selectedSet = new Set(selected);
+    const options: Array<{ value: string; label: string }> = items.map((item) => {
+      const id = String(item.id);
+      const rawLabel = item[relation.labelField];
+      const label = rawLabel != null && String(rawLabel).trim() !== "" ? String(rawLabel) : id;
+      return { value: id, label };
+    });
+    for (const id of selected) {
+      if (!options.some((opt) => opt.value === id)) {
+        options.push({ value: id, label: id });
+      }
+    }
+    const toggle = (id: string) => {
+      const next = selectedSet.has(id) ? selected.filter((item) => item !== id) : [...selected, id];
+      onChange(next);
+    };
+    return (
+      <div
+        role="group"
+        aria-label={fieldLabel(field)}
+        className="max-h-48 space-y-1.5 overflow-y-auto rounded-[var(--radius)] border border-border p-2.5"
+      >
+        {listQuery.isPending ? (
+          <p className="text-[12px] text-muted-foreground">{t("resource.relationLoading")}</p>
+        ) : listQuery.isError ? (
+          <p className="text-[12px] text-destructive">{t("resource.relationError")}</p>
+        ) : options.length === 0 ? (
+          <p className="text-[12px] text-muted-foreground">{t("resource.relationEmpty")}</p>
+        ) : (
+          options.map((opt) => (
+            <label key={opt.value} className="flex cursor-pointer items-center gap-2 text-[13px]">
+              <input
+                type="checkbox"
+                checked={selectedSet.has(opt.value)}
+                onChange={() => toggle(opt.value)}
+              />
+              <span>{opt.label}</span>
+            </label>
+          ))
+        )}
+      </div>
+    );
+  }
+
+  const singleValue = typeof value === "string" ? value : "";
   const options: SelectOption[] = [];
   if (!field.required) {
     options.push({ value: "", label: "—" });
@@ -353,8 +517,8 @@ function RelationFieldControl({
       options.push({ value: id, label });
     }
   }
-  if (value !== "" && !options.some((opt) => opt.value === value)) {
-    options.push({ value, label: value });
+  if (singleValue !== "" && !options.some((opt) => opt.value === singleValue)) {
+    options.push({ value: singleValue, label: singleValue });
   }
   const placeholder = listQuery.isPending
     ? t("resource.relationLoading")
@@ -366,11 +530,52 @@ function RelationFieldControl({
   return (
     <Select
       aria-label={fieldLabel(field)}
-      value={value}
+      value={singleValue}
       onValueChange={onChange}
       options={options}
       placeholder={placeholder}
     />
+  );
+}
+
+function MultiselectFieldControl({
+  field,
+  value,
+  onChange,
+  t,
+}: {
+  field: ResourceField;
+  value: string[];
+  onChange: (value: string[]) => void;
+  t: TFunc;
+}) {
+  const options = field.options ?? [];
+  const selectedSet = new Set(value);
+  const toggle = (option: string) => {
+    const next = selectedSet.has(option) ? value.filter((item) => item !== option) : [...value, option];
+    onChange(next);
+  };
+  return (
+    <div
+      role="group"
+      aria-label={fieldLabel(field)}
+      className="space-y-1.5 rounded-[var(--radius)] border border-border p-2.5"
+    >
+      {options.length === 0 ? (
+        <p className="text-[12px] text-muted-foreground">{t("resource.relationEmpty")}</p>
+      ) : (
+        options.map((option) => (
+          <label key={option} className="flex cursor-pointer items-center gap-2 text-[13px]">
+            <input
+              type="checkbox"
+              checked={selectedSet.has(option)}
+              onChange={() => toggle(option)}
+            />
+            <span>{option}</span>
+          </label>
+        ))
+      )}
+    </div>
   );
 }
 
@@ -619,23 +824,34 @@ function FieldControl({
   t,
 }: {
   field: ResourceField;
-  value: string;
+  value: FormFieldValue;
   storedValue?: unknown;
-  onChange: (value: string) => void;
+  onChange: (value: FormFieldValue) => void;
   t: TFunc;
 }) {
+  const stringValue = typeof value === "string" ? value : "";
+  if (field.type === "multiselect" || field.widget === "multiselect") {
+    return (
+      <MultiselectFieldControl
+        field={field}
+        value={Array.isArray(value) ? value : []}
+        onChange={onChange}
+        t={t}
+      />
+    );
+  }
   if (field.type === "file" || field.widget === "upload") {
-    return <FileFieldControl field={field} value={value} onChange={onChange} t={t} />;
+    return <FileFieldControl field={field} value={stringValue} onChange={onChange} t={t} />;
   }
   if (field.type === "rich-text" || field.widget === "rich-text") {
     const storedHtml = typeof storedValue === "string" ? storedValue : undefined;
-    return <RichTextFieldControl field={field} value={value} storedHtml={storedHtml} onChange={onChange} t={t} />;
+    return <RichTextFieldControl field={field} value={stringValue} storedHtml={storedHtml} onChange={onChange} t={t} />;
   }
   if (field.type === "color" || field.widget === "color") {
-    return <ColorFieldControl field={field} value={value} onChange={onChange} t={t} />;
+    return <ColorFieldControl field={field} value={stringValue} onChange={onChange} t={t} />;
   }
   if (field.type === "tags" || field.widget === "tags") {
-    return <TagsFieldControl field={field} value={value} onChange={onChange} t={t} />;
+    return <TagsFieldControl field={field} value={stringValue} onChange={onChange} t={t} />;
   }
   if (field.relation) {
     return (
@@ -653,13 +869,13 @@ function FieldControl({
       ...(field.required ? [] : [{ value: "", label: "—" }]),
       ...field.options.map((option) => ({ value: option, label: option })),
     ];
-    return <Select aria-label={fieldLabel(field)} value={value} onValueChange={onChange} options={options} />;
+    return <Select aria-label={fieldLabel(field)} value={stringValue} onValueChange={onChange} options={options} />;
   }
   if (field.type === "boolean") {
     return (
       <Select
         aria-label={fieldLabel(field)}
-        value={value}
+        value={stringValue}
         onValueChange={onChange}
         options={[
           { value: "", label: "—" },
@@ -673,7 +889,7 @@ function FieldControl({
     return (
       <Textarea
         aria-label={fieldLabel(field)}
-        value={value}
+        value={stringValue}
         onChange={(event) => onChange(event.target.value)}
         rows={field.type === "json" ? 5 : 4}
       />
@@ -684,7 +900,7 @@ function FieldControl({
       <Input
         aria-label={fieldLabel(field)}
         type="email"
-        value={value}
+        value={stringValue}
         onChange={(event) => onChange(event.target.value)}
       />
     );
@@ -694,7 +910,7 @@ function FieldControl({
       <Input
         aria-label={fieldLabel(field)}
         type="url"
-        value={value}
+        value={stringValue}
         onChange={(event) => onChange(event.target.value)}
       />
     );
@@ -704,7 +920,30 @@ function FieldControl({
       <Input
         aria-label={fieldLabel(field)}
         type="date"
-        value={value}
+        value={stringValue}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
+  if (field.type === "time" || field.widget === "time") {
+    return (
+      <Input
+        aria-label={fieldLabel(field)}
+        type="time"
+        step={1}
+        value={stringValue}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
+  if (field.type === "decimal" || field.widget === "decimal") {
+    return (
+      <Input
+        aria-label={fieldLabel(field)}
+        type="text"
+        inputMode="decimal"
+        placeholder={t("resource.decimalPlaceholder")}
+        value={stringValue}
         onChange={(event) => onChange(event.target.value)}
       />
     );
@@ -714,7 +953,7 @@ function FieldControl({
       aria-label={fieldLabel(field)}
       type={field.type === "integer" || field.type === "number" ? "number" : "text"}
       step={field.type === "number" ? "any" : undefined}
-      value={value}
+      value={stringValue}
       onChange={(event) => onChange(event.target.value)}
     />
   );
@@ -759,7 +998,7 @@ function FilterControl({
   return (
     <Input
       aria-label={label}
-      inputMode={field.type === "integer" || field.type === "number" ? "numeric" : undefined}
+      inputMode={field.type === "integer" || field.type === "number" ? "numeric" : field.type === "decimal" ? "decimal" : undefined}
       placeholder={fieldLabel(field)}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -793,7 +1032,7 @@ export function ResourcePage({
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const form = useFormDialog<Record<string, string>>({});
+  const form = useFormDialog<Record<string, FormFieldValue>>({});
 
   const schemaQuery = useResourceSchema(resource);
   const schema: ResourceSchema | undefined = schemaQuery.data;
@@ -1158,7 +1397,7 @@ export function ResourcePage({
             <Field key={field.name} label={`${fieldLabel(field)}${field.required ? " *" : ""}`}>
               <FieldControl
                 field={field}
-                value={form.form[field.name] ?? ""}
+                value={form.form[field.name] ?? (isArrayField(field) ? [] : "")}
                 storedValue={editor.mode === "edit" ? editor.record[field.name] : undefined}
                 onChange={(value) => form.setField(field.name, value)}
                 t={t}

@@ -12,29 +12,38 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
 
 const (
-	fieldTypeFile     = "file"
-	fieldTypeRichText = "rich-text"
-	fieldTypeEmail    = "email"
-	fieldTypeURL      = "url"
-	fieldTypeDate     = "date"
-	fieldTypeColor    = "color"
-	fieldTypeTags     = "tags"
-	widgetUpload      = "upload"
-	widgetRichText    = "rich-text"
-	widgetEmail       = "email"
-	widgetURL         = "url"
-	widgetDate        = "date"
-	widgetColor       = "color"
-	widgetTags        = "tags"
-	maxEmailLen       = 254
-	maxURLLen         = 255
-	maxTagsCount      = 32
-	maxTagRunes       = 50
+	fieldTypeFile        = "file"
+	fieldTypeRichText    = "rich-text"
+	fieldTypeEmail       = "email"
+	fieldTypeURL         = "url"
+	fieldTypeDate        = "date"
+	fieldTypeColor       = "color"
+	fieldTypeTags        = "tags"
+	fieldTypeMultiselect = "multiselect"
+	fieldTypeTime        = "time"
+	fieldTypeDecimal     = "decimal"
+	widgetUpload         = "upload"
+	widgetRichText       = "rich-text"
+	widgetEmail          = "email"
+	widgetURL            = "url"
+	widgetDate           = "date"
+	widgetColor          = "color"
+	widgetTags           = "tags"
+	widgetMultiselect    = "multiselect"
+	widgetTime           = "time"
+	widgetDecimal        = "decimal"
+	maxEmailLen          = 254
+	maxURLLen            = 255
+	maxTagsCount         = 32
+	maxTagRunes          = 50
+	maxDecimalIntDigits  = 18
+	maxDecimalFracDigits = 6
 )
 
 var allowedRichTextTags = map[string]bool{
@@ -74,7 +83,12 @@ var dropSubtreeTags = map[string]bool{
 }
 
 func isStringSemanticFieldType(t string) bool {
-	return t == fieldTypeEmail || t == fieldTypeURL || t == fieldTypeDate || t == fieldTypeColor
+	return t == fieldTypeEmail ||
+		t == fieldTypeURL ||
+		t == fieldTypeDate ||
+		t == fieldTypeColor ||
+		t == fieldTypeTime ||
+		t == fieldTypeDecimal
 }
 
 func isRestrictedAdvancedFieldType(t string) bool {
@@ -82,15 +96,23 @@ func isRestrictedAdvancedFieldType(t string) bool {
 }
 
 func isAdvancedFieldType(t string) bool {
-	return isRestrictedAdvancedFieldType(t) || isStringSemanticFieldType(t)
+	return isRestrictedAdvancedFieldType(t) || isStringSemanticFieldType(t) || t == fieldTypeMultiselect
 }
 
 func isStringBackedFieldType(t string) bool {
 	return t == "string" || t == "text" || isStringSemanticFieldType(t)
 }
 
+func isManyRelationField(f Field) bool {
+	return f.Relation != nil && f.Relation.Many
+}
+
 func isHexColorDigit(c byte) bool {
 	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
+func isASCIIDigit(c byte) bool {
+	return c >= '0' && c <= '9'
 }
 
 func normalizeSemanticString(fieldType string, required bool, raw string) (string, error) {
@@ -162,9 +184,182 @@ func normalizeSemanticString(fieldType string, required bool, raw string) (strin
 			return "#" + string([]byte{lower[1], lower[1], lower[2], lower[2], lower[3], lower[3]}), nil
 		}
 		return lower, nil
+	case fieldTypeTime:
+		return normalizeTime(trimmed)
+	case fieldTypeDecimal:
+		return normalizeDecimal(trimmed)
 	default:
 		return trimmed, nil
 	}
+}
+
+func normalizeTime(trimmed string) (string, error) {
+	if len(trimmed) != 5 && len(trimmed) != 8 {
+		return "", fmt.Errorf("%w: time must use 24-hour HH:MM or HH:MM:SS", ErrInvalidPayload)
+	}
+	if !isASCIIDigit(trimmed[0]) || !isASCIIDigit(trimmed[1]) || trimmed[2] != ':' ||
+		!isASCIIDigit(trimmed[3]) || !isASCIIDigit(trimmed[4]) {
+		return "", fmt.Errorf("%w: time must use 24-hour HH:MM or HH:MM:SS", ErrInvalidPayload)
+	}
+	hh := int(trimmed[0]-'0')*10 + int(trimmed[1]-'0')
+	mm := int(trimmed[3]-'0')*10 + int(trimmed[4]-'0')
+	if hh > 23 || mm > 59 {
+		return "", fmt.Errorf("%w: time must use 24-hour HH:MM or HH:MM:SS", ErrInvalidPayload)
+	}
+	if len(trimmed) == 8 {
+		if trimmed[5] != ':' || !isASCIIDigit(trimmed[6]) || !isASCIIDigit(trimmed[7]) {
+			return "", fmt.Errorf("%w: time must use 24-hour HH:MM or HH:MM:SS", ErrInvalidPayload)
+		}
+		ss := int(trimmed[6]-'0')*10 + int(trimmed[7]-'0')
+		if ss > 59 {
+			return "", fmt.Errorf("%w: time must use 24-hour HH:MM or HH:MM:SS", ErrInvalidPayload)
+		}
+	}
+	return trimmed, nil
+}
+
+func normalizeDecimal(trimmed string) (string, error) {
+	neg := false
+	body := trimmed
+	if strings.HasPrefix(body, "-") {
+		neg = true
+		body = body[1:]
+	} else if strings.HasPrefix(body, "+") {
+		body = body[1:]
+	}
+	if body == "" {
+		return "", fmt.Errorf("%w: invalid decimal value", ErrInvalidPayload)
+	}
+	dot := strings.IndexByte(body, '.')
+	var intPart, fracPart string
+	if dot == -1 {
+		intPart = body
+	} else {
+		intPart = body[:dot]
+		fracPart = body[dot+1:]
+		if len(fracPart) == 0 || len(fracPart) > maxDecimalFracDigits {
+			return "", fmt.Errorf("%w: decimal fractional part must have 1 to %d digits", ErrInvalidPayload, maxDecimalFracDigits)
+		}
+		for i := 0; i < len(fracPart); i++ {
+			if !isASCIIDigit(fracPart[i]) {
+				return "", fmt.Errorf("%w: invalid decimal value", ErrInvalidPayload)
+			}
+		}
+	}
+	if len(intPart) == 0 || len(intPart) > maxDecimalIntDigits {
+		return "", fmt.Errorf("%w: decimal integer part must have 1 to %d digits", ErrInvalidPayload, maxDecimalIntDigits)
+	}
+	for i := 0; i < len(intPart); i++ {
+		if !isASCIIDigit(intPart[i]) {
+			return "", fmt.Errorf("%w: invalid decimal value", ErrInvalidPayload)
+		}
+	}
+	intPart = strings.TrimLeft(intPart, "0")
+	if intPart == "" {
+		intPart = "0"
+	}
+	fracPart = strings.TrimRight(fracPart, "0")
+	if intPart == "0" && fracPart == "" {
+		return "0", nil
+	}
+	prefix := ""
+	if neg {
+		prefix = "-"
+	}
+	if fracPart == "" {
+		return prefix + intPart, nil
+	}
+	return prefix + intPart + "." + fracPart, nil
+}
+
+func normalizeMultiselect(rawJSON string, options []string, required bool) (string, error) {
+	trimmed := strings.TrimSpace(rawJSON)
+	if !strings.HasPrefix(trimmed, "[") {
+		return "", fmt.Errorf("%w: must be a JSON array of strings", ErrInvalidPayload)
+	}
+	var elems []json.RawMessage
+	if err := json.Unmarshal([]byte(trimmed), &elems); err != nil {
+		return "", fmt.Errorf("%w: must be a JSON array of strings", ErrInvalidPayload)
+	}
+	allowed := make(map[string]bool, len(options))
+	for _, opt := range options {
+		allowed[opt] = true
+	}
+	seen := make(map[string]bool, len(elems))
+	out := make([]string, 0, len(elems))
+	for _, elem := range elems {
+		elemTrimmed := bytes.TrimSpace(elem)
+		if !bytes.HasPrefix(elemTrimmed, []byte{'"'}) {
+			return "", fmt.Errorf("%w: every option must be a string", ErrInvalidPayload)
+		}
+		var s string
+		if err := json.Unmarshal(elemTrimmed, &s); err != nil {
+			return "", fmt.Errorf("%w: every option must be a string", ErrInvalidPayload)
+		}
+		if !allowed[s] {
+			return "", fmt.Errorf("%w: option %q is not one of %s", ErrInvalidPayload, s, strings.Join(options, ", "))
+		}
+		if seen[s] {
+			return "", fmt.Errorf("%w: duplicate option %q", ErrInvalidPayload, s)
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	if len(out) == 0 && required {
+		return "", fmt.Errorf("%w: is required", ErrInvalidPayload)
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		return "", fmt.Errorf("%w: invalid multiselect value", ErrInvalidPayload)
+	}
+	return string(encoded), nil
+}
+
+func normalizeManyRelation(rawJSON string, required bool, fieldType string) (string, []string, error) {
+	trimmed := strings.TrimSpace(rawJSON)
+	if !strings.HasPrefix(trimmed, "[") {
+		return "", nil, fmt.Errorf("%w: must be a JSON array of record ids", ErrInvalidPayload)
+	}
+	var elems []json.RawMessage
+	if err := json.Unmarshal([]byte(trimmed), &elems); err != nil {
+		return "", nil, fmt.Errorf("%w: must be a JSON array of record ids", ErrInvalidPayload)
+	}
+	seen := make(map[string]bool, len(elems))
+	out := make([]string, 0, len(elems))
+	for _, elem := range elems {
+		elemTrimmed := bytes.TrimSpace(elem)
+		if !bytes.HasPrefix(elemTrimmed, []byte{'"'}) {
+			return "", nil, fmt.Errorf("%w: every relation id must be a string", ErrInvalidPayload)
+		}
+		var s string
+		if err := json.Unmarshal(elemTrimmed, &s); err != nil {
+			return "", nil, fmt.Errorf("%w: every relation id must be a string", ErrInvalidPayload)
+		}
+		id := strings.TrimSpace(s)
+		if id == "" {
+			return "", nil, fmt.Errorf("%w: relation ids cannot contain blank values", ErrInvalidPayload)
+		}
+		if fieldType == "uuid" {
+			parsed, err := uuid.Parse(id)
+			if err != nil {
+				return "", nil, fmt.Errorf("%w: %q is not a valid UUID", ErrInvalidPayload, id)
+			}
+			id = parsed.String()
+		}
+		if seen[id] {
+			return "", nil, fmt.Errorf("%w: duplicate relation id %q", ErrInvalidPayload, id)
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	if len(out) == 0 && required {
+		return "", nil, fmt.Errorf("%w: is required", ErrInvalidPayload)
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: invalid relation value", ErrInvalidPayload)
+	}
+	return string(encoded), out, nil
 }
 
 func normalizeTags(rawJSON string, required bool) (string, error) {

@@ -215,7 +215,7 @@ func (s *service) prepareAdvancedValues(ctx context.Context, orgID uint, values 
 				continue
 			}
 			values[name] = sanitized
-		case fieldTypeEmail, fieldTypeURL, fieldTypeDate, fieldTypeColor:
+		case fieldTypeEmail, fieldTypeURL, fieldTypeDate, fieldTypeColor, fieldTypeTime, fieldTypeDecimal:
 			normalized, err := normalizeSemanticString(f.Type, f.Required, str)
 			if err != nil {
 				return fmt.Errorf("%w: field %q: %v", ErrInvalidPayload, name, err)
@@ -227,7 +227,84 @@ func (s *service) prepareAdvancedValues(ctx context.Context, orgID uint, values 
 				return fmt.Errorf("%w: field %q: %v", ErrInvalidPayload, name, err)
 			}
 			values[name] = normalized
+		case fieldTypeMultiselect:
+			normalized, err := normalizeMultiselect(str, f.Options, f.Required)
+			if err != nil {
+				return fmt.Errorf("%w: field %q: %v", ErrInvalidPayload, name, err)
+			}
+			values[name] = normalized
 		}
+	}
+	return nil
+}
+
+func (s *service) prepareRelationValues(ctx context.Context, orgID uint, values map[string]any) error {
+	for name, value := range values {
+		f, ok := s.c.fields[name]
+		if !ok || f.Relation == nil {
+			continue
+		}
+		if value == nil {
+			continue
+		}
+		targetTable, ok := s.c.relationTables[name]
+		if !ok {
+			return fmt.Errorf("%w: field %q references unknown resource %q", ErrInvalidPayload, name, f.Relation.Resource)
+		}
+		str, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("%w: field %q must be a string", ErrInvalidPayload, name)
+		}
+		if f.Relation.Many {
+			normalized, ids, err := normalizeManyRelation(str, f.Required, f.Type)
+			if err != nil {
+				return fmt.Errorf("%w: field %q: %v", ErrInvalidPayload, name, err)
+			}
+			values[name] = normalized
+			if len(ids) == 0 {
+				continue
+			}
+			tdb, err := plugin.NewTenantDB(s.db, orgID)
+			if err != nil {
+				return err
+			}
+			scope, err := tdb.TableScoped(targetTable, ontology.ColumnOrgID)
+			if err != nil {
+				return err
+			}
+			var count int64
+			if err := scope.WithContext(ctx).Where("id IN ?", ids).Count(&count).Error; err != nil {
+				return fmt.Errorf("resource: verify relation %q: %w", name, err)
+			}
+			if count != int64(len(ids)) {
+				return fmt.Errorf("%w: field %q references an unknown record", ErrInvalidPayload, name)
+			}
+			continue
+		}
+		trimmed := strings.TrimSpace(str)
+		if trimmed == "" {
+			if f.Required {
+				return fmt.Errorf("%w: field %q is required", ErrInvalidPayload, name)
+			}
+			values[name] = ""
+			continue
+		}
+		tdb, err := plugin.NewTenantDB(s.db, orgID)
+		if err != nil {
+			return err
+		}
+		scope, err := tdb.TableScoped(targetTable, ontology.ColumnOrgID)
+		if err != nil {
+			return err
+		}
+		var count int64
+		if err := scope.WithContext(ctx).Where("id = ?", trimmed).Count(&count).Error; err != nil {
+			return fmt.Errorf("resource: verify relation %q: %w", name, err)
+		}
+		if count == 0 {
+			return fmt.Errorf("%w: field %q references an unknown record", ErrInvalidPayload, name)
+		}
+		values[name] = trimmed
 	}
 	return nil
 }
@@ -255,6 +332,9 @@ func (s *service) create(ctx context.Context, raw map[string]any) (*RecordOutput
 		return nil, ErrNoTenant
 	}
 	if err := s.prepareAdvancedValues(ctx, orgID, values); err != nil {
+		return nil, err
+	}
+	if err := s.prepareRelationValues(ctx, orgID, values); err != nil {
 		return nil, err
 	}
 	id := uuid.NewString()
@@ -333,6 +413,9 @@ func (s *service) update(ctx context.Context, raw map[string]any) (*RecordOutput
 		return nil, ErrNoTenant
 	}
 	if err := s.prepareAdvancedValues(ctx, orgID, values); err != nil {
+		return nil, err
+	}
+	if err := s.prepareRelationValues(ctx, orgID, values); err != nil {
 		return nil, err
 	}
 	var fetched map[string]any
@@ -440,6 +523,9 @@ func (s *service) bulk(ctx context.Context, in BulkInput) (*BulkOutput, error) {
 			return nil, err
 		}
 		if err := s.prepareAdvancedValues(ctx, orgID, values); err != nil {
+			return nil, err
+		}
+		if err := s.prepareRelationValues(ctx, orgID, values); err != nil {
 			return nil, err
 		}
 		if len(values) == 0 {

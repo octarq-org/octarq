@@ -859,3 +859,515 @@ func TestTagsFieldValidationAndRoundtrip(t *testing.T) {
 		t.Fatalf("bulk tags mismatch: %#v", bulkTags)
 	}
 }
+
+func TestMultiselectTimeDecimalAndManyRelationSchemaMatrix(t *testing.T) {
+	targetsSchema := resource.Schema{
+		Slug:        "labels",
+		Label:       "Label",
+		PluralLabel: "Labels",
+		Fields: []resource.Field{
+			{Name: "name", Type: "string", Required: true, ListColumn: true},
+		},
+	}
+	validSchema := resource.Schema{
+		Slug:        "schedules",
+		Label:       "Schedule",
+		PluralLabel: "Schedules",
+		Fields: []resource.Field{
+			{Name: "name", Type: "string", Required: true, ListColumn: true},
+			{Name: "channels", Type: "multiselect", Label: "Channels", Widget: "multiselect", Options: []string{"email", "sms", "push"}, Required: true, Filterable: true, Sortable: true},
+			{Name: "start_time", Type: "time", Label: "Start Time", Widget: "time", Filterable: true, Sortable: true, Default: strptr("09:00")},
+			{Name: "amount", Type: "decimal", Label: "Amount", Widget: "decimal", Filterable: true, Sortable: true, Default: strptr("+0012.5000")},
+			{Name: "label_ids", Type: "uuid", Label: "Labels", Relation: &resource.Relation{Resource: "labels", LabelField: "name", Many: true}, Filterable: true, Sortable: true},
+		},
+		SearchFields: []string{"name", "start_time", "amount"},
+	}
+
+	f := newFixture(t, targetsSchema, validSchema)
+	w := f.request(t, http.MethodGet, "/api/resources/schedules/schema", "7", "", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("schema status %d body %s", w.Code, w.Body.String())
+	}
+	resObj := decodeBody(t, w)["resource"].(map[string]any)
+	fields := resObj["fields"].([]any)
+	byName := map[string]map[string]any{}
+	for _, raw := range fields {
+		fm := raw.(map[string]any)
+		byName[fm["name"].(string)] = fm
+	}
+
+	if byName["channels"]["type"] != "multiselect" || byName["channels"]["widget"] != "multiselect" {
+		t.Fatalf("channels schema mismatch: %v", byName["channels"])
+	}
+	if byName["channels"]["filterable"] == true || byName["channels"]["sortable"] == true {
+		t.Fatalf("channels must force filterable/sortable off: %v", byName["channels"])
+	}
+	if byName["start_time"]["type"] != "time" || byName["start_time"]["filterable"] != true || byName["start_time"]["sortable"] != true {
+		t.Fatalf("start_time schema mismatch: %v", byName["start_time"])
+	}
+	if byName["amount"]["type"] != "decimal" || byName["amount"]["filterable"] != true || byName["amount"]["sortable"] != true {
+		t.Fatalf("amount schema mismatch: %v", byName["amount"])
+	}
+	relObj, ok := byName["label_ids"]["relation"].(map[string]any)
+	if !ok || relObj["resource"] != "labels" || relObj["labelField"] != "name" || relObj["many"] != true {
+		t.Fatalf("label_ids relation schema mismatch: %v", byName["label_ids"])
+	}
+	if byName["label_ids"]["filterable"] == true || byName["label_ids"]["sortable"] == true {
+		t.Fatalf("many relation must force filterable/sortable off: %v", byName["label_ids"])
+	}
+
+	if w := f.request(t, http.MethodGet, "/api/resources/schedules?filter="+encodeQuery(`{"channels":["email"]}`), "7", "", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("filter on multiselect = %d body %s", w.Code, w.Body.String())
+	}
+	if w := f.request(t, http.MethodGet, "/api/resources/schedules?sort=channels", "7", "", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("sort on multiselect = %d body %s", w.Code, w.Body.String())
+	}
+	if w := f.request(t, http.MethodGet, "/api/resources/schedules?filter="+encodeQuery(`{"label_ids":["1"]}`), "7", "", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("filter on many relation = %d body %s", w.Code, w.Body.String())
+	}
+	if w := f.request(t, http.MethodGet, "/api/resources/schedules?sort=label_ids", "7", "", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("sort on many relation = %d body %s", w.Code, w.Body.String())
+	}
+
+	invalidCases := []struct {
+		name    string
+		schemas []resource.Schema
+		field   string
+	}{
+		{
+			name:    "multiselect empty options",
+			field:   "ch",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "ch", Type: "multiselect"}}}},
+		},
+		{
+			name:    "multiselect blank option",
+			field:   "ch",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "ch", Type: "multiselect", Options: []string{"a", "  "}}}}},
+		},
+		{
+			name:    "multiselect duplicate option",
+			field:   "ch",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "ch", Type: "multiselect", Options: []string{"a", "a"}}}}},
+		},
+		{
+			name:    "multiselect relation",
+			field:   "ch",
+			schemas: []resource.Schema{targetsSchema, {Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "ch", Type: "multiselect", Options: []string{"a"}, Relation: &resource.Relation{Resource: "labels", LabelField: "name"}}}}},
+		},
+		{
+			name:    "multiselect default",
+			field:   "ch",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "ch", Type: "multiselect", Options: []string{"a"}, Default: strptr(`["a"]`)}}}},
+		},
+		{
+			name:    "multiselect unique",
+			field:   "ch",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "ch", Type: "multiselect", Options: []string{"a"}, Unique: true}}}},
+		},
+		{
+			name:    "multiselect indexed",
+			field:   "ch",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "ch", Type: "multiselect", Options: []string{"a"}, Indexed: true}}}},
+		},
+		{
+			name:    "multiselect in searchFields",
+			field:   "ch",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", SearchFields: []string{"ch"}, Fields: []resource.Field{{Name: "ch", Type: "multiselect", Options: []string{"a"}}}}},
+		},
+		{
+			name:    "time invalid default",
+			field:   "t",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "t", Type: "time", Default: strptr("25:00")}}}},
+		},
+		{
+			name:    "time options",
+			field:   "t",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "t", Type: "time", Options: []string{"09:00"}}}}},
+		},
+		{
+			name:    "decimal invalid default exponent",
+			field:   "d",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "d", Type: "decimal", Default: strptr("1e5")}}}},
+		},
+		{
+			name:    "decimal invalid default too many frac digits",
+			field:   "d",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "d", Type: "decimal", Default: strptr("1.1234567")}}}},
+		},
+		{
+			name:    "decimal options",
+			field:   "d",
+			schemas: []resource.Schema{{Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "d", Type: "decimal", Options: []string{"1.00"}}}}},
+		},
+		{
+			name:    "many relation unsupported type",
+			field:   "refs",
+			schemas: []resource.Schema{targetsSchema, {Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "refs", Type: "integer", Relation: &resource.Relation{Resource: "labels", LabelField: "name", Many: true}}}}},
+		},
+		{
+			name:    "many relation options",
+			field:   "refs",
+			schemas: []resource.Schema{targetsSchema, {Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "refs", Type: "string", Options: []string{"a"}, Relation: &resource.Relation{Resource: "labels", LabelField: "name", Many: true}}}}},
+		},
+		{
+			name:    "many relation default",
+			field:   "refs",
+			schemas: []resource.Schema{targetsSchema, {Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "refs", Type: "string", Default: strptr("[]"), Relation: &resource.Relation{Resource: "labels", LabelField: "name", Many: true}}}}},
+		},
+		{
+			name:    "many relation unique",
+			field:   "refs",
+			schemas: []resource.Schema{targetsSchema, {Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "refs", Type: "string", Unique: true, Relation: &resource.Relation{Resource: "labels", LabelField: "name", Many: true}}}}},
+		},
+		{
+			name:    "many relation indexed",
+			field:   "refs",
+			schemas: []resource.Schema{targetsSchema, {Slug: "bad", Label: "Bad", Fields: []resource.Field{{Name: "refs", Type: "string", Indexed: true, Relation: &resource.Relation{Resource: "labels", LabelField: "name", Many: true}}}}},
+		},
+		{
+			name:    "many relation in searchFields",
+			field:   "refs",
+			schemas: []resource.Schema{targetsSchema, {Slug: "bad", Label: "Bad", SearchFields: []string{"refs"}, Fields: []resource.Field{{Name: "refs", Type: "string", Relation: &resource.Relation{Resource: "labels", LabelField: "name", Many: true}}}}},
+		},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := resource.NewPlugin("crm", tc.schemas...)
+			err := p.Validate(context.Background(), nil)
+			if err == nil {
+				t.Fatalf("expected validation error for %s", tc.name)
+			}
+			if !errors.Is(err, resource.ErrInvalidPayload) {
+				t.Fatalf("expected ErrInvalidPayload, got %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.field) {
+				t.Fatalf("error must include field name %q, got %v", tc.field, err)
+			}
+		})
+	}
+}
+
+func TestTimeAndDecimalValidationAndQuery(t *testing.T) {
+	schema := resource.Schema{
+		Slug:        "invoices",
+		Label:       "Invoice",
+		PluralLabel: "Invoices",
+		Fields: []resource.Field{
+			{Name: "code", Type: "string", Required: true, ListColumn: true},
+			{Name: "cutoff_time", Type: "time", Required: true, Widget: "time"},
+			{Name: "reminder_time", Type: "time", Widget: "time"},
+			{Name: "total", Type: "decimal", Required: true, Widget: "decimal"},
+			{Name: "discount", Type: "decimal", Widget: "decimal", Default: strptr("-0.00")},
+		},
+		SearchFields: []string{"code", "cutoff_time", "total"},
+		Actions: []resource.Action{
+			{
+				Name:  "reprice",
+				Label: "Reprice",
+				Handler: func(_ context.Context, ac resource.ActionContext) (any, error) {
+					return ac.UpdateRecord(map[string]any{
+						"total":       ac.Input["total"],
+						"cutoff_time": ac.Input["cutoff_time"],
+					})
+				},
+			},
+		},
+	}
+
+	f := newFixture(t, schema)
+
+	w := f.request(t, http.MethodPost, "/api/resources/invoices", "7", "", `{"code":"INV-1","cutoff_time":" 08:30:05 ","reminder_time":"  ","total":" +001234.5600 "}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("create invoice = %d body %s", w.Code, w.Body.String())
+	}
+	item1 := decodeBody(t, w)["item"].(map[string]any)
+	id1 := item1["id"].(string)
+	if item1["cutoff_time"] != "08:30:05" || item1["reminder_time"] != "" || item1["total"] != "1234.56" || item1["discount"] != "0" {
+		t.Fatalf("canonical values mismatch: %v", item1)
+	}
+
+	w = f.request(t, http.MethodPost, "/api/resources/invoices", "7", "", `{"code":"INV-2","cutoff_time":"23:59","total":"-0.000000","discount":"-000000000000000001.000001"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("create invoice 2 = %d body %s", w.Code, w.Body.String())
+	}
+	item2 := decodeBody(t, w)["item"].(map[string]any)
+	if item2["total"] != "0" || item2["discount"] != "-1.000001" {
+		t.Fatalf("invoice 2 canonical mismatch: %v", item2)
+	}
+
+	invalidPayloads := []string{
+		`{"code":"Bad","cutoff_time":"","total":"10"}`,
+		`{"code":"Bad","cutoff_time":"9:00","total":"10"}`,
+		`{"code":"Bad","cutoff_time":"24:00","total":"10"}`,
+		`{"code":"Bad","cutoff_time":"12:60","total":"10"}`,
+		`{"code":"Bad","cutoff_time":"12:00:60","total":"10"}`,
+		`{"code":"Bad","cutoff_time":"12:00:00.000","total":"10"}`,
+		`{"code":"Bad","cutoff_time":1200,"total":"10"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":""}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":12.34}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"1e3"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"1E-2"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"NaN"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"Infinity"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"$10.00"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"10.00 USD"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":".5"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"5."}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"1234567890123456789"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"1.1234567"}`,
+		`{"code":"Bad","cutoff_time":"09:00","total":"--1"}`,
+	}
+	for _, body := range invalidPayloads {
+		if w := f.request(t, http.MethodPost, "/api/resources/invoices", "7", "", body); w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid create %s = %d %s", body, w.Code, w.Body.String())
+		}
+	}
+
+	w = f.request(t, http.MethodPatch, "/api/resources/invoices", "7", "", `{"id":"`+id1+`","total":"0000.000","reminder_time":"14:15"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("patch invoice = %d %s", w.Code, w.Body.String())
+	}
+	patched := decodeBody(t, w)["item"].(map[string]any)
+	if patched["total"] != "0" || patched["reminder_time"] != "14:15" {
+		t.Fatalf("patched values mismatch: %v", patched)
+	}
+
+	w = f.request(t, http.MethodPost, "/api/resources/invoices/actions/reprice", "7", "", `{"id":"`+id1+`","input":{"total":"1e4","cutoff_time":"10:00"}}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("action invalid decimal = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPost, "/api/resources/invoices/actions/reprice", "7", "", `{"id":"`+id1+`","input":{"total":"+99.500","cutoff_time":"10:00:30"}}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("action valid reprice = %d %s", w.Code, w.Body.String())
+	}
+	repriced := decodeBody(t, w)["result"].(map[string]any)
+	if repriced["total"] != "99.5" || repriced["cutoff_time"] != "10:00:30" {
+		t.Fatalf("repriced mismatch: %v", repriced)
+	}
+
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/invoices/bulk", "7", "", `{"action":"update","ids":["`+id1+`"],"patch":{"discount":"bad"}}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bulk invalid decimal = %d %s", w.Code, w.Body.String())
+	}
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/invoices/bulk", "7", "", `{"action":"update","ids":["`+id1+`"],"patch":{"discount":"-5.250"}}`)
+	if w.Code != http.StatusOK || decodeBody(t, w)["affected"].(float64) != 1 {
+		t.Fatalf("bulk valid decimal = %d %s", w.Code, w.Body.String())
+	}
+
+	w = f.request(t, http.MethodGet, "/api/resources/invoices?filter="+encodeQuery(`{"cutoff_time":{"gte":"15:00"}}`), "7", "", "")
+	if w.Code != http.StatusOK || len(decodeBody(t, w)["items"].([]any)) != 1 {
+		t.Fatalf("filter on time failed: %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodGet, "/api/resources/invoices?sort=-cutoff_time", "7", "", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("sort by time = %d %s", w.Code, w.Body.String())
+	}
+	sorted := decodeBody(t, w)["items"].([]any)
+	if len(sorted) != 2 || sorted[0].(map[string]any)["code"] != "INV-2" {
+		t.Fatalf("sort by time order mismatch: %v", sorted)
+	}
+}
+
+func TestMultiselectFieldValidationAndRoundtrip(t *testing.T) {
+	schema := resource.Schema{
+		Slug:        "campaigns",
+		Label:       "Campaign",
+		PluralLabel: "Campaigns",
+		Fields: []resource.Field{
+			{Name: "name", Type: "string", Required: true, ListColumn: true},
+			{Name: "channels", Type: "multiselect", Required: true, Options: []string{"email", "sms", "push"}, Widget: "multiselect"},
+			{Name: "regions", Type: "multiselect", Options: []string{"na", "eu", "apac"}, Widget: "multiselect"},
+		},
+		Actions: []resource.Action{
+			{
+				Name:  "set_channels",
+				Label: "Set Channels",
+				Handler: func(_ context.Context, ac resource.ActionContext) (any, error) {
+					return ac.UpdateRecord(map[string]any{"channels": ac.Input["channels"]})
+				},
+			},
+		},
+	}
+
+	f := newFixture(t, schema)
+
+	w := f.request(t, http.MethodPost, "/api/resources/campaigns", "7", "", `{"name":"Launch","channels":["email","push"],"regions":[]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("create campaign = %d body %s", w.Code, w.Body.String())
+	}
+	item := decodeBody(t, w)["item"].(map[string]any)
+	id := item["id"].(string)
+	gotChannels, ok := item["channels"].([]any)
+	if !ok || len(gotChannels) != 2 || gotChannels[0] != "email" || gotChannels[1] != "push" {
+		t.Fatalf("created channels mismatch: %#v", item["channels"])
+	}
+	gotRegions, ok := item["regions"].([]any)
+	if !ok || len(gotRegions) != 0 {
+		t.Fatalf("created regions mismatch: %#v", item["regions"])
+	}
+
+	invalidPayloads := []string{
+		`{"name":"Bad","channels":[]}`,
+		`{"name":"Bad","channels":"email"}`,
+		`{"name":"Bad","channels":123}`,
+		`{"name":"Bad","channels":{"email":true}}`,
+		`{"name":"Bad","channels":[1]}`,
+		`{"name":"Bad","channels":["email",null]}`,
+		`{"name":"Bad","channels":["email","email"]}`,
+		`{"name":"Bad","channels":["email","fax"]}`,
+		`{"name":"Bad","channels":[" email "]}`,
+	}
+	for _, body := range invalidPayloads {
+		if w := f.request(t, http.MethodPost, "/api/resources/campaigns", "7", "", body); w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid multiselect create %s = %d %s", body, w.Code, w.Body.String())
+		}
+	}
+
+	w = f.request(t, http.MethodPatch, "/api/resources/campaigns", "7", "", `{"id":"`+id+`","channels":[]}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("required multiselect empty patch = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPatch, "/api/resources/campaigns", "7", "", `{"id":"`+id+`","regions":["na","eu"]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("optional multiselect patch = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPost, "/api/resources/campaigns/actions/set_channels", "7", "", `{"id":"`+id+`","input":{"channels":["unknown"]}}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("action invalid multiselect = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPost, "/api/resources/campaigns/actions/set_channels", "7", "", `{"id":"`+id+`","input":{"channels":["sms"]}}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("action valid multiselect = %d %s", w.Code, w.Body.String())
+	}
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/campaigns/bulk", "7", "", `{"action":"update","ids":["`+id+`"],"patch":{"regions":["na","na"]}}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bulk duplicate multiselect = %d %s", w.Code, w.Body.String())
+	}
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/campaigns/bulk", "7", "", `{"action":"update","ids":["`+id+`"],"patch":{"regions":["apac"]}}`)
+	if w.Code != http.StatusOK || decodeBody(t, w)["affected"].(float64) != 1 {
+		t.Fatalf("bulk valid multiselect = %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRelationTenantValidationSingleAndMany(t *testing.T) {
+	customersSchema := resource.Schema{
+		Slug:        "customers",
+		Label:       "Customer",
+		PluralLabel: "Customers",
+		Fields: []resource.Field{
+			{Name: "name", Type: "string", Required: true, ListColumn: true},
+		},
+	}
+	ticketsSchema := resource.Schema{
+		Slug:        "tickets",
+		Label:       "Ticket",
+		PluralLabel: "Tickets",
+		Fields: []resource.Field{
+			{Name: "subject", Type: "string", Required: true, ListColumn: true},
+			{Name: "customer_id", Type: "string", Relation: &resource.Relation{Resource: "customers", LabelField: "name"}},
+			{Name: "watcher_ids", Type: "string", Required: true, Relation: &resource.Relation{Resource: "customers", LabelField: "name", Many: true}},
+			{Name: "related_ids", Type: "uuid", Relation: &resource.Relation{Resource: "customers", LabelField: "name", Many: true}},
+		},
+		Actions: []resource.Action{
+			{
+				Name:  "reassign",
+				Label: "Reassign",
+				Handler: func(_ context.Context, ac resource.ActionContext) (any, error) {
+					return ac.UpdateRecord(ac.Input)
+				},
+			},
+		},
+	}
+
+	f := newFixture(t, customersSchema, ticketsSchema)
+
+	createCustomer := func(org, name string) string {
+		w := f.request(t, http.MethodPost, "/api/resources/customers", org, "", fmt.Sprintf(`{"name":%q}`, name))
+		if w.Code != http.StatusOK {
+			t.Fatalf("create customer %s org %s = %d %s", name, org, w.Code, w.Body.String())
+		}
+		return decodeBody(t, w)["item"].(map[string]any)["id"].(string)
+	}
+
+	custOrg7A := createCustomer("7", "Acme")
+	custOrg7B := createCustomer("7", "Beta")
+	custOrg8 := createCustomer("8", "OtherOrg")
+
+	w := f.request(t, http.MethodPost, "/api/resources/tickets", "7", "", fmt.Sprintf(`{"subject":"Valid","customer_id":%q,"watcher_ids":[%q,%q],"related_ids":[]}`, custOrg7A, custOrg7A, custOrg7B))
+	if w.Code != http.StatusOK {
+		t.Fatalf("valid relation create = %d %s", w.Code, w.Body.String())
+	}
+	ticket := decodeBody(t, w)["item"].(map[string]any)
+	ticketID := ticket["id"].(string)
+	watchers := ticket["watcher_ids"].([]any)
+	if ticket["customer_id"] != custOrg7A || len(watchers) != 2 || watchers[0] != custOrg7A || watchers[1] != custOrg7B {
+		t.Fatalf("created relation values mismatch: %v", ticket)
+	}
+
+	invalidCreates := []string{
+		fmt.Sprintf(`{"subject":"MissingSingle","customer_id":"missing-id","watcher_ids":[%q]}`, custOrg7A),
+		fmt.Sprintf(`{"subject":"CrossTenantSingle","customer_id":%q,"watcher_ids":[%q]}`, custOrg8, custOrg7A),
+		fmt.Sprintf(`{"subject":"MissingMany","watcher_ids":[%q,"missing-id"]}`, custOrg7A),
+		fmt.Sprintf(`{"subject":"CrossTenantMany","watcher_ids":[%q,%q]}`, custOrg7A, custOrg8),
+		fmt.Sprintf(`{"subject":"DupMany","watcher_ids":[%q,%q]}`, custOrg7A, custOrg7A),
+		`{"subject":"EmptyRequiredMany","watcher_ids":[]}`,
+		fmt.Sprintf(`{"subject":"CommaStringMany","watcher_ids":"%s,%s"}`, custOrg7A, custOrg7B),
+		`{"subject":"NonStringMany","watcher_ids":[123]}`,
+		fmt.Sprintf(`{"subject":"InvalidUUIDMany","watcher_ids":[%q],"related_ids":["not-a-uuid"]}`, custOrg7A),
+	}
+	for _, body := range invalidCreates {
+		if w := f.request(t, http.MethodPost, "/api/resources/tickets", "7", "", body); w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid relation create %s = %d %s", body, w.Code, w.Body.String())
+		}
+	}
+
+	w = f.request(t, http.MethodPatch, "/api/resources/tickets", "7", "", fmt.Sprintf(`{"id":%q,"customer_id":"missing-id"}`, ticketID))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("update missing single relation = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPatch, "/api/resources/tickets", "7", "", fmt.Sprintf(`{"id":%q,"customer_id":""}`, ticketID))
+	if w.Code != http.StatusOK || decodeBody(t, w)["item"].(map[string]any)["customer_id"] != "" {
+		t.Fatalf("clear optional single relation = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPatch, "/api/resources/tickets", "7", "", fmt.Sprintf(`{"id":%q,"watcher_ids":[%q]}`, ticketID, custOrg8))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("update cross-tenant many relation = %d %s", w.Code, w.Body.String())
+	}
+
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/tickets/bulk", "7", "", fmt.Sprintf(`{"action":"update","ids":[%q],"patch":{"subject":"ShouldNotApply","customer_id":%q}}`, ticketID, custOrg8))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bulk cross-tenant relation = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodGet, "/api/resources/tickets/get?id="+ticketID, "7", "", "")
+	if decodeBody(t, w)["item"].(map[string]any)["subject"] != "Valid" {
+		t.Fatalf("failed bulk update mutated record atomicity: %s", w.Body.String())
+	}
+
+	w = f.approvedRequest(t, http.MethodPost, "/api/resources/tickets/bulk", "7", "", fmt.Sprintf(`{"action":"update","ids":[%q],"patch":{"customer_id":%q,"related_ids":[%q]}}`, ticketID, custOrg7B, custOrg7A))
+	if w.Code != http.StatusOK || decodeBody(t, w)["affected"].(float64) != 1 {
+		t.Fatalf("bulk valid relation = %d %s", w.Code, w.Body.String())
+	}
+
+	w = f.request(t, http.MethodPost, "/api/resources/tickets/actions/reassign", "7", "", fmt.Sprintf(`{"id":%q,"input":{"customer_id":"missing-id"}}`, ticketID))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("action missing single relation = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPost, "/api/resources/tickets/actions/reassign", "7", "", fmt.Sprintf(`{"id":%q,"input":{"watcher_ids":[%q,%q]}}`, ticketID, custOrg7A, custOrg8))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("action cross-tenant many relation = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodPost, "/api/resources/tickets/actions/reassign", "7", "", fmt.Sprintf(`{"id":%q,"input":{"customer_id":%q,"watcher_ids":[%q]}}`, ticketID, custOrg7A, custOrg7B))
+	if w.Code != http.StatusOK {
+		t.Fatalf("action valid relation = %d %s", w.Code, w.Body.String())
+	}
+
+	w = f.approvedRequest(t, http.MethodDelete, "/api/resources/customers/delete?id="+custOrg7A, "7", "", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("delete referenced customer = %d %s", w.Code, w.Body.String())
+	}
+	w = f.request(t, http.MethodGet, "/api/resources/tickets/get?id="+ticketID, "7", "", "")
+	if w.Code != http.StatusOK || decodeBody(t, w)["item"].(map[string]any)["customer_id"] != custOrg7A {
+		t.Fatalf("deleting target should not retroactively invalidate existing record: %d %s", w.Code, w.Body.String())
+	}
+}
