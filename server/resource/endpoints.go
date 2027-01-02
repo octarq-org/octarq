@@ -84,10 +84,106 @@ type filterClause struct {
 	value any
 }
 
+type pendingEvent struct {
+	name string
+	data map[string]any
+}
+
 type service struct {
 	owner string
 	c     *compiled
 	db    *gorm.DB
+	host  plugin.Host
+}
+
+func cloneRecord(in map[string]any) map[string]any {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func proposedCreateRecord(spec ontology.Spec, row map[string]any) map[string]any {
+	proposed := make(map[string]any, len(row)+len(spec.Fields))
+	for k, v := range row {
+		proposed[k] = v
+	}
+	for _, f := range spec.Fields {
+		if _, exists := proposed[f.Name]; exists || f.Default == nil {
+			continue
+		}
+		if f.Type == ontology.TypeNumber {
+			proposed[f.Name] = []byte(*f.Default)
+		} else {
+			proposed[f.Name] = *f.Default
+		}
+	}
+	return ontology.FromRow(spec, proposed)
+}
+
+func proposedUpdateRecord(spec ontology.Spec, existing, patch map[string]any) map[string]any {
+	merged := make(map[string]any, len(existing)+len(patch))
+	for k, v := range existing {
+		merged[k] = v
+	}
+	for k, v := range patch {
+		merged[k] = v
+	}
+	return ontology.FromRow(spec, merged)
+}
+
+func (s *service) publishEvent(orgID uint, event string, data map[string]any) {
+	if s.host == nil {
+		return
+	}
+	s.host.Events().PublishEvent(orgID, event, data)
+}
+
+func (s *service) registerEvents() {
+	if s.host == nil {
+		return
+	}
+	events := s.host.Events()
+	slug := s.c.schema.Slug
+	label := s.c.schema.Label
+	group := strings.TrimSpace(s.c.schema.PluralLabel)
+	if group == "" {
+		group = label
+	}
+	events.RegisterWebhookEvent(plugin.WebhookEventDef{
+		Key:         "resource." + slug + ".created",
+		Group:       group,
+		Title:       label + " created",
+		Description: "A " + label + " record was created in a workspace.",
+	})
+	events.RegisterWebhookEvent(plugin.WebhookEventDef{
+		Key:         "resource." + slug + ".updated",
+		Group:       group,
+		Title:       label + " updated",
+		Description: "A " + label + " record was updated in a workspace.",
+	})
+	events.RegisterWebhookEvent(plugin.WebhookEventDef{
+		Key:         "resource." + slug + ".deleted",
+		Group:       group,
+		Title:       label + " deleted",
+		Description: "A " + label + " record was deleted in a workspace.",
+	})
+	for _, ca := range s.c.actions {
+		desc := strings.TrimSpace(ca.action.Description)
+		if desc == "" {
+			desc = ca.action.Label + " action ran on a " + label + " record in a workspace."
+		}
+		events.RegisterWebhookEvent(plugin.WebhookEventDef{
+			Key:         "resource." + slug + ".action." + ca.action.Name,
+			Group:       group,
+			Title:       ca.action.Label + " " + label,
+			Description: desc,
+		})
+	}
 }
 
 func (s *service) list(ctx context.Context, in ListInput) (*ListOutput, error) {
@@ -339,6 +435,8 @@ func (s *service) create(ctx context.Context, raw map[string]any) (*RecordOutput
 	}
 	id := uuid.NewString()
 	now := time.Now().UTC()
+	actorID := plugin.UserIDFromContext(ctx)
+	hooks := s.c.schema.Hooks
 	row := make(map[string]any, len(values)+5)
 	for k, v := range values {
 		row[k] = v
@@ -347,7 +445,19 @@ func (s *service) create(ctx context.Context, raw map[string]any) (*RecordOutput
 	row[ontology.ColumnOrgID] = orgID
 	row[ontology.ColumnCreatedAt] = now
 	row[ontology.ColumnUpdatedAt] = now
+	var created map[string]any
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if hooks != nil && hooks.BeforeCreate != nil {
+			if err := hooks.BeforeCreate(ctx, HookContext{
+				OrgID:    orgID,
+				ActorID:  actorID,
+				Resource: s.c.schema.Slug,
+				ID:       id,
+				Record:   proposedCreateRecord(s.c.spec, row),
+			}); err != nil {
+				return err
+			}
+		}
 		tdb, err := plugin.NewTenantDB(tx, orgID)
 		if err != nil {
 			return err
@@ -359,16 +469,37 @@ func (s *service) create(ctx context.Context, raw map[string]any) (*RecordOutput
 		if err := scope.Create(row).Error; err != nil {
 			return err
 		}
-		return s.audit(tx, ctx, "create", id, map[string]any{"resource": s.c.schema.Slug, "id": id})
+		if err := s.audit(tx, ctx, "create", id, map[string]any{"resource": s.c.schema.Slug, "id": id}); err != nil {
+			return err
+		}
+		fetched, err := s.readRowTx(ctx, tx, orgID, id)
+		if err != nil {
+			return err
+		}
+		created = ontology.FromRow(s.c.spec, fetched)
+		if hooks != nil && hooks.AfterCreate != nil {
+			if err := hooks.AfterCreate(ctx, HookContext{
+				OrgID:    orgID,
+				ActorID:  actorID,
+				Resource: s.c.schema.Slug,
+				ID:       id,
+				Record:   cloneRecord(created),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	fetched, err := s.readRow(ctx, s.db, id)
-	if err != nil {
-		return nil, err
-	}
-	return &RecordOutput{Item: ontology.FromRow(s.c.spec, fetched)}, nil
+	s.publishEvent(orgID, "resource."+s.c.schema.Slug+".created", map[string]any{
+		"resource": s.c.schema.Slug,
+		"id":       id,
+		"record":   created,
+		"actorId":  actorID,
+	})
+	return &RecordOutput{Item: created}, nil
 }
 
 func (s *service) update(ctx context.Context, raw map[string]any) (*RecordOutput, error) {
@@ -418,17 +549,35 @@ func (s *service) update(ctx context.Context, raw map[string]any) (*RecordOutput
 	if err := s.prepareRelationValues(ctx, orgID, values); err != nil {
 		return nil, err
 	}
-	var fetched map[string]any
+	actorID := plugin.UserIDFromContext(ctx)
+	hooks := s.c.schema.Hooks
+	var previous map[string]any
+	var finalRecord map[string]any
+	var updated bool
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		row, err := s.readRowTx(ctx, tx, orgID, id)
+		existingRow, err := s.readRowTx(ctx, tx, orgID, id)
 		if err != nil {
 			return err
 		}
-		fetched = row
+		previous = ontology.FromRow(s.c.spec, existingRow)
 		if len(values) == 0 {
+			finalRecord = previous
+			updated = false
 			return nil
 		}
 		values[ontology.ColumnUpdatedAt] = time.Now().UTC()
+		if hooks != nil && hooks.BeforeUpdate != nil {
+			if err := hooks.BeforeUpdate(ctx, HookContext{
+				OrgID:    orgID,
+				ActorID:  actorID,
+				Resource: s.c.schema.Slug,
+				ID:       id,
+				Record:   proposedUpdateRecord(s.c.spec, existingRow, values),
+				Previous: cloneRecord(previous),
+			}); err != nil {
+				return err
+			}
+		}
 		tdb, err := plugin.NewTenantDB(tx, orgID)
 		if err != nil {
 			return err
@@ -447,14 +596,39 @@ func (s *service) update(ctx context.Context, raw map[string]any) (*RecordOutput
 		if err := s.audit(tx, ctx, "update", id, map[string]any{"resource": s.c.schema.Slug, "id": id, "fields": fields}); err != nil {
 			return err
 		}
-		row, err = s.readRowTx(ctx, tx, orgID, id)
-		fetched = row
-		return err
+		row, err := s.readRowTx(ctx, tx, orgID, id)
+		if err != nil {
+			return err
+		}
+		finalRecord = ontology.FromRow(s.c.spec, row)
+		if hooks != nil && hooks.AfterUpdate != nil {
+			if err := hooks.AfterUpdate(ctx, HookContext{
+				OrgID:    orgID,
+				ActorID:  actorID,
+				Resource: s.c.schema.Slug,
+				ID:       id,
+				Record:   cloneRecord(finalRecord),
+				Previous: cloneRecord(previous),
+			}); err != nil {
+				return err
+			}
+		}
+		updated = true
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &RecordOutput{Item: ontology.FromRow(s.c.spec, fetched)}, nil
+	if updated {
+		s.publishEvent(orgID, "resource."+s.c.schema.Slug+".updated", map[string]any{
+			"resource": s.c.schema.Slug,
+			"id":       id,
+			"record":   finalRecord,
+			"previous": previous,
+			"actorId":  actorID,
+		})
+	}
+	return &RecordOutput{Item: finalRecord}, nil
 }
 
 func (s *service) remove(ctx context.Context, id string) (*DeleteOutput, error) {
@@ -466,7 +640,26 @@ func (s *service) remove(ctx context.Context, id string) (*DeleteOutput, error) 
 	if orgID == 0 {
 		return nil, ErrNoTenant
 	}
+	actorID := plugin.UserIDFromContext(ctx)
+	hooks := s.c.schema.Hooks
+	var deleted map[string]any
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		row, err := s.readRowTx(ctx, tx, orgID, id)
+		if err != nil {
+			return err
+		}
+		deleted = ontology.FromRow(s.c.spec, row)
+		if hooks != nil && hooks.BeforeDelete != nil {
+			if err := hooks.BeforeDelete(ctx, HookContext{
+				OrgID:    orgID,
+				ActorID:  actorID,
+				Resource: s.c.schema.Slug,
+				ID:       id,
+				Record:   cloneRecord(deleted),
+			}); err != nil {
+				return err
+			}
+		}
 		tdb, err := plugin.NewTenantDB(tx, orgID)
 		if err != nil {
 			return err
@@ -482,11 +675,31 @@ func (s *service) remove(ctx context.Context, id string) (*DeleteOutput, error) 
 		if res.RowsAffected == 0 {
 			return ErrNotFound
 		}
-		return s.audit(tx, ctx, "delete", id, map[string]any{"resource": s.c.schema.Slug, "id": id})
+		if err := s.audit(tx, ctx, "delete", id, map[string]any{"resource": s.c.schema.Slug, "id": id}); err != nil {
+			return err
+		}
+		if hooks != nil && hooks.AfterDelete != nil {
+			if err := hooks.AfterDelete(ctx, HookContext{
+				OrgID:    orgID,
+				ActorID:  actorID,
+				Resource: s.c.schema.Slug,
+				ID:       id,
+				Record:   cloneRecord(deleted),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.publishEvent(orgID, "resource."+s.c.schema.Slug+".deleted", map[string]any{
+		"resource": s.c.schema.Slug,
+		"id":       id,
+		"record":   deleted,
+		"actorId":  actorID,
+	})
 	return &DeleteOutput{OK: true, ID: id}, nil
 }
 
@@ -533,8 +746,13 @@ func (s *service) bulk(ctx context.Context, in BulkInput) (*BulkOutput, error) {
 		}
 		values[ontology.ColumnUpdatedAt] = time.Now().UTC()
 	}
+	actorID := plugin.UserIDFromContext(ctx)
+	hooks := s.c.schema.Hooks
 	var affected int64
+	var events []pendingEvent
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		affected = 0
+		events = nil
 		tdb, err := plugin.NewTenantDB(tx, orgID)
 		if err != nil {
 			return err
@@ -543,18 +761,120 @@ func (s *service) bulk(ctx context.Context, in BulkInput) (*BulkOutput, error) {
 		if err != nil {
 			return err
 		}
-		if action == "delete" {
-			res := scope.Where("id IN ?", ids).Delete(nil)
-			if res.Error != nil {
-				return res.Error
+		rows := []map[string]any{}
+		if err := scope.WithContext(ctx).Where("id IN ?", ids).Find(&rows).Error; err != nil {
+			return fmt.Errorf("resource: read %s: %w", s.c.schema.Slug, err)
+		}
+		byID := make(map[string]map[string]any, len(rows))
+		for _, row := range rows {
+			if rawID, ok := row[ontology.ColumnID]; ok {
+				switch v := rawID.(type) {
+				case string:
+					byID[v] = row
+				case []byte:
+					byID[string(v)] = row
+				default:
+					byID[fmt.Sprint(v)] = row
+				}
 			}
-			affected = res.RowsAffected
-		} else {
-			res := scope.Where("id IN ?", ids).Updates(values)
-			if res.Error != nil {
-				return res.Error
+		}
+		for _, id := range ids {
+			existingRow, ok := byID[id]
+			if !ok {
+				continue
 			}
-			affected = res.RowsAffected
+			previous := ontology.FromRow(s.c.spec, existingRow)
+			if action == "delete" {
+				if hooks != nil && hooks.BeforeDelete != nil {
+					if err := hooks.BeforeDelete(ctx, HookContext{
+						OrgID:    orgID,
+						ActorID:  actorID,
+						Resource: s.c.schema.Slug,
+						ID:       id,
+						Record:   cloneRecord(previous),
+					}); err != nil {
+						return err
+					}
+				}
+				delScope, err := tdb.TableScoped(s.c.table, ontology.ColumnOrgID)
+				if err != nil {
+					return err
+				}
+				res := delScope.Where("id = ?", id).Delete(nil)
+				if res.Error != nil {
+					return res.Error
+				}
+				affected += res.RowsAffected
+				if hooks != nil && hooks.AfterDelete != nil {
+					if err := hooks.AfterDelete(ctx, HookContext{
+						OrgID:    orgID,
+						ActorID:  actorID,
+						Resource: s.c.schema.Slug,
+						ID:       id,
+						Record:   cloneRecord(previous),
+					}); err != nil {
+						return err
+					}
+				}
+				events = append(events, pendingEvent{
+					name: "resource." + s.c.schema.Slug + ".deleted",
+					data: map[string]any{
+						"resource": s.c.schema.Slug,
+						"id":       id,
+						"record":   previous,
+						"actorId":  actorID,
+					},
+				})
+			} else {
+				if hooks != nil && hooks.BeforeUpdate != nil {
+					if err := hooks.BeforeUpdate(ctx, HookContext{
+						OrgID:    orgID,
+						ActorID:  actorID,
+						Resource: s.c.schema.Slug,
+						ID:       id,
+						Record:   proposedUpdateRecord(s.c.spec, existingRow, values),
+						Previous: cloneRecord(previous),
+					}); err != nil {
+						return err
+					}
+				}
+				updScope, err := tdb.TableScoped(s.c.table, ontology.ColumnOrgID)
+				if err != nil {
+					return err
+				}
+				res := updScope.Where("id = ?", id).Updates(values)
+				if res.Error != nil {
+					return res.Error
+				}
+				affected += res.RowsAffected
+				updatedRow, err := s.readRowTx(ctx, tx, orgID, id)
+				if err != nil {
+					return err
+				}
+				finalRecord := ontology.FromRow(s.c.spec, updatedRow)
+				if hooks != nil && hooks.AfterUpdate != nil {
+					if err := hooks.AfterUpdate(ctx, HookContext{
+						OrgID:    orgID,
+						ActorID:  actorID,
+						Resource: s.c.schema.Slug,
+						ID:       id,
+						Record:   cloneRecord(finalRecord),
+						Previous: cloneRecord(previous),
+					}); err != nil {
+						return err
+					}
+				}
+				events = append(events, pendingEvent{
+					name: "resource." + s.c.schema.Slug + ".updated",
+					data: map[string]any{
+						"resource": s.c.schema.Slug,
+						"id":       id,
+						"record":   finalRecord,
+						"previous": previous,
+						"actorId":  actorID,
+					},
+				})
+			}
 		}
 		meta := map[string]any{"resource": s.c.schema.Slug, "ids": ids, "affected": affected}
 		if action == "update" {
@@ -568,6 +888,9 @@ func (s *service) bulk(ctx context.Context, in BulkInput) (*BulkOutput, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, ev := range events {
+		s.publishEvent(orgID, ev.name, ev.data)
 	}
 	return &BulkOutput{Action: action, Affected: affected}, nil
 }
@@ -586,6 +909,7 @@ func (s *service) runAction(ctx context.Context, ca compiledAction, in ActionInp
 		return nil, err
 	}
 	record := ontology.FromRow(s.c.spec, row)
+	actorID := plugin.UserIDFromContext(ctx)
 	updateRecord := func(values map[string]any) (map[string]any, error) {
 		if values == nil {
 			return nil, invalid("a JSON object is required")
@@ -603,8 +927,8 @@ func (s *service) runAction(ctx context.Context, ca compiledAction, in ActionInp
 	}
 	ac := ActionContext{
 		OrgID:        orgID,
-		ActorID:      plugin.UserIDFromContext(ctx),
-		Record:       record,
+		ActorID:      actorID,
+		Record:       cloneRecord(record),
 		Input:        in.Input,
 		UpdateRecord: updateRecord,
 	}
@@ -619,6 +943,13 @@ func (s *service) runAction(ctx context.Context, ca compiledAction, in ActionInp
 	}); err != nil {
 		return nil, err
 	}
+	s.publishEvent(orgID, "resource."+s.c.schema.Slug+".action."+ca.action.Name, map[string]any{
+		"resource": s.c.schema.Slug,
+		"id":       id,
+		"action":   ca.action.Name,
+		"record":   record,
+		"actorId":  actorID,
+	})
 	return &ActionResult{Result: res}, nil
 }
 

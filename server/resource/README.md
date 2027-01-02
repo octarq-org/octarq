@@ -92,6 +92,37 @@ Declare `Type: "multiselect"` (optional `Widget: "multiselect"`) for a JSON arra
 
 `file`, `rich-text`, `tags`, `multiselect`, and `Relation.Many` forbid `Default`, `Unique`, `Indexed`, and inclusion in `SearchFields`, and force `Filterable` and `Sortable` off while preserving the declared `type`, `widget`, and `relation` metadata in the public schema JSON (`file`, `rich-text`, `tags`, and `Relation.Many` also forbid `Options`; `multiselect` forbids `Relation`).
 
+## Lifecycle hooks and events
+
+Attach optional per-resource callbacks through `Schema.Hooks` (`*resource.Hooks`, omitted from public schema JSON):
+
+```go
+Hooks: &resource.Hooks{
+    BeforeCreate: func(ctx context.Context, h resource.HookContext) error {
+        if seats, _ := h.Record["seats"].(int64); seats > 500 {
+            return plugin.NewAgentError(http.StatusConflict, "SEAT_LIMIT", "Seat limit exceeded.", "", false)
+        }
+        return nil
+    },
+    AfterUpdate: func(ctx context.Context, h resource.HookContext) error {
+        return nil
+    },
+},
+```
+
+Every callback receives `resource.HookContext` (`OrgID`, `ActorID`, `Resource`, `ID`, `Record`, and `Previous` on updates) with API-shaped records (`ontology.FromRow`). Hooks run after input decoding, read-only, option, advanced-field, and relation validation succeed, and inside the same database transaction as the write and audit log: returning any error aborts the write, rolls back both the data change and audit row, and suppresses event publishing (`plugin.AgentError` passes through with its HTTP status, `ErrInvalidPayload` maps to 422, and other errors map to 500). `BeforeCreate` receives the generated `ID` and proposed record including defaults; `AfterCreate` receives the persisted record. `BeforeUpdate` and `AfterUpdate` receive `Previous` and the proposed or persisted record (empty no-op patches skip hooks, writes, audits, and events). `BeforeDelete` and `AfterDelete` receive the deleted record. For `bulk` update and delete, hooks run per matched record inside one atomic transaction—any hook error rolls back the entire batch while keeping the single `bulk_update` or `bulk_delete` audit row. Custom actions calling `ac.UpdateRecord` automatically invoke update hooks through the standard update path.
+
+Every mounted resource registers webhook event definitions on `Host.Events()` (listed by `/api/webhooks/events`, grouped under `PluralLabel` or `Label`) and publishes post-commit domain events through the host event spine (delivering to subscribed outbound webhooks and the SSE stream at `GET /api/realtime/stream?events=<name>`):
+
+| Event | Trigger | Payload keys |
+| --- | --- | --- |
+| `resource.<slug>.created` | Record created | `resource`, `id`, `record`, `actorId` |
+| `resource.<slug>.updated` | Record updated (single, bulk per record, or `ac.UpdateRecord`) | `resource`, `id`, `record`, `previous`, `actorId` |
+| `resource.<slug>.deleted` | Record deleted (single or bulk per record) | `resource`, `id`, `record`, `actorId` |
+| `resource.<slug>.action.<name>` | Custom action completed | `resource`, `id`, `action`, `record` (pre-action), `actorId` |
+
+Events are published only after the database transaction commits. Reads, no-op updates, validation failures, unique conflicts, hook rejections, and failed writes emit no events.
+
 ## Render it in React
 
 ```tsx

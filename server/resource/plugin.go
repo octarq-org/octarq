@@ -84,12 +84,18 @@ func (p *Plugin) Mount(_ plugin.Mux, ctx *plugin.Context) {
 		p.err = err
 		return
 	}
+	host := plugin.EnsureHost(ctx)
+	services := make([]*service, 0, len(p.compiled))
 	for _, c := range p.compiled {
-		s := &service{owner: p.owner, c: c, db: ctx.DB}
+		s := &service{owner: p.owner, c: c, db: ctx.DB, host: host}
 		if err := s.register(ctx); err != nil {
 			p.err = err
 			return
 		}
+		services = append(services, s)
+	}
+	for _, s := range services {
+		s.registerEvents()
 	}
 }
 

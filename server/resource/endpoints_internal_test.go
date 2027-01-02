@@ -202,3 +202,17 @@ func TestServiceDirectSearchDisabledAndErrors(t *testing.T) {
 		t.Fatal("audit on closed database succeeded")
 	}
 }
+
+func TestPublicSchemaStripsHooksAndNilHostSafe(t *testing.T) {
+	schema := directSchema()
+	schema.Hooks = &Hooks{
+		BeforeCreate: func(context.Context, HookContext) error { return nil },
+	}
+	s, _ := newDirectService(t, schema)
+	pub := s.c.publicSchema()
+	if pub.Hooks != nil {
+		t.Fatalf("publicSchema did not strip Hooks: %+v", pub.Hooks)
+	}
+	s.registerEvents()
+	s.publishEvent(1, "resource.notes.created", map[string]any{"id": "1"})
+}
