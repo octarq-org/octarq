@@ -73,6 +73,11 @@ type fixture struct {
 
 func newFixture(t *testing.T, schemas ...resource.Schema) *fixture {
 	t.Helper()
+	return newFixtureWithHost(t, nil, schemas...)
+}
+
+func newFixtureWithHost(t *testing.T, host plugin.Host, schemas ...resource.Schema) *fixture {
+	t.Helper()
 	gdb, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +104,7 @@ func newFixture(t *testing.T, schemas ...resource.Schema) *fixture {
 	f := &fixture{db: gdb, schema: schemas[0], plugin: rp, approval: ap}
 	f.ctx = &plugin.Context{
 		DB:      gdb,
+		Host:    host,
 		Provide: reg.Provide,
 		Lookup:  reg.Lookup,
 		RegisterEndpoint: func(spec any) error {

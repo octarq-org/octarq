@@ -96,6 +96,8 @@ export function Customers() {
 }
 ```
 
+Resources also support transactional lifecycle hooks (`Schema.Hooks`: `BeforeCreate`, `AfterCreate`, `BeforeUpdate`, `AfterUpdate`, `BeforeDelete`, `AfterDelete`, omitted from public schema JSON) and automatic post-commit domain events (`resource.<slug>.created`, `resource.<slug>.updated`, `resource.<slug>.deleted`, and `resource.<slug>.action.<name>`). Hook errors roll back the write and audit row (including per-record atomic rollbacks on bulk operations) and suppress events. Mounted resources automatically register these event definitions on `Host.Events()` so they appear in `/api/webhooks/events` and stream over SSE (`GET /api/realtime/stream?events=<name>`).
+
 See [server/resource/README.md](../server/resource/README.md) for the schema reference.
 
 ## Migrations and seed data

@@ -54,6 +54,24 @@ type Field struct {
 	Relation   *Relation `json:"relation,omitempty"`
 }
 
+type HookContext struct {
+	OrgID    uint
+	ActorID  uint
+	Resource string
+	ID       string
+	Record   map[string]any
+	Previous map[string]any
+}
+
+type Hooks struct {
+	BeforeCreate func(ctx context.Context, h HookContext) error
+	AfterCreate  func(ctx context.Context, h HookContext) error
+	BeforeUpdate func(ctx context.Context, h HookContext) error
+	AfterUpdate  func(ctx context.Context, h HookContext) error
+	BeforeDelete func(ctx context.Context, h HookContext) error
+	AfterDelete  func(ctx context.Context, h HookContext) error
+}
+
 type Schema struct {
 	Slug         string   `json:"slug"`
 	Label        string   `json:"label"`
@@ -65,6 +83,7 @@ type Schema struct {
 	ReadRoles    []string `json:"readRoles,omitempty"`
 	WriteRoles   []string `json:"writeRoles,omitempty"`
 	Actions      []Action `json:"actions,omitempty"`
+	Hooks        *Hooks   `json:"-"`
 }
 
 type compiledAction struct {
@@ -468,6 +487,7 @@ func rejectReadOnly(c *compiled, values map[string]any) error {
 
 func (c *compiled) publicSchema() Schema {
 	out := c.schema
+	out.Hooks = nil
 	out.Fields = make([]Field, len(c.schema.Fields))
 	for i, f := range c.schema.Fields {
 		f.ListColumn = f.ListColumn || i < 4
