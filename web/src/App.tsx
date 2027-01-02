@@ -23,6 +23,7 @@ import { EmailVerifyBanner } from "./shell/EmailVerifyBanner";
 import { CreateOrgModal } from "./shell/CreateOrgModal";
 import { useShellEvents } from "./shell/useShellEvents";
 import { InstanceExitRedirect } from "./pages/instance/redirect";
+import { IntegrationConfigBridge } from "./pages/settings/vault/IntegrationConfigBridge";
 
 const InviteAcceptPage = lazy(() => import("./pages/InviteAccept"));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPassword"));
@@ -171,7 +172,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TableDensityProvider density={tableDensity} onDensityChange={changeTableDensity}>
-        {content}
+        <IntegrationConfigBridge>{content}</IntegrationConfigBridge>
       </TableDensityProvider>
     </QueryClientProvider>
   );

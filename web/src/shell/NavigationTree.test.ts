@@ -355,12 +355,13 @@ describe("NavigationTree domain model", () => {
       expect(groupLabels.indexOf("Workspace")).toBeLessThan(groupLabels.indexOf("Security"));
       expect(groupLabels.indexOf("Security")).toBeLessThan(groupLabels.indexOf("System"));
 
-      expect(BUILTIN_AREA_GROUPS.settings).toEqual([
-        "Instance",
-        "Workspace",
-        "Integrations",
-        "Account",
-      ]);
+      expect(BUILTIN_AREA_GROUPS).toEqual({
+        operations: ["Workspace", "Growth & Audience", "Communication", "AI"],
+        assets: ["Hosting", "Network", "Storage & Databases"],
+        governance: ["Access", "Compliance"],
+        personal: ["Accounts"],
+        settings: ["Instance", "Workspace", "Integrations", "Account"],
+      });
       const settingsGroupLabels = tree.settingsArea.groups.map((g) => g.label);
       expect(settingsGroupLabels.indexOf("Workspace")).toBeLessThan(settingsGroupLabels.indexOf("Integrations"));
       expect(settingsGroupLabels.indexOf("Integrations")).toBeLessThan(settingsGroupLabels.indexOf("Account"));

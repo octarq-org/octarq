@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  Alert,
   Button,
   Field,
   Input,
@@ -43,6 +44,10 @@ interface VaultItemModalProps {
   defaultProviderId?: string;
   defaultCollectionSlug?: string;
   defaultEnvironment?: string;
+  title?: string;
+  footerLeft?: ReactNode;
+  showTestConnection?: boolean;
+  onTestConnection?: (itemId: number) => Promise<{ ok: boolean; message: string }>;
   onClose: () => void;
   onSaved: (item: VaultItemMeta) => void;
 }
@@ -88,6 +93,10 @@ export function VaultItemModal({
   defaultProviderId,
   defaultCollectionSlug,
   defaultEnvironment,
+  title,
+  footerLeft,
+  showTestConnection,
+  onTestConnection,
   onClose,
   onSaved,
 }: VaultItemModalProps) {
@@ -169,6 +178,37 @@ export function VaultItemModal({
       }));
   });
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const canTest =
+    isEdit &&
+    Boolean(editingItem) &&
+    (onTestConnection !== undefined ||
+      (Boolean(showTestConnection) && Boolean(editingSchema?.testable)));
+
+  const handleTestConnection = async () => {
+    if (!editingItem) return;
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = onTestConnection
+        ? await onTestConnection(editingItem.id)
+        : await api.testVaultItem(editingItem.id);
+      setTestResult(res);
+      if (res.ok) {
+        toast.success(res.message);
+      } else {
+        toast.error(res.message);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t("vault.loadFailed");
+      setTestResult({ ok: false, message: msg });
+      toast.error(msg);
+    } finally {
+      setTesting(false);
+    }
+  };
 
   useEffect(() => {
     if (isEdit || defaultCollectionSlug) return;
@@ -396,7 +436,7 @@ export function VaultItemModal({
   return (
     <Modal
       wide
-      title={isEdit ? t("vault.editItemTitle") : t("vault.createItemTitle")}
+      title={title ?? (isEdit ? t("vault.editItemTitle") : t("vault.createItemTitle"))}
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -567,19 +607,41 @@ export function VaultItemModal({
           />
         </Field>
 
-        <div className="flex justify-end gap-2 border-t border-border pt-4">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
-            {busy
-              ? isEdit
-                ? t("vault.saving")
-                : t("vault.creating")
-              : isEdit
-                ? t("vault.save")
-                : t("vault.create")}
-          </Button>
+        {testResult && (
+          <Alert variant={testResult.ok ? "success" : "danger"} className="py-2 text-xs">
+            {testResult.message}
+          </Alert>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {canTest && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={testing || busy}
+                onClick={() => void handleTestConnection()}
+              >
+                {testing ? t("vault.testing") : t("vault.testConnection")}
+              </Button>
+            )}
+            {footerLeft}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
+              {busy
+                ? isEdit
+                  ? t("vault.saving")
+                  : t("vault.creating")
+                : isEdit
+                  ? t("vault.save")
+                  : t("vault.create")}
+            </Button>
+          </div>
         </div>
       </form>
     </Modal>

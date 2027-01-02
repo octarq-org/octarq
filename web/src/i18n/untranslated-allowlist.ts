@@ -26,6 +26,7 @@ export const UNTRANSLATED_ALLOWLIST = new Set<string>([
   "uiCommon.pluginId",
 
   "groups.Personal",
+  "groups.AI",
   "areas.personal.title",
   "nav.general",
   "settings.generalTitle",

@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import SettingsPage from "./Settings";
+import { settingsNavGroups } from "./settings/routes";
 import { renderWithProviders } from "../test/render";
 
 vi.mock("./settings/members", () => ({ OrgMembersManager: () => <div data-testid="members-panel" /> }));
@@ -49,5 +50,13 @@ describe("core settings paths that plugin packages link to", () => {
   it("/settings/integrations resolves to the built-in IntegrationsVaultPage", async () => {
     renderAt("/settings/integrations");
     await waitFor(() => expect(screen.getByTestId("integrations-vault-panel")).toBeTruthy());
+  });
+
+  it("places Notifications & Alerts under the Integrations settings group", () => {
+    const groups = settingsNavGroups();
+    const integrations = groups.find((g) => g.label === "Integrations");
+    const workspace = groups.find((g) => g.label === "Workspace");
+    expect(integrations?.items.some((i) => i.path === "/settings/notifications")).toBe(true);
+    expect(workspace?.items.some((i) => i.path === "/settings/notifications")).toBe(false);
   });
 });

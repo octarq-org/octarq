@@ -141,6 +141,15 @@ export const en = {
   },
   groups: {
     Workspace: "Workspace",
+    "Growth & Audience": "Growth & Audience",
+    Communication: "Communication",
+    AI: "AI",
+    Hosting: "Hosting",
+    Network: "Network",
+    "Storage & Databases": "Storage & Databases",
+    Access: "Access",
+    Compliance: "Compliance",
+    Accounts: "Accounts",
     Integrations: "Integrations",
     Messaging: "Messaging",
     Account: "Account",
@@ -378,6 +387,9 @@ export const en = {
     switchEnabled: "Enabled",
     switchDisabled: "Disabled",
     fieldsCount: "{{count}} field(s)",
+    testConnection: "Test Connection",
+    manageAllIntegrations: "Manage all in Integrations Hub",
+    itemNotFound: "Integration item not found.",
   },
 };
 
