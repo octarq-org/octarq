@@ -25,9 +25,6 @@ export default function TelegramForm() {
     });
     if (res.saved) {
       await reload(res.itemId);
-      if (res.itemId) {
-        updateConfig("integrationId", res.itemId);
-      }
     }
   };
 

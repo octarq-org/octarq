@@ -31,9 +31,6 @@ export default function SlackForm() {
     });
     if (res.saved) {
       await reload(res.itemId);
-      if (res.itemId) {
-        updateConfig("integrationId", res.itemId);
-      }
     }
   };
 

@@ -19,6 +19,7 @@ import { findSchemaForItem } from "./types";
 import { VaultItemModal } from "./VaultItemModal";
 
 interface PendingConfigState {
+  key: number;
   opts: IntegrationConfigOptions;
   schemas: VaultCategorySchema[];
   collections: VaultCollection[];
@@ -46,6 +47,7 @@ export function IntegrationConfigBridge({ children }: { children: ReactNode }) {
     (opts) =>
       new Promise<IntegrationConfigResult>((resolve) => {
         activeResolveRef.current?.({ saved: false });
+        setPending(null);
         activeResolveRef.current = resolve;
         const reqId = ++requestIdRef.current;
 
@@ -73,6 +75,10 @@ export function IntegrationConfigBridge({ children }: { children: ReactNode }) {
                 return;
               }
               editingItem = found;
+            } else if (mode === "edit") {
+              toast.error(t("vault.itemNotFound"));
+              settle({ saved: false });
+              return;
             } else if (mode === "edit-or-create" && opts.provider) {
               const targetCategory = opts.category.toLowerCase();
               const targetProvider = opts.provider.toLowerCase();
@@ -102,6 +108,7 @@ export function IntegrationConfigBridge({ children }: { children: ReactNode }) {
               : undefined;
 
             setPending({
+              key: reqId,
               opts,
               schemas,
               collections,
@@ -143,6 +150,7 @@ export function IntegrationConfigBridge({ children }: { children: ReactNode }) {
       {children}
       {pending && (
         <VaultItemModal
+          key={pending.key}
           schemas={pending.schemas}
           collections={pending.collections}
           editingItem={pending.editingItem}
