@@ -1,5 +1,11 @@
 # @octarq-org/plugin-sdk
 
+## 0.34.0
+
+### Minor Changes
+
+- 26d0299: Add `multiselect`, `time`, and `decimal` resource field types and `Relation.many` multi-select relation support in `ResourcePage`, types, and localized defaults.
+
 ## 0.33.0
 
 ### Minor Changes
