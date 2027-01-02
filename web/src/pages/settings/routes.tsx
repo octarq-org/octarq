@@ -40,7 +40,7 @@ export const SETTINGS_ROUTES: SettingsRouteEntry[] = [
   { path: "/plugins", element: <PluginsSettings />, nav: { id: "plugins", label: "Features", Icon: Puzzle, group: "Workspace" } },
   { path: "/integrations", element: <IntegrationsVaultPage />, nav: { id: "integrations", label: "Integrations Hub", Icon: Blocks, group: "Integrations" } },
   { path: "/webhooks", element: <WebhooksSettings />, nav: { id: "webhooks", label: "Webhooks & Relays", Icon: Webhook, group: "Integrations" } },
-  { path: "/notifications", element: <NotificationChannels />, nav: { id: "notifications", label: "Notifications & Alerts", Icon: Bell, group: "Workspace" } },
+  { path: "/notifications", element: <NotificationChannels />, nav: { id: "notifications", label: "Notifications & Alerts", Icon: Bell, group: "Integrations" } },
   { path: "/notifications/preferences", element: <Navigate to="/settings/notifications?tab=preferences" replace /> },
   { path: "/personal/notifications", element: <PreferencesPage /> },
   { path: "/members", element: <OrgMembersManager />, nav: { id: "members", label: "Members", Icon: Users, group: "Workspace" } },

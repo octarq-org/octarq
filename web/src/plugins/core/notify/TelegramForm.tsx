@@ -1,12 +1,35 @@
 import { Link } from "react-router-dom";
 import { AlertCircle } from "lucide-react";
-import { Field, buttonVariants, Input, Select, useNotificationChannelForm, useTranslation } from "@octarq/plugin-sdk";
+import {
+  Button,
+  Field,
+  buttonVariants,
+  Input,
+  Select,
+  openIntegrationConfig,
+  useNotificationChannelForm,
+  useTranslation,
+} from "@octarq/plugin-sdk";
 import { useCommunicationIntegrations } from "./useCommunicationIntegrations";
 
 export default function TelegramForm() {
   const { t } = useTranslation();
   const { config, updateConfig } = useNotificationChannelForm();
-  const { integrations, loading } = useCommunicationIntegrations("telegram", ["botToken"]);
+  const { integrations, loading, reload } = useCommunicationIntegrations("telegram", ["botToken"]);
+
+  const handleAddIntegration = async () => {
+    const res = await openIntegrationConfig({
+      category: "communication",
+      provider: "telegram",
+      mode: "create",
+    });
+    if (res.saved) {
+      await reload(res.itemId);
+      if (res.itemId) {
+        updateConfig("integrationId", res.itemId);
+      }
+    }
+  };
 
   if (loading) {
     return (
@@ -30,12 +53,17 @@ export default function TelegramForm() {
             </p>
           </div>
         </div>
-        <Link
-          to="/settings/integrations?category=communication"
-          className={buttonVariants({ variant: "primary", size: "sm" })}
-        >
-          {t("settings.openIntegrationsHub", "Integrations Hub")} →
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="primary" size="sm" onClick={() => void handleAddIntegration()}>
+            {t("settings.addTelegramIntegration", "Add Telegram integration")}
+          </Button>
+          <Link
+            to="/settings/integrations?category=communication"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            {t("settings.openIntegrationsHub", "Integrations Hub")} →
+          </Link>
+        </div>
       </div>
     );
   }
@@ -57,6 +85,18 @@ export default function TelegramForm() {
           ]}
         />
       </Field>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="primary" size="sm" onClick={() => void handleAddIntegration()}>
+          {t("settings.addTelegramIntegration", "Add Telegram integration")}
+        </Button>
+        <Link
+          to="/settings/integrations?category=communication"
+          className={buttonVariants({ variant: "ghost", size: "sm" })}
+        >
+          {t("settings.openIntegrationsHub", "Integrations Hub")} →
+        </Link>
+      </div>
 
       <Field label={t("settings.telegramChatId")} hint={t("settings.telegramChatIdHint")}>
         <Input

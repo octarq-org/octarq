@@ -1,17 +1,39 @@
 import { Link } from "react-router-dom";
 import { AlertCircle } from "lucide-react";
-import { Field, Select, buttonVariants, useNotificationChannelForm, useTranslation } from "@octarq/plugin-sdk";
+import {
+  Button,
+  Field,
+  Select,
+  buttonVariants,
+  openIntegrationConfig,
+  useNotificationChannelForm,
+  useTranslation,
+} from "@octarq/plugin-sdk";
 import { useCommunicationIntegrations } from "./useCommunicationIntegrations";
 
 export default function SlackForm() {
   const { t } = useTranslation();
   const { config, updateConfig } = useNotificationChannelForm();
-  const { integrations, loading } = useCommunicationIntegrations("slack", ["webhookUrl", "webhookUrlSet"]);
+  const { integrations, loading, reload } = useCommunicationIntegrations("slack", ["webhookUrl", "webhookUrlSet"]);
 
   const handleIntegrationSelect = (val: string) => {
     const id = Number(val);
     if (id) {
       updateConfig("integrationId", id);
+    }
+  };
+
+  const handleAddIntegration = async () => {
+    const res = await openIntegrationConfig({
+      category: "communication",
+      provider: "slack",
+      mode: "create",
+    });
+    if (res.saved) {
+      await reload(res.itemId);
+      if (res.itemId) {
+        updateConfig("integrationId", res.itemId);
+      }
     }
   };
 
@@ -37,12 +59,17 @@ export default function SlackForm() {
             </p>
           </div>
         </div>
-        <Link
-          to="/settings/integrations?category=communication"
-          className={buttonVariants({ variant: "primary", size: "sm" })}
-        >
-          {t("settings.openIntegrationsHub", "Integrations Hub")} →
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="primary" size="sm" onClick={() => void handleAddIntegration()}>
+            {t("settings.addSlackIntegration", "Add Slack integration")}
+          </Button>
+          <Link
+            to="/settings/integrations?category=communication"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            {t("settings.openIntegrationsHub", "Integrations Hub")} →
+          </Link>
+        </div>
       </div>
     );
   }
@@ -67,6 +94,17 @@ export default function SlackForm() {
           options={integrationOptions}
         />
       </Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="primary" size="sm" onClick={() => void handleAddIntegration()}>
+          {t("settings.addSlackIntegration", "Add Slack integration")}
+        </Button>
+        <Link
+          to="/settings/integrations?category=communication"
+          className={buttonVariants({ variant: "ghost", size: "sm" })}
+        >
+          {t("settings.openIntegrationsHub", "Integrations Hub")} →
+        </Link>
+      </div>
     </div>
   );
 }

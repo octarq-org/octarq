@@ -11,3 +11,11 @@ export {
   confirmPassword,
   type PasswordConfirmOptions,
 } from "./password-confirm";
+export {
+  IntegrationConfigProvider,
+  useIntegrationConfig,
+  openIntegrationConfig,
+  type IntegrationConfigOptions,
+  type IntegrationConfigResult,
+  type IntegrationConfigFn,
+} from "./integration-config";

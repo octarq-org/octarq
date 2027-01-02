@@ -5,6 +5,10 @@ import { Area, AreaId, NavGroup, NavItem, STATIC_AREAS, SETTINGS_AREA, FOOTER_PL
 import { roleSatisfies } from "./role";
 
 export const BUILTIN_AREA_GROUPS: Record<string, string[]> = {
+  operations: ["Workspace", "Growth & Audience", "Communication", "AI"],
+  assets: ["Hosting", "Network", "Storage & Databases"],
+  governance: ["Access", "Compliance"],
+  personal: ["Accounts"],
   settings: ["Instance", "Workspace", "Integrations", "Account"],
 };
 
